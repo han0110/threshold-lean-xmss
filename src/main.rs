@@ -54,7 +54,7 @@ enum Command {
             long,
             value_enum,
             default_value_t = Reshare::Collector,
-            help = "peer: 1 round per AND layer; for n = 3 this is Araki et al. CCS'16 (Rep3)."
+            help = "Peer mode for 1 round per AND layer"
         )]
         reshare: Reshare,
         #[arg(
