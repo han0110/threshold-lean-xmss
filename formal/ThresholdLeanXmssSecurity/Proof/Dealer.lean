@@ -2,10 +2,10 @@ import ThresholdLeanXmssSecurity.Proof.Tree
 import ThresholdLeanXmssSecurity.Proof.Signing
 
 /-!
-# The dealer of `F_tree`
+# The dealer of a tree
 
-`DealerTreeCorrectnessStatement` and `DealerTreeSuccessStatement`. When the circuits compute `Th`, the dealer of
-`F_tree` evaluates each job as `referenceJob` does, because the inputs of `Th` that the MPC
+`DealerTreeCorrectnessStatement` and `DealerTreeSuccessStatement`. When the circuits compute `Th`, the dealer
+`dealerCeremony` evaluates each job as `referenceJob` does, because the inputs of `Th` that the MPC
 evaluates are fixed and never cached. The batches keep the order of the jobs. So the dealer and
 `referenceTree` give the same tree and the same cache, and the success bound follows from the
 randomizer search of the bottom tree.
@@ -349,7 +349,7 @@ theorem localRun_liftComp {α : Type} (oa : OracleComp (RoSpec C) α) (s : HashC
 
 end DealerProof
 
-/-- When the circuits compute `Th`, the dealer of `F_tree` gives `referenceTree` with the PRF values
+/-- When the circuits compute `Th`, the dealer `dealerCeremony` gives `referenceTree` with the PRF values
 of the seeds, with the same distribution of the tree and of the next cache. -/
 theorem dealerTreeCorrectness (prims : Primitives) (circuits : Circuits) (settings : Settings) (C : Committee) :
     DealerTreeCorrectnessStatement prims circuits settings C := by
@@ -419,7 +419,7 @@ theorem pr_runWorld_free {α : Type} (oa : OracleComp (RoSpec C) α) (p : α →
 
 end Success
 
-/-- When the circuits compute `Th`, the dealer of `F_tree` gives the top tree and then bottom tree
+/-- When the circuits compute `Th`, the dealer `dealerCeremony` gives the top tree and then bottom tree
 `b`, except when the randomizer search of its top signature fails. -/
 theorem dealerTreeSuccess (prims : Primitives) (circuits : Circuits) (settings : Settings) (C : Committee) :
     DealerTreeSuccessStatement prims circuits settings C := by

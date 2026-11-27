@@ -149,7 +149,8 @@ def prssSetupOverhead (C : Committee) : ℕ := termCount C + C.n ^ 2
 
 /-- The seed generation securely computes `F_seedGen` with selective abort against a static coalition, with the
 simulator `seedGenSimulator`. GL05 gives the notion and CDG+18 gives the observation, the extraction
-and the programming, but the setup argument and its bound are an adaptation of this project. -/
+and the programming, but the setup argument and its bound are an adaptation of this project. In the
+game, the vote of the seed generation (`voteRound`) follows the protocol. -/
 def SeedGenSecurityStatement (C : Committee) (E : Type) : Prop :=
   SimulatedBy prims (fun i (_ : Unit) => (seedGen i : PartyM C E RealSpec (Keys C))) setupRounds FseedGen
     (fun _ _ => True) seedGenSimulator (seedGenOverhead C) fun _ _ _ _ _ q => seedGenHashError C q
@@ -158,6 +159,7 @@ def SeedGenSecurityStatement (C : Committee) (E : Type) : Prop :=
 coalition, on the real network, with the simulator `prssSetupSimulator`. The error is
 `(q + prssSetupSecrets C)² / 2^256`. GL05 gives the notion and CDG+18 gives the observation, the
 extraction and the programming, but the setup argument and its bound are an adaptation of this project.
+In the game, the vote at the end of the run of the tree (`voteRound`) follows the ceremonies.
 
 * It has the form of `SeedGenSecurityStatement`. The PRSS setup is the seed generation protocol with
   the phase `.prss`. `sampleParts` samples the field `parameter` in both phases. The PRSS setup does

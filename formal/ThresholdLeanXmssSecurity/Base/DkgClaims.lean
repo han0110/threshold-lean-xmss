@@ -1,5 +1,5 @@
 import ThresholdLeanXmssSecurity.Base.Dkg
-import ThresholdLeanXmss.Statement.Dkg
+import ThresholdLeanXmss.Statement
 import VCVio.EvalDist.EvalDistEq
 
 /-!
@@ -72,7 +72,7 @@ def MainInputs (jobs : List Circuit) (D : C.Coalition) (x : C.Party → List (C.
       ((((x i)[k]?).getD fun _ => []) T).length = if i ∈ C.holders T then widths.getD k 0 else 0) ∧
     ∀ k : ℕ, Consistent noCoalition fun i T => (((x i)[k]?).getD fun _ => []) T
 
-/-- When the circuits compute `Th`, the dealer of `F_tree` gives the trees of `KeyGen` of the signing
+/-- When the circuits compute `Th`, the dealer `dealerCeremony` gives the trees of `KeyGen` of the signing
 claims, namely `referenceTree` with the PRF values of the seeds. The two runs have the same
 distribution of the tree and of the next cache of `H`, from every cache. -/
 def DealerTreeCorrectnessStatement (C : Committee) : Prop :=
@@ -84,7 +84,7 @@ def DealerTreeCorrectnessStatement (C : Committee) : Prop :=
         (simulateQ (localAnswer prims)
           (liftComp (referenceTree (fun oa => tweakable oa) (prfValue seeds) parameter top tree) (LocalSpec C))).run cache
 
-/-- When the circuits compute `Th`, the dealer of `F_tree` gives the top tree, and then a bottom
+/-- When the circuits compute `Th`, the dealer `dealerCeremony` gives the top tree, and then a bottom
 tree `b` on that top tree, except with probability `(1 - p)^L` for the randomizer search of its top
 signature. -/
 def DealerTreeSuccessStatement (C : Committee) : Prop :=

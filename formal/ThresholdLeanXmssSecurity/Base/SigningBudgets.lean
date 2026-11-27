@@ -4,7 +4,7 @@ import ThresholdLeanXmssSecurity.Base.Tprf
 # The budgets of the signing proofs
 
 The forms of the signing claim that the proofs use. No field of `Theorems` is in this file, and
-`Theorems.lean` does not import it.
+`Statement.lean` does not import it.
 
 * `SigningOwnBudgetStatement` is `ThresholdLeanXmssStronglyUnforgeable` with the count as a predicate
   (`IsQueryBoundP` of VCVio). `SigningOwnBudget.signingOwnBudget` proves it, and

@@ -1,6 +1,6 @@
 module
 
-public import ThresholdLeanXmss.Ideal
+public import ThresholdLeanXmssSecurity.Base.Functionalities
 public import Mathlib.Algebra.CharP.Algebra
 public import Mathlib.Data.List.GetD
 public import Mathlib.Data.Nat.Bitwise

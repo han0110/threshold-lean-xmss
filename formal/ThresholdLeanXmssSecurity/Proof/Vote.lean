@@ -1,9 +1,9 @@
-import ThresholdLeanXmss.Statement.DkgGame
+import ThresholdLeanXmss.Games
 
 /-!
 # The vote after a setup ceremony
 
-The facts on `broadcast`, `decision`, `committed` and `split` of `Statement/DkgGame.lean` that the
+The facts on `broadcast`, `decision`, `committed` and `split` of `Games.lean` that the
 proofs of the three claims of the setup share.
 
 * `split_committed` states the unanimous delivery. The outputs after the vote have no split, for

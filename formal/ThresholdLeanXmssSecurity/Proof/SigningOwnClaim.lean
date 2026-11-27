@@ -4,7 +4,7 @@ import ThresholdLeanXmssSecurity.Proof.SigningOwnVerify
 /-! # The stages of the signing claim with the budget of the forger alone
 
 - `DistinctFlagOwn` and `HiddenCoreOwnAt` are the two stages of `SigningOwnBudgetStatement`
-  (`ThresholdLeanXmss/Statement.lean`), as `DistinctFlagBound` and `HiddenCoreAt` are for the claim
+  (`Base/SigningBudgets.lean`), as `DistinctFlagBound` and `HiddenCoreAt` are for the claim
   with the budget of every party.
 - `chargedSlack` and `SigningOwnVerify.capSlack` are the slacks of the two lanes of the second stage.
   `slack_split` states that their sum is two times `signingSlack`.

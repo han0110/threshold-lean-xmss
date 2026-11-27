@@ -1,5 +1,5 @@
 import ThresholdLeanXmssSecurity.Base.SecureComputation
-import ThresholdLeanXmss.Statement.DkgErrors
+import ThresholdLeanXmss.Statement
 
 /-!
 # The completeness of the seed generation

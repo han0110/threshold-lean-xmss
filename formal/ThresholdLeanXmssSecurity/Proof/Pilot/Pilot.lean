@@ -1,4 +1,4 @@
-import ThresholdLeanXmss.Statement.DkgGame
+import ThresholdLeanXmss.Games
 import ThresholdLeanXmssSecurity.Proof.CheckSound
 import ThresholdLeanXmssSecurity.Proof.CheckSplit
 import ThresholdLeanXmssSecurity.Proof.StreamWorld

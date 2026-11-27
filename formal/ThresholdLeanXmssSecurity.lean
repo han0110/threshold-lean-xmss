@@ -6,7 +6,7 @@ import ThresholdLeanXmssSecurity.Proof.SigningStronglyUnforgeable
 
 /-! # The proofs of the signing claims and of the correctness and the completeness of the setup
 
-This library proves four fields of the bundle `Theorems` (`ThresholdLeanXmss/Statement/Theorems.lean`).
+This library proves four fields of the bundle `Theorems` (`ThresholdLeanXmss/Statement.lean`).
 
 * `SigningStronglyUnforgeable.stronglyUnforgeable` (`Proof/SigningStronglyUnforgeable.lean`) gives
   the field `stronglyUnforgeable`, `ThresholdLeanXmssStronglyUnforgeable prims C`.

@@ -1,7 +1,6 @@
-import ThresholdLeanXmss.Ideal
+import ThresholdLeanXmssSecurity.Base.Functionalities
 import ThresholdLeanXmss.Scheme
-import ThresholdLeanXmss.Statement.Execution
-import ThresholdLeanXmss.Statement.RandomOracle
+import ThresholdLeanXmss.Games
 import ThresholdLeanXmssSecurity.Proof.DkgCorrectness.SlotHybrid
 import ThresholdLeanXmssSecurity.Proof.SeedGenFinish
 

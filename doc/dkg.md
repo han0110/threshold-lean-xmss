@@ -838,7 +838,7 @@ The key generation targets the security of the trusted dealer of $\mathsf{KeyGen
 
 Lean proves `dkgCorrectness` and `dkgCompleteness` in `formal/`. For `dkgSecurityPreservation`, it proves the cost bound of the forger and twelve of the 13 hops of the bound on the win probability. That bound is a target until the last hop has a proof, and a proof can change it.
 
-The claims cover only $n = 2t - 1$ and a classical adversary. The "Model" section of [`formal/ThresholdLeanXmss/Statement/Theorems.lean`](../formal/ThresholdLeanXmss/Statement/Theorems.lean) gives the full model.
+The claims cover only $n = 2t - 1$ and a classical adversary. The "Model" section of [`formal/doc/model.md`](../formal/doc/model.md) gives the full model.
 
 The security argument follows the steps of [GS20](https://eprint.iacr.org/2020/134).
 
