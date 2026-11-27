@@ -116,10 +116,6 @@ def filledHistory (i : C.Party) (tuples : List (Tuple C)) (T : C.Term) : List Bi
     ((List.range τ.count).filter fun g => (filler K τ.mode T g).isSome).map (τ.z T)
   else []
 
-/-- The check in the `{F_coin, F_extendMult, F_rand}`-hybrid model (GS20, Protocol 17). -/
-def checkProtocol (i : C.Party) (tuples : List (Tuple C)) : PartyM C E (CheckSpec C E) Unit :=
-  (check K (localContext i) (hybridCheckBuildingBlocks K i) tuples).run' ⟨filledHistory K i tuples, 0, 0⟩
-
 /-- The steps of the check of `count` tuple bits. -/
 def checkRounds (count : ℕ) : ℕ := 2 * halvings count + 8
 
@@ -305,16 +301,6 @@ def dealtPrssKeys (term : C.Term → HashOutput) (pair : C.Pair → HashOutput) 
   ⟨fun T => if i ∈ C.holders T then term T else 0,
     fun j => if h : j = i then 0 else pair (C.pairOf i j (Ne.symm h))⟩
 
-/-- The trusted dealer of the PRSS keys with selective abort, in the form of `F_seedGen`. It samples
-one key for each term and for each pair and leaks the keys of the corrupt operators. The adversary
-names the honest receivers, and the others get no keys (GL05). -/
-def FprssKeys : Functionality C Unit (PrssKeys C) (C.Party → Option (PrssKeys C)) (Finset C.Party) where
-  run coalition _ := do
-    let term ← sample (C.Term → HashOutput)
-    let pair ← sample (C.Pair → HashOutput)
-    let receivers ← leak fun i => if i ∈ coalition.1 then some (dealtPrssKeys term pair i) else none
-    pure fun i => if i ∉ coalition.1 ∧ i ∈ receivers then some (dealtPrssKeys term pair i) else none
-
 end Functionalities
 
 /-! ## The trusted dealer -/
@@ -370,42 +356,6 @@ def TprfSpec (C : Committee) : OracleSpec (TprfQuery C)
   | .corrupt _ => Option (Keys C)
   | .eval .. => Option Digest
   | .challenge _ => Option Digest
-
-/-- An adversary against the threshold PRF. -/
-abbrev TprfAdversary (C : Committee) := OracleComp (LocalSpec C + TprfSpec C) Bool
-
-structure TprfState (C : Committee) where
-  corrupt : Finset C.Party
-  /-- `Q[x, ec]`, the operators that gave a share of `x` under `ec`. -/
-  queried : Point → Message → Finset C.Party
-  challenged : Finset Point
-  /-- The random function `f` on the challenged points. -/
-  random : Point → Option Digest
-
-/-- The oracles of PRAWNS, Figure 1. `b = false` answers a challenge with `F(msk, x)` and
-`b = true` with a random function. -/
-def tprfOracles (keys : C.Party → Keys C) (seeds : C.Term → HashOutput) (b : Bool) :
-    QueryImpl (TprfSpec C) (StateT (TprfState C) (OracleComp (WorldSpec C))) := fun q =>
-  match q with
-  | .corrupt i => do
-      let st ← get
-      if ∃ x ∈ st.challenged, ∃ ec, C.t ≤ (st.corrupt ∪ st.queried x ec ∪ {i}).card then pure none else do
-        set { st with corrupt := insert i st.corrupt }
-        pure (some (keys i))
-  | .eval i J x ec => do
-      let st ← get
-      if i ∉ J.1 ∨ (C.t ≤ (st.corrupt ∪ st.queried x ec ∪ {i}).card ∧ x ∈ st.challenged) then pure none else do
-        set { st with queried := Function.update st.queried x (Function.update (st.queried x) ec (insert i (st.queried x ec))) }
-        some <$> StateT.lift (free (C := C) (liftComp (eval (keys i) i J x ec) (LocalSpec C)))
-  | .challenge x => do
-      let st ← get
-      if ∃ ec, C.t ≤ (st.corrupt ∪ st.queried x ec).card then pure none else do
-        let y ← if b then match st.random x with
-            | some y => pure y
-            | none => StateT.lift (free (C := C) (liftComp ($ᵗ Digest) (LocalSpec C)))
-          else StateT.lift (free (C := C) (liftComp (prfValue seeds x) (LocalSpec C)))
-        set { st with challenged := insert x st.challenged, random := Function.update st.random x (some y) }
-        pure (some y)
 
 end CheckField
 
