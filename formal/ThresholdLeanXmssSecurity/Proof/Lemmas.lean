@@ -22,7 +22,7 @@ The intermediate results of the cited papers, each named after its source. The p
 * Its building-block steps are `F_rand` from PRSS (CDI05), the reshare (GS20, Lemma 4) and the coin (GS20,
   Lemma 3).
 * Its check steps are the digests (CGH+18, Protocol 3.3), the check (GS20, Lemmas 8 to 11), the word
-  weights of `src/check.rs`, and the slice steps (Gruen 2024). The challenges come from
+  weights of `src/dkg/check.rs`, and the slice steps (Gruen 2024). The challenges come from
   `E \ {0, 1}`, so a step with at most two bad challenges fails with probability at most
   `2 / (|E| - 2)`.
 * The outputs open as in MPClan, App. B. The seed generation adds the extraction and programming of CDG+18.
@@ -168,7 +168,7 @@ theorem sum_lagrangeAll_mul_eval [CharP E 2] (K : Constants C E) (P : Polynomial
 
 omit [Fintype E] [DecidableEq E] in
 /-- A nonzero word of bit differences keeps a nonzero weight, because the weights `x^q` are linearly
-independent over `F_2` (`src/check.rs`). -/
+independent over `F_2` (`src/dkg/check.rs`). -/
 theorem check_word_weight_ne_zero (K : Constants C E) (b : Fin (2 ^ wordBits) → Bit) (hb : b ≠ 0) :
     ∑ q, b q • K.weight q ≠ 0 := by
   intro h
