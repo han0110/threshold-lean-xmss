@@ -1,4 +1,5 @@
-import ThresholdLeanXmssDkg.Proofs.Statement
+import ThresholdLeanXmssDkg.Proofs.Dkg
+import ThresholdLeanXmssDkg.Proofs.Reduction
 import ThresholdLeanXmssDkg.Proofs.Tree
 
 /-!

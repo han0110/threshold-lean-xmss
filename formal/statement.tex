@@ -26,53 +26,78 @@
 \maketitle
 
 \noindent This guide states the five claims of the Lean~4 formalization of threshold leanXMSS and
-compares them with their sources. The claims are games in one game-based model.
+compares them with their sources. The claims are games in the game-based model, on two copies of the
+scheme. The two signing claims use leanXMSS of EthLib \cite{Eth26}. The three claims of the setup
+use an earlier copy of the scheme on the leanXMSS statement of leanVM \cite{lea26}.
 
 The sources are the leanXMSS note \cite{Wam26}, PRAWNS \cite{BBD+26}, Goyal and Song \cite{GS20}
 (GS20), and Gurkan and others \cite{GJM+21}.
 \begin{center}\small
 \begin{tabularx}{\textwidth}{@{}L{3.5cm}XL{2.9cm}L{2.3cm}@{}}
 \toprule
-Field & Claim & Source & State \\
+Theorem & Claim & Source & State \\
 \midrule
-\lean{stronglyUnforgeable} & Signing with a trusted dealer is strongly unforgeable with adaptive
-corruption. & PRAWNS, Definition 3.2 & Proved \\
+\lean{stronglyUnforgeable} & Full-tree signing with a trusted dealer is strongly unforgeable with
+adaptive corruption, in the random-permutation model. & PRAWNS, Definition 3.2, in the form of
+\lean{SufCma} of EthLib & Proved \\
 \rowrule
-\lean{signingCorrectness} & An honest quorum signs, except for a failed search. & PRAWNS,
-Section 3.1 & Proved \\
+\lean{signingCorrectness} & Each signature of an honest quorum verifies, and an honest quorum signs,
+except for a failed search. & PRAWNS, Section 3.1, and EthLib & Proved \\
 \rowrule
-\lean{dkgSecurityPreservation} & The real setup gives an adversary no more than the dealer gives a named
-forger, up to a fixed error. & \cite{GJM+21}, Definition 8 & Cost proved, win bound open \\
+\lean{dkgSecurityPreservation} & The real setup gives an adversary no more than the earlier dealer
+gives a named forger, up to a fixed error. & \cite{GJM+21}, Definition 8 & Cost proved, win bound
+from \lean{SharedStep} \\
 \rowrule
 \lean{dkgCorrectness} & Honest operators hold consistent seeds, and each tree output is right or
 absent. & \cite{GJM+21}, Definition 6, first clause & Proved \\
 \rowrule
-\lean{dkgCompleteness} & With no corrupt operator, the setup is near the trusted dealer. & None &
-Proved \\
+\lean{dkgCompleteness} & With no corrupt operator, the setup is near the earlier trusted dealer. &
+None & Proved \\
 \bottomrule
 \end{tabularx}
 \end{center}
 \begin{itemize}
-\item The namespace \lean{ThresholdLeanXmssSecurity} has one theorem for each proved field, with
-the name of the field.
-\item The one exception is \lean{SigningStronglyUnforgeable.stronglyUnforgeable}.
-\item The win bound of \lean{dkgSecurityPreservation} has proofs for twelve of the 13 hops of its chain
-(Section~\ref{sec:setup}).
-\item The theorem \lean{theorems_of_sharedStep} gives all five claims from the one open hop.
-\item The five claims give a bound of the full system only with one more premise
+\item The signing theorems are in the namespace \lean{ThresholdLeanXmss}, and the theorems of the
+setup are in \lean{ThresholdLeanXmssSecurity}. Each theorem has the name of its claim.
+\item The theorem \lean{dkgSecurityPreservation} takes the open hop \lean{SharedStep} as a premise.
+Its win bound has proofs for twelve of the 13 hops of its chain (Section~\ref{sec:setup}).
+\item The five claims give a bound of the full system only with more premises
 (Section~\ref{sec:chain}).
+\end{itemize}
+
+\paragraph{The boundary between the two copies}
+\begin{itemize}
+\item The two signing claims are about full-tree signing with the trusted dealer
+\lean{Tsig.dealerKeyGen} on EthLib types. The forgery claim bounds \lean{Tsig.game} in the
+random-permutation model.
+\item The three claims of the setup are about the earlier scheme. \lean{dkgSecurityPreservation}
+compares \lean{dkgTsigGame} with the earlier \lean{tsigGame} run by the named \lean{dkgReduction}.
+Both run in \lean{world} with the fixed $\Th$ and AES, for a coalition fixed for the life of the
+keys.
+\item \lean{dkgCompleteness} compares the honest outputs with the earlier \lean{dealerDkg}, and
+\lean{dkgCorrectness} is about the earlier \lean{dkgTreeGame}.
+\item The forgery bound of the earlier \lean{tsigGame} in \lean{signingWorld} is no longer an end
+theorem. Its proof stays in \texttt{ThresholdLeanXmssDkg/Proofs/} until the next change removes it.
+\item No theorem transports an adversary, its budgets and its success probability from the earlier
+\lean{tsigGame} to \lean{Tsig.game}. No theorem relates the outputs of the earlier dealer to
+\lean{Tsig.dealerKeyGen}, also not up to encoding.
+\item Adaptive security is proved for trusted-dealer signing only.
 \end{itemize}
 
 \paragraph{Where to read}
 \begin{itemize}
-\item Start at \texttt{formal/ThresholdLeanXmssDkg/Proofs/Statement.lean}. The structure
-\lean{Theorems} has one field for each claim. \texttt{Sign.lean} and \texttt{Dkg.lean} state the
-claims.
+\item \texttt{formal/ThresholdLeanXmss/README.md} states each theorem with its scope and its limits.
+\item \texttt{formal/ThresholdLeanXmss/Proofs/Game.lean} and
+\texttt{Proofs/Correctness/Statement.lean} state the signing claims. The theorems are in
+\texttt{Proofs/Unforgeability.lean} and \texttt{Proofs/Correctness.lean}.
+\item \texttt{formal/ThresholdLeanXmssDkg/Proofs/Dkg.lean} states the claims of the setup. The
+theorems are in \texttt{SecurityPreservation.lean}, \texttt{Correctness.lean} and
+\texttt{Completeness.lean} of the same folder.
 \item \texttt{formal/README.md} maps each file.
-\item \texttt{formal/doc/model.md} has the model, and \texttt{formal/doc/differences.md} has each
-difference to the sources.
-\item The proofs are in \texttt{formal/ThresholdLeanXmssDkg/Proofs/}. A CI step checks the
-axioms of the four proved field theorems and of \lean{theorems_of_sharedStep}.
+\item \texttt{formal/doc/model.md} has the model of the setup, and \texttt{formal/doc/differences.md}
+has each difference to the sources.
+\item A step of the Lean workflow checks that the five theorems depend only on the three standard
+axioms.
 \end{itemize}
 
 \section{The setting}\label{sec:setting}
@@ -87,8 +112,9 @@ axioms of the four proved field theorems and of \lean{theorems_of_sharedStep}.
 
 \paragraph{The scheme}
 \begin{itemize}
-\item The scheme is leanXMSS of Section 1 of the note, with the definitions of leanVM \cite{lea26}
-at the pinned revision.
+\item The scheme is leanXMSS of Section 1 of the note. The signing claims use the definitions of
+EthLib \cite{Eth26}, and the claims of the setup use those of leanVM \cite{lea26}, each at its
+pinned revision.
 \item A codeword is a digest whose first 58 base-4 digits have the sum 106 and whose other digits
 are zero.
 \item A codeword gives the chain positions that a signature opens.
@@ -117,7 +143,7 @@ root by the top key.
 \item A quorum signs in two rounds and needs no MPC.
 \end{itemize}
 
-\paragraph{Hashing and the two worlds}
+\paragraph{Hashing and the two worlds of the setup}
 \begin{itemize}
 \item $H$ is one lazy random oracle, with a separate domain for each use \cite{BR93,BDG20}.
 \item The PRG is AES-128, keyed by a hash of the key.
@@ -130,21 +156,25 @@ root by the top key.
 World & $\Th$ & Claims \\
 \midrule
 \lean{world}, run by \lean{runWorld} & The fixed function \lean{prims.Th} on the inputs that the
-MPC evaluates, namely the chain steps and $c_e$ & \lean{signingCorrectness} and the three claims of
-the setup \\
+MPC evaluates, namely the chain steps and $c_e$ & The three claims of the setup \\
 \rowrule
-\lean{signingWorld}, run by \lean{signingAccepts} & Part of the random oracle &
-\lean{stronglyUnforgeable} \\
+\lean{signingWorld}, run by \lean{signingAccepts} & Part of the random oracle & None in this tree \\
 \bottomrule
 \end{tabularx}
 \end{center}
+The signing claims have their own models from EthLib. In \lean{stronglyUnforgeable}, each hash is
+Keccak-256 over one random permutation of the Keccak state, and the adversary queries the
+permutation and its inverse. The first part of \lean{signingCorrectness} holds for every fixed hash,
+and its failure bound is in the random-oracle model on bytes.
 The MPC evaluates $\Th$ by a circuit, and a random oracle has no circuit. So the claims of the
 setup fix $\Th$ and assume that the circuits compute it (\lean{CircuitsCompute}).
 
 \paragraph{Budgets}
 \begin{itemize}
-\item A budget $q$ bounds the own calls of the adversary to $H$ and to the PRG, on every path and
-for every oracle answer (\lean{QueryCostAtMost}).
+\item In \lean{stronglyUnforgeable}, $q$ bounds the own forward and inverse permutation calls of the
+adversary, and $r\le2^{64}$ bounds its requests to the operators, refusals and repeats included.
+\item In the setup, a budget $q$ bounds the own calls of the adversary to $H$ and to the PRG, on
+every path and for every oracle answer (\lean{QueryCostAtMost}).
 \item A forger also pays one unit for each round-2 request.
 \item The calls of the honest operators, of the dealer and of the final verification do not count.
 \item A budget counts calls and not time. An adversary has no bound on its computation.
@@ -153,9 +183,10 @@ for every oracle answer (\lean{QueryCostAtMost}).
 
 \paragraph{Quantification}
 \begin{itemize}
-\item \lean{Theorems} takes \lean{prims}, the constants \lean{K}, the circuit family, the settings
-and \lean{runLimit}.
-\item Each field of the setup has the premise \texttt{CircuitsCompute circuits prims.Th}. So the
+\item The signing theorems take a committee $C$.
+\item The theorems of the setup take \lean{prims}, the constants \lean{K}, the circuit family, the
+settings and \lean{runLimit}.
+\item Each theorem of the setup has the premise \texttt{CircuitsCompute circuits prims.Th}. So the
 claims of the setup hold for each $\Th$ that the circuits compute.
 \item A coalition has at most $t-1$ operators, and the empty coalition is one of them.
 \item The check field $E$ has characteristic two and exactly $2^{128}$ elements.
@@ -192,8 +223,8 @@ no signing request was made on it.
 \item The request gives the output of the first honest operator that holds one, with the
 randomizer value of its top key.
 \item Each honest operator answers round 1 and round 2 only with its own keys and trees.
-\item The win test is \lean{forgeryWins} of the signing game, on the keys and the first held
-outputs of the operators.
+\item The win test is \lean{forgeryWins} of the earlier signing game, on the keys and the first
+held outputs of the operators.
 \end{itemize}
 The budget \lean{DkgTsigBounded}~$A\,q$ bounds the cost of the adversary in the setup and in the
 signing phase by $q$ in total.
@@ -217,22 +248,25 @@ Section 2 of \texttt{formal/doc/model.md} has each point of the game with its Le
 \section{The claims}\label{sec:claims}
 
 \subsection{The signing}\label{sec:signing}
+The signing claims are in \texttt{formal/ThresholdLeanXmss/}, on the types and the algorithms of
+leanXMSS in EthLib.
 \begin{itemize}
 \item For every $(t-1)$-set $T$, the operators outside $T$ hold one seed for this set.
-\item $F(x)$ is the sum of the hashes of the input under these seeds (\lean{prfValue}).
+\item $F(x)$ is the sum of the hashes of the input under these seeds (\lean{Tsig.F}).
 \item The parts carry masks under the pair keys, which cancel when a quorum combines them.
 \item PRAWNS (Section 5) uses a secure PRF where the note uses a hash.
-\item The number $N=\binom n{t-1}+n^2$ bounds the number of secret keys.
+\item The number $N=\binom n{t-1}+n^2$ bounds the number of hidden keys (\lean{hiddenKeys}).
 \end{itemize}
 
 \paragraph{The signing game}
-\lean{tsigGame} starts with \lean{dealerKeyGen}, the $\mathsf{KeyGen}$ of PRAWNS adapted to these
-trees and this committee. The forger gets the public key and the top tree. It has four kinds of
-request.
+\lean{Tsig.game} starts with \lean{Tsig.dealerKeyGen}, the $\mathsf{KeyGen}$ of PRAWNS adapted to
+these trees and this committee. It has the form of the strong-unforgeability game of EthLib. The
+forger gets the public key and the top tree. It has four kinds of request.
 \begin{itemize}
-\item A tree request gives a bottom tree with the randomizer value of its top key.
+\item A tree request gives a bottom tree with the randomizer value of its top key. Each tree has all
+$2^{16}$ keys.
 \item A corruption gives the keys of one operator. The forger corrupts adaptively, up to $t-1$
-operators.
+distinct operators.
 \item A round-1 request for a quorum opens the randomizer parts. Same-message requests can repeat.
 \item The first accepted round-1 request at a key fixes the message for all honest operators, even
 if the run stops.
@@ -242,51 +276,58 @@ and opens chain parts.
 
 \paragraph{The win}
 \begin{itemize}
-\item A verified forgery wins when fewer than $t$ operators can give chain parts at its key for its
+\item A verified forgery wins when fewer than $t$ operators were released at its key for its
 message.
-\item These operators are the corrupt ones and the honest ones that released a chain part.
-\item A verified forgery also wins when it differs from the signature of the dealer at that key.
+\item These operators are the corrupt ones and the honest ones that answered round 2 there, over all
+quorums. The game reads them from the log of the requests.
+\item A verified forgery also wins when it differs from the honest signature at that key, also
+when no honest signature exists.
 \item This is strong unforgeability, which goes beyond the one-time unforgeability of PRAWNS
 (Definition 3.2).
 \end{itemize}
 
 \paragraph{Signing correctness}
-The claim \lean{SigningCorrectnessStatement} is in \lean{world}. For every honest quorum, key index
-and message, each output signature verifies. The quorum fails with probability at most $2(1-p)^L$.
+The claim \lean{SigningCorrectness} has two parts.
 \begin{itemize}
+\item For every fixed hash, every dealer state, every quorum, key and message, the end check of
+the honest quorum never fails, and each output signature verifies. The quorum may output no
+signature.
+\item In the random-oracle model on bytes, the quorum outputs no signature with probability at most
+$2(1-p)^L$, from any cache that holds no trial input of the two searches.
 \item The bound has one term for the search of the top signature and one for the signing search.
-\item $p$ is the probability that a uniform digest is a codeword (\lean{codewordProbability}), and
-$L$ is the limit of attempts.
+\item $p=\mathsf{CODE\_SIZE}/2^{128}$ is the probability that one trial gives a codeword, and
+$L=2^{32}$ is the limit of trials.
+\item EthLib defines the two predicates on the cache. The failure bound is no bound in the
+random-permutation model.
 \end{itemize}
 
 \paragraph{Strong unforgeability}
-The claim \lean{ThresholdLeanXmssStronglyUnforgeable} is in \lean{signingWorld}. Take an adaptive
-forger whose own calls of $H$ and of the PRG, plus its round-2 requests, are at most $q$. It wins
-with probability at most
+The claim \lean{ThresholdLeanXmssStronglyUnforgeable} is in the random-permutation model. Take a
+committee with $n\le32$ and an adaptive forger with at most $q$ own permutation calls and at most
+$r\le2^{64}$ requests to the operators. It wins with probability at most
 \[
- \boxed{\ (q+2^{15}+384)/2^{127}+Nq/2^{256}+N^2/2^{256}\ }.
+ \boxed{\ (q+2^{15}+384+r+\lceil N/4\rceil+2)/2^{126}\ }.
 \]
 \begin{itemize}
-\item Rejected round-2 requests also count.
-\item The fixed slack $2^{15}+384$ pays the security loss from the uncounted calls. It does not
-limit their number.
-\item A committee with $n\le 33$ has $N<2^{32}$. Then the two last terms are less than $2^{-80}$
-times the first term.
+\item Rejected and repeated requests also count in $r$.
+\item The calls of the dealer, of the operators and of the final verification do not count in $q$.
+The fixed slack pays the security loss from them. It does not limit their number.
+\item Since $n=2t-1$ is odd, $n\le32$ means $t\le16$. The Rust code accepts $1\le t\le16$.
 \end{itemize}
 \begin{center}\small
 \begin{tabularx}{\textwidth}{@{}lXX@{}}
 \toprule
- & leanXMSS in leanVM & Threshold leanXMSS \\
+ & leanXMSS in EthLib & Threshold leanXMSS \\
 \midrule
-Model & Random permutation & Random oracle \\
+Model & Random permutation & Random permutation \\
 \rowrule
-Budget & Permutation calls of the adversary and signing requests, with separate bounds & One budget
-for the own calls of the forger and its round-2 requests \\
+Budget & Permutation calls of the adversary and at most $2^{32}$ signing requests & Permutation calls
+of the adversary and at most $r\le2^{64}$ operator requests \\
 \rowrule
-Bound & $(q+2^{10})/2^{127}$ & $\approx(q+2^{15}+384)/2^{127}$, for $n\le 33$ \\
+Bound & $(q+2^{10})/2^{127}$ & $(q+2^{15}+384+r+\lceil N/4\rceil+2)/2^{126}$, for $n\le32$ \\
 \rowrule
-Game & Generic game with one signer that has no state & Adaptive corruption and operators with
-state \\
+Game & Generic game with one signer and a rule of use & Adaptive corruption, operators with
+state, and no rule of use \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -304,12 +345,14 @@ $\mathsf{adv}(G)$ is \lean{streamAdvantage} on the game $G$. It is the multi-key
 Claim & World & Preconditions & Trivial cases \\
 \midrule
 \endhead
-\lean{stronglyUnforgeable} & \lean{signingWorld} & Own cost of the forger at most $q$ & None \\
+\lean{stronglyUnforgeable} & Random permutation & $n\le32$, own permutation calls at most $q$,
+requests at most $r\le2^{64}$ & None \\
 \rowrule
-\lean{signingCorrectness} & \lean{world} & None, for each quorum, key and message & None \\
+\lean{signingCorrectness} & Each fixed hash, and random oracle on bytes & None, for each quorum,
+key and message. The failure bound needs a cache with no trial input. & None \\
 \rowrule
 \lean{dkgSecurityPreservation} & \lean{world} & \lean{CircuitsCompute}, $\mathsf{batchSize}>0$, budget $q$ of
-$A$ & Vacuous at $\mathsf{batchSize}=0$. At $\mathsf{runLimit}=0$ no top tree exists, so $A$ never
+$A$, win bound only: \lean{SharedStep} & Vacuous at $\mathsf{batchSize}=0$. At $\mathsf{runLimit}=0$ no top tree exists, so $A$ never
 wins. \\
 \rowrule
 \lean{dkgCorrectness} & \lean{world} & \lean{CircuitsCompute}, $\mathsf{batchSize}>0$,
@@ -328,7 +371,7 @@ $\mathsf{batchSize}=0$ and at $\mathsf{runLimit}=0$ \\
 \end{itemize}
 
 \paragraph{Security preservation}
-Under \lean{CircuitsCompute}, the field gives \lean{DkgSecurityPreservation} for the named reduction
+Under \lean{CircuitsCompute} and \lean{SharedStep}, the theorem gives \lean{DkgSecurityPreservation} for the named reduction
 \lean{dkgReduction}. Let $B_A$ be \lean{dkgReduction} at \lean{prims.aes}, $D$ and $A$. For each
 adversary $A$, the forger $B_A$ has cost at most $q+\mathsf{dkgOverhead}$ on every path, and
 \[
@@ -404,9 +447,7 @@ Twelve hops of the chain, with the hop to the forger & \lean{tableHop} and eleve
 \rowrule
 The hop \lean{SharedStep}, in which one real run of a tree becomes an emulated run & None & Open \\
 \rowrule
-The field from \lean{SharedStep} & \lean{dkgSecurityPreservation_of_leaves} & Proved \\
-\rowrule
-All five claims from \lean{SharedStep} & \lean{theorems_of_sharedStep} & Proved \\
+The theorem from \lean{SharedStep} & \lean{dkgSecurityPreservation_of_leaves} & Proved \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -472,31 +513,24 @@ Lemma 1 of \cite{GJM+21}.
 \end{itemize}
 
 \subsection{The chain to the full system}\label{sec:chain}
-Let $\delta$ bound the probability that \lean{dkgReduction} of $A$ wins \lean{tsigGame} in
-\lean{world}, with the fixed $\Th$. Then \lean{dkgSecurityPreservation} gives
+Let $\delta$ bound the probability that \lean{dkgReduction} of $A$ wins the earlier
+\lean{tsigGame} in \lean{world}, with the fixed $\Th$. Then \lean{dkgSecurityPreservation} gives,
+under \lean{SharedStep},
 \[
  \Pr[A\text{ wins }\mathsf{dkgTsigGame}]\le\delta+\mathsf{dkgError}(q)+\mathsf{adv}(\mathsf{dkgTsigGame}).
 \]
 \begin{itemize}
-\item No field gives such a $\delta$, and this step has no Lean text.
+\item No theorem gives such a $\delta$, and this step has no Lean text.
 \item No small $\delta$ holds for each query-bounded adversary with a fixed $\Th$, because a search
 on $\Th$ costs no call.
-\item \lean{stronglyUnforgeable} bounds \lean{tsigGame} in \lean{signingWorld}, where $\Th$ is part
-of the random oracle.
-\item To take its bound for $\delta$, for an adversary that makes no search on $\Th$, is the
-random-oracle heuristic for Keccak, as in leanXMSS.
-\item This step is not a theorem. So no proof joins \lean{dkgSecurityPreservation} and
+\item \lean{stronglyUnforgeable} bounds \lean{Tsig.game} in the random-permutation model, on EthLib
+types.
+\item To take its bound for $\delta$ needs three steps. The first is the random-oracle heuristic for
+$\Th$, for an adversary that makes no search on $\Th$. The second is a comparison of the earlier
+\lean{tsigGame} with \lean{Tsig.game}, with the budgets of the adversary. The third is a comparison
+of the earlier dealer with \lean{Tsig.dealerKeyGen}.
+\item None of these steps is a theorem. So no proof joins \lean{dkgSecurityPreservation} and
 \lean{stronglyUnforgeable}.
-\end{itemize}
-
-\paragraph{An illustration, not a claim}
-\begin{itemize}
-\item Take $t=3$, $n=5$ and $\mathsf{runLimit}=1$. Then $\mathsf{dkgOverhead}\approx2^{46.10}$.
-\item At the cost $q+\mathsf{dkgOverhead}$ of the forger, the first term of the signing bound is
-about $2^{-80.9}$ for an adversary with few calls.
-\item This floor is a property of the bound and no attack.
-\item Its cause is that the signing claim counts each hash call of the forger, also its honest PRF
-calls.
 \end{itemize}
 
 \section{The deployment contract}\label{sec:contract}
@@ -510,7 +544,8 @@ on a deployment. They are not a security theorem.
 \item A top key signs one bottom root only. So a failed run of a bottom tree runs again on the same
 seeds.
 \item Correct outputs then give the same root.
-\item In the games, this rule is \lean{breaksOneMessagePerKey} of \lean{tsigOracles}.
+\item In the earlier games, this rule is \lean{breaksOneMessagePerKey} of \lean{tsigOracles}. In
+\lean{Tsig.game}, it is the map \lean{bound} of the state of the operators.
 \end{itemize}
 
 \paragraph{Rule 2, use only your own outputs}
@@ -534,8 +569,8 @@ with the codeword of its own search.
 \item After the seed generation and after each ceremony, an operator erases the state of that
 phase, with its PRSS keys.
 \item It keeps only its keys and its tree outputs.
-\item In the games, a run keeps only its outputs, and a corruption in \lean{tsigGame} gives only
-keys.
+\item In the games, a run keeps only its outputs, and a corruption in \lean{tsigGame} and in
+\lean{Tsig.game} gives only keys.
 \end{itemize}
 
 \section{The limits}\label{sec:limits}
@@ -555,10 +590,13 @@ it. A corrupt operator can stop each run and each signature, and no claim covers
 \item No claim covers concurrent runs or concurrent batches. The implementation runs batches
 concurrently.
 \item No claim covers transport authentication.
-\item No claim is in the random-permutation model, which leanXMSS uses for its end statement.
+\item Only \lean{stronglyUnforgeable} is in the random-permutation model. The claims of the setup
+fix $\Th$.
+\item The forgery claim holds for at most 32 operators and at most $2^{64}$ operator requests.
+\item No claim covers the pruned keys of the Rust code, which build trees with fewer keys.
 \item No claim is about Section 2.2 of the note, the setup with $n=3f+1$.
-\item No theorem connects the Rust proof of concept to the model.
-\item For example, no theorem connects the bytes of a hash call to its input in the model.
+\item No theorem connects the Rust proof of concept to the model. The test vectors of the signing
+code check one committee.
 \end{itemize}
 
 \appendix
@@ -585,20 +623,21 @@ real network, the real PRSS setups and the real checks. \\
 A5 & PRAWNS, Figure 3, line 8, needs $t>(n+|D|)/2$. & Line 8 fails for $n=2t-1$ with one corrupt
 operator or more. \lean{stronglyUnforgeable} holds under rule 1 in place of line 8. \\
 \rowrule
-A7 & leanXMSS ends in the random-permutation model. & \lean{stronglyUnforgeable} is in the
-random-oracle model, at the level of \lean{leanXmss_rom_adversary_bound}. \\
+A7 & leanXMSS ends in the random-permutation model at 127 bits. & \lean{stronglyUnforgeable} is in
+the random-permutation model of EthLib, at 126 bits. \\
 \rowrule
 A8 & leanXMSS has one model of Keccak. & The setup fixes $\Th$, and \lean{stronglyUnforgeable} has
-$\Th$ in the random oracle. Section~\ref{sec:chain} gives the step. \\
+Keccak-256 over a random permutation. Section~\ref{sec:chain} gives the step. \\
 \rowrule
 A9 & GS20 and \cite{GJM+21} have static corruption, PRAWNS adaptive corruption. & The real game is
-static, and \lean{tsigGame} is adaptive. No claim covers adaptive corruption with the real setup. \\
+static, and \lean{tsigGame} and \lean{Tsig.game} are adaptive. No claim covers adaptive corruption
+with the real setup. \\
 \rowrule
 B6 & GS20 gives outputs to clients, and the adversary gets only corrupt outputs. & A batch opens
 all outputs to all operators, the adversary too. \\
 \rowrule
 B10 & $\mathsf{OCorrupt}$ of PRAWNS has no limit. & It stops at $t-1$ operators. A forgery also
-wins when it differs from the signature of the dealer. \\
+wins when it differs from the honest signature. \\
 \rowrule
 G1, G16 & Definition 8 of \cite{GJM+21} has one adversary on both sides and states no forger. &
 The claim names its forger, as the proofs of Lemmas 3 to 5 build one. The naming has no source. \\
@@ -629,7 +668,8 @@ G15 & Definition 6 of \cite{GJM+21} also asks that honest shares reconstruct the
 
 \section{The error terms}\label{sec:terms}
 Each name in sans serif is the Lean definition of that name. The error and cost terms of the setup
-are in \texttt{Dkg.lean}, and the index below has the other definitions.
+are in \texttt{formal/ThresholdLeanXmssDkg/Proofs/Dkg.lean}, and the index below has the other
+definitions.
 \begin{itemize}
 \item The sums run over the top tree and each bottom tree.
 \item $k_T=\binom n{t-1}$ is the number of terms, and $k=k_T+\binom n2$ is the number of PRSS keys
@@ -719,7 +759,7 @@ and of two history or digest cells.
 
 \paragraph{Index of the symbols}
 The table maps each symbol to its Lean text. \lean{searchFailure} and \lean{codewordProbability}
-are in \texttt{Sign.lean}.
+are definitions of the DKG side, in \texttt{ThresholdLeanXmssDkg/Proofs/Sign.lean}.
 {\footnotesize
 \begin{xltabular}{\textwidth}{@{}lX@{\quad}lX@{}}
 \toprule
@@ -728,7 +768,7 @@ Symbol & Lean & Symbol & Lean \\
 $k_T$, $k$, $h$ & \lean{termCount}, \lean{prssKeyCount}, \lean{termHashes} &
 $s_{\mathrm{kg}}$, $s_{\mathrm p}$ & \lean{seedGenSecrets}, \lean{prssSetupSecrets} \\
 $B$ & \lean{treeBatches} &
-$d^*$, $R^*$, $c^*$ & \lean{maxBatch} (\texttt{Scheme.lean}) of \lean{coins}, \lean{halvings} and \lean{tupleCount} \\
+$d^*$, $R^*$, $c^*$ & \lean{maxBatch} (\texttt{ThresholdLeanXmssDkg/Scheme.lean}) of \lean{coins}, \lean{halvings} and \lean{tupleCount} \\
 $s_{\mathsf T}$ & \lean{treeSetups} &
 $S$, $G$, $K$, $u$ & \lean{gameSetups}, \lean{gameBatches}, \lean{gameCoinKeys}, \lean{splitBudget} \\
 $Sn(4n+k_T)$ & \lean{honestSetupCalls} &
@@ -744,7 +784,7 @@ $\ell$ & \lean{C.terms.length} \\
 $p$, $L$ & \lean{codewordProbability}, \lean{randomizerAttemptLimit} (leanVM at the pinned revision) &
 $\mathsf{adv}$ & \lean{streamAdvantage} \\
 $P_{\mathsf T}$, $c$, $\ell_h$ & \lean{treePoints}, \lean{chainCount}, \lean{layerHeight} &
-$B_A$ & \lean{dkgReduction} in \texttt{Reduction.lean} \\
+$B_A$ & \lean{dkgReduction} in \texttt{ThresholdLeanXmssDkg/Proofs/Reduction.lean} \\
 \bottomrule
 \end{xltabular}}
 
@@ -762,6 +802,9 @@ Security (CCS '93), pages 62--73. ACM, 1993. \doi{10.1145/168588.168596}.
 \bibitem[CDI05]{CDI05} Ronald Cramer, Ivan Damg\aa rd, and Yuval Ishai. Share conversion, pseudorandom
 secret-sharing and applications to secure computation. In Theory of Cryptography (TCC 2005), pages
 342--362. Springer, 2005. \doi{10.1007/978-3-540-30576-7_19}.
+\bibitem[Eth26]{Eth26} Ethereum. EthLib. Software repository, 2026. The Lean definitions and proofs
+of leanXMSS, with its strong-unforgeability game and its random-permutation model, at the revision of
+the dependency manifest. \url{https://github.com/ethereum/EthLib}.
 \bibitem[GJM{\etalchar{+}}21]{GJM+21} Kobi Gurkan, Philipp Jovanovic, Mary Maller, Sarah Meiklejohn,
 Gilad Stern, and Alin Tomescu. Aggregatable distributed key generation. Cryptology ePrint Archive,
 Paper 2021/005, 2021. \url{https://eprint.iacr.org/2021/005}.

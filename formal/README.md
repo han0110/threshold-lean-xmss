@@ -1,47 +1,52 @@
 # formal
 
-Lean 4 statements and proofs of the security claims of threshold leanXMSS. Four of the five claims are proved. The fifth, `dkgSecurityPreservation`, has a proof of its cost bound and of twelve of the 13 hops of its win bound.
+This folder holds the Lean 4 model and the security proofs of threshold leanXMSS.
+The signing side builds on leanXMSS of EthLib.
+The DKG side builds on an earlier copy of the scheme with the leanXMSS statement of leanVM.
+Four of the five theorems are proved, and `dkgSecurityPreservation` is proved from the open hop `SharedStep`.
+[ThresholdLeanXmss/README.md](./ThresholdLeanXmss/README.md) states each theorem with its scope, its sources and what it does not prove.
 
-## The claims
+## The theorems
 
-The structure `Theorems` in [Statement.lean](./ThresholdLeanXmssDkg/Proofs/Statement.lean) has five fields. Each field is a game with a fixed bound. [statement.tex](./statement.tex) is the guide to the claims.
+The two signing theorems are about full-tree signing with the trusted dealer `Tsig.dealerKeyGen` on EthLib types.
+The forgery theorem bounds `Tsig.game` in the random-permutation model.
+The three DKG theorems are about the earlier scheme.
+`dkgSecurityPreservation` compares `dkgTsigGame` with the earlier `tsigGame` run by the named `dkgReduction`.
+Both games run in `world` with the fixed `Th` and AES, for a coalition fixed for the life of the keys.
+Its cost bound is proved, and its win bound needs `SharedStep`.
+`dkgCompleteness` compares the honest DKG outputs with the earlier dealer `dealerDkg`, and `dkgCorrectness` is about the earlier `dkgTreeGame`.
+No theorem relates the earlier `tsigGame` to `Tsig.game`, or the earlier dealer to `Tsig.dealerKeyGen`.
 
-| Field | Claim | Model in the papers | State |
+| Theorem | File | Model | State |
 | --- | --- | --- | --- |
-| `stronglyUnforgeable` | Signing with a trusted dealer is strongly unforgeable with adaptive corruption. | PRAWNS, Definition 3.2 | Proved |
-| `signingCorrectness` | An honest quorum signs, except for a failed search. | PRAWNS, Section 3.1 | Proved |
-| `dkgSecurityPreservation` | The real DKG gives an adversary no more than the dealer gives the named forger `dkgReduction`, up to a fixed error. | Gurkan and others, Definition 8 | Cost bound proved, win bound open |
-| `dkgCorrectness` | Against an adversary, honest operators hold consistent seeds, each tree output is right or absent, and the honest operators keep the output of a run together or not at all. | Gurkan and others, Definition 6, and Goldwasser and Lindell, Definition 3 | Proved |
-| `dkgCompleteness` | With no corrupt operator, the DKG gives outputs that are near the outputs of the dealer. | None | Proved |
+| `ThresholdLeanXmss.stronglyUnforgeable` | `ThresholdLeanXmss/Proofs/Unforgeability.lean` | `Tsig.game` with `Tsig.dealerKeyGen`, random-permutation model, adaptive corruption, 126 bits | Proved |
+| `ThresholdLeanXmss.signingCorrectness` | `ThresholdLeanXmss/Proofs/Correctness.lean` | Every fixed hash and dealer state, and the random-oracle model on bytes for the failure bound | Proved |
+| `ThresholdLeanXmssSecurity.dkgSecurityPreservation` | `ThresholdLeanXmssDkg/Proofs/SecurityPreservation.lean` | `dkgTsigGame` against the earlier `tsigGame` for `dkgReduction`, fixed `Th`, static coalition | Cost bound proved, win bound from `SharedStep` |
+| `ThresholdLeanXmssSecurity.dkgCorrectness` | `ThresholdLeanXmssDkg/Proofs/Correctness.lean` | The earlier `dkgTreeGame`, fixed `Th`, static coalition | Proved |
+| `ThresholdLeanXmssSecurity.dkgCompleteness` | `ThresholdLeanXmssDkg/Proofs/Completeness.lean` | The honest DKG against the earlier dealer `dealerDkg`, fixed `Th` | Proved |
 
-- Each proved field has a theorem with its name, in the namespace `ThresholdLeanXmssSecurity`.
-- The one exception is `SigningStronglyUnforgeable.stronglyUnforgeable`.
-- The coalition of the DKG is static, and the signing game has adaptive corruption.
-- The seed generation and each run of a tree end with one vote on a broadcast channel, so the abort of the DKG is unanimous.
-- The claims of the DKG fix the function `Th`, and `stronglyUnforgeable` has `Th` in the random oracle.
+The three DKG theorems also assume that the circuits of the DKG compute the fixed `Th` (`CircuitsCompute`).
+[statement.tex](./statement.tex) is a short guide to the claims.
+[doc/model.md](./doc/model.md) has the model of the DKG claims, and [doc/differences.md](./doc/differences.md) has each difference to the sources.
 
 ## The state of `dkgSecurityPreservation`
 
-| Part | Proof | State |
+| Part | Lean | State |
 | --- | --- | --- |
 | The cost bound of the forger | `dkgReduction_cost` | Proved |
 | Twelve hops of the chain, with the hop to the forger | `tableHop` and eleven more | Proved |
 | The hop `SharedStep`, in which one real run of a tree becomes an emulated run | None | Open |
-| The field from `SharedStep` | `dkgSecurityPreservation_of_leaves` | Proved |
-| All five claims from `SharedStep` | `theorems_of_sharedStep` | Proved |
+| The theorem from `SharedStep` | `dkgSecurityPreservation_of_leaves` | Proved |
 
-- The win bound is a target until `SharedStep` has a proof, so a proof can change it.
-- The error `dkgError` is the sum of the errors of the 13 hops.
-- [doc/model.md](./doc/model.md), Section 4, lists the hops.
+The win bound is a target until `SharedStep` has a proof, so a proof can change it.
+The error `dkgError` is the sum of the errors of the 13 hops, and [doc/model.md](./doc/model.md), Section 4, lists the hops.
 
 ## Map of the claims
 
-<!-- Update this map when a field of the bundle changes or a claim is proved. -->
+<!-- Update this map when a theorem changes or a claim is proved. -->
 
-- Green is proved in this tree.
-- Orange is stated with a target bound.
-- Grey is an assumption.
-- The dashed box has no Lean statement.
+Green is proved in this tree, orange is stated with a target bound, and grey is an assumption.
+A dashed box has no Lean statement.
 
 ```mermaid
 flowchart TB
@@ -50,61 +55,69 @@ flowchart TB
   classDef assumed fill:#e9ecef,stroke:#6c757d,color:#000
   classDef remark fill:#ffffff,stroke:#6c757d,stroke-dasharray:5 5,color:#000
 
-  subgraph SIG["Signing with the trusted dealer"]
-    SUF["stronglyUnforgeable<br/>tsigGame in signingWorld,<br/>adaptive corruption"]:::proved
-    SCOR["signingCorrectness<br/>honest quorum in world"]:::proved
+  subgraph SIG["Full-tree signing with the trusted dealer, on EthLib"]
+    SUF["stronglyUnforgeable<br/>Tsig.game, random-permutation model,<br/>adaptive corruption, 126 bits,<br/>n = 2t - 1 at most 32, at most 2^64 requests"]:::proved
+    SCOR["signingCorrectness<br/>every fixed hash and dealer state,<br/>failure bound in the random-oracle model"]:::proved
   end
 
-  subgraph DKG["Setup by DKG on the real network, static coalition"]
-    DSEC["dkgSecurityPreservation<br/>dkgTsigGame to tsigGame for dkgReduction,<br/>both in world with the fixed Th"]:::target
-    DCOR["dkgCorrectness<br/>dkgTreeGame"]:::proved
-    DCOMP["dkgCompleteness<br/>honestDkg near dealerDkg"]:::proved
+  subgraph DKG["DKG on the earlier scheme, static coalition, fixed Th"]
+    DSEC["dkgSecurityPreservation<br/>dkgTsigGame to the earlier tsigGame<br/>for dkgReduction, both in world"]:::target
+    DCOR["dkgCorrectness<br/>the earlier dkgTreeGame"]:::proved
+    DCOMP["dkgCompleteness<br/>honestDkg near the earlier dealerDkg"]:::proved
   end
 
+  STEP["SharedStep<br/>one real run of a tree becomes an emulated run"]:::assumed
   E2E["Bound of dkgTsigGame<br/>the end-to-end remark of statement.tex"]:::remark
-  DELTA["A bound of tsigGame in world for dkgReduction,<br/>with the fixed Th"]:::assumed
-  HEUR["Random-oracle heuristic for Th<br/>used one time"]:::assumed
+  DELTA["A bound of the earlier tsigGame in world<br/>for dkgReduction, with the fixed Th"]:::assumed
+  HEUR["Random-oracle heuristic for Th"]:::assumed
+  GAME["Game comparison<br/>the earlier tsigGame to Tsig.game"]:::remark
+  DEALER["Dealer comparison<br/>the earlier dealerDkg to Tsig.dealerKeyGen"]:::remark
+  PRUNED["Signing with the pruned keys of the Rust code"]:::remark
   RULES["Deployment contract<br/>the 4 rules of statement.tex"]:::assumed
 
   style SIG fill:none,stroke:#999999
   style DKG fill:none,stroke:#999999
 
+  DSEC -->|premise| STEP
   E2E --> DSEC
+  E2E -->|premise| STEP
   E2E -->|premise| DELTA
   DELTA -.->|no theorem| HEUR
-  HEUR -.-> SUF
+  HEUR -.-> GAME
+  GAME -.->|no theorem| SUF
+  DCOMP -.->|no theorem| DEALER
+  DEALER -.->|no theorem| SUF
+  PRUNED -.->|no theorem| SUF
   DSEC -->|rules are code of the game| RULES
   SUF -->|rules 1 and 4| RULES
 ```
 
-The dashed box is the end-to-end bound of `dkgTsigGame`.
-
-- A bound δ on the success of `dkgReduction` in `tsigGame`, in `world` with the fixed `Th`, gives δ plus `dkgError` plus `streamAdvantage`.
-- No field gives such a δ. No small δ holds for each query-bounded adversary with a fixed `Th`.
-- To take the bound of `stronglyUnforgeable` for δ is the random-oracle heuristic for `Th`. It applies to an adversary that makes no search on `Th`.
+The top dashed box is the end-to-end bound of `dkgTsigGame`.
+Let `d` bound the success of `dkgReduction` in the earlier `tsigGame`, in `world` with the fixed `Th`.
+If `SharedStep` holds, the bound of `dkgTsigGame` is `d` plus `dkgError` plus the PRF advantage.
+No theorem gives such a `d`, and no small `d` holds for each query-bounded adversary with a fixed `Th`.
+To take the bound of `stronglyUnforgeable` for `d` needs the random-oracle heuristic for `Th` and the game comparison, and neither is a theorem.
+The dealer comparison is a separate missing result.
 
 ## Files
 
 | File | Content |
 | --- | --- |
-| [ThresholdLeanXmssDkg/Proofs/Statement.lean](./ThresholdLeanXmssDkg/Proofs/Statement.lean) | The bundle `Theorems` of the five claims. The entry file. |
-| [ThresholdLeanXmssDkg/Proofs/Sign.lean](./ThresholdLeanXmssDkg/Proofs/Sign.lean) | The two signing claims with their adaptations of the papers |
-| [ThresholdLeanXmssDkg/Proofs/Dkg.lean](./ThresholdLeanXmssDkg/Proofs/Dkg.lean) | The error terms and the three claims of the setup with their adaptations of the papers |
-| [ThresholdLeanXmssDkg/Proofs/Games.lean](./ThresholdLeanXmssDkg/Proofs/Games.lean) | `world`, `signingWorld`, the real execution, `tsigGame`, `dkgTsigGame`, `dkgTreeGame`, `honestDkg` and `dealerDkg` |
-| [ThresholdLeanXmssDkg/Proofs/Reduction.lean](./ThresholdLeanXmssDkg/Proofs/Reduction.lean) | `dkgReduction`, the named forger of `dkgSecurityPreservation` |
-| [ThresholdLeanXmssDkg/Scheme.lean](./ThresholdLeanXmssDkg/Scheme.lean) | The protocol, the oracles, the network and the dealer `dealerKeyGen` |
-| [ThresholdLeanXmssDkg/Proofs.lean](./ThresholdLeanXmssDkg/Proofs.lean) | The root of the proof library. It has `theorems_of_sharedStep`. A CI step checks the axioms of that theorem and of the four proved field theorems. |
-| [ThresholdLeanXmssDkg/Proofs/](./ThresholdLeanXmssDkg/Proofs/) | The proofs |
-| [ThresholdLeanXmssDkg/Proofs/Base/](./ThresholdLeanXmssDkg/Proofs/Base/) | The definitions that the proofs use and that the statement layer does not hold, with the functionalities of GS20 in `Functionalities.lean` |
+| [ThresholdLeanXmss.lean](./ThresholdLeanXmss.lean), [ThresholdLeanXmss/](./ThresholdLeanXmss/) | The signing scheme with the trusted dealer on EthLib types, Lake library `ThresholdLeanXmss` |
+| [ThresholdLeanXmss/Proofs/](./ThresholdLeanXmss/Proofs/) | The game, the two signing claims and their proofs, Lake library `ThresholdLeanXmssProofs` |
+| [ThresholdLeanXmssTest/](./ThresholdLeanXmssTest/) | The controls of the signing claims and the test vectors from the Rust code |
+| [ThresholdLeanXmssDkg.lean](./ThresholdLeanXmssDkg.lean), [ThresholdLeanXmssDkg/Scheme.lean](./ThresholdLeanXmssDkg/Scheme.lean) | The earlier scheme with the DKG, the oracles, the network and its dealer, Lake library `ThresholdLeanXmssDkg` |
+| [ThresholdLeanXmssDkg/Proofs/](./ThresholdLeanXmssDkg/Proofs/) | The games, `dkgReduction`, the three DKG claims and their proofs, Lake library `ThresholdLeanXmssDkgProofs` |
 | [statement.tex](./statement.tex) | The guide to the claims |
-| [doc/model.md](./doc/model.md) | The model of the five claims |
+| [doc/model.md](./doc/model.md) | The model of the DKG claims |
 | [doc/differences.md](./doc/differences.md) | Each difference to GS20, PRAWNS, the note, leanXMSS and Gurkan and others |
 
 ## Build
 
 ```sh
 cd formal
-lake build   # build both default targets, ThresholdLeanXmssDkg and ThresholdLeanXmssDkgProofs
+lake build                        # the four default libraries
+lake build ThresholdLeanXmssTest  # the controls and the test vectors
 ```
 
-The root module fails the build unless the four proved field theorems and `theorems_of_sharedStep` depend only on `propext`, `Classical.choice` and `Quot.sound`.
+CI also checks that the five theorems depend only on `propext`, `Classical.choice` and `Quot.sound`, with one Lean process for each side.

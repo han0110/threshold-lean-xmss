@@ -16,7 +16,7 @@ public import VCVio.OracleComp.EvalDist.Sum
 # The steps of the proofs
 
 The intermediate results of the cited papers, each named after its source. The proofs of
-`ThresholdLeanXmssDkg/Proofs/Statement.lean` combine them as follows.
+the claims of the setup combine them as follows.
 
 * The key generation follows GS20, Theorem 2.
 * Its building-block steps are `F_rand` from PRSS (CDI05), the reshare (GS20, Lemma 4) and the coin (GS20,

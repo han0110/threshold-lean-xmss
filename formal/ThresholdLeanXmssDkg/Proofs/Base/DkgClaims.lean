@@ -1,5 +1,6 @@
 import ThresholdLeanXmssDkg.Proofs.Base.SecureComputation
-import ThresholdLeanXmssDkg.Proofs.Statement
+import ThresholdLeanXmssDkg.Proofs.Dkg
+import ThresholdLeanXmssDkg.Proofs.Reduction
 import VCVio.EvalDist.EvalDistEq
 
 /-!

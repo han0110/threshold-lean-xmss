@@ -1,11 +1,21 @@
 # Differences to the sources
 
-This file lists each difference of the model to GS20 [GS20], PRAWNS [BBD+26], the note [Wam26], leanXMSS [lea26] and the paper of Gurkan and others [GJM+21], with the row ids. [statement.tex](../statement.tex) is the guide, and its Appendix A keeps only the rows that change the meaning of a claim.
+This file lists each difference of the model to GS20 [GS20], PRAWNS [BBD+26], the note [Wam26], leanXMSS [lea26] and the paper of Gurkan and others [GJM+21], with the row ids.
+[statement.tex](../statement.tex) is the guide, and its Appendix A keeps only the rows that change the meaning of a claim.
 
-Table B.1 lists the basic differences in the model and in the assumptions. Table B.2 lists the adaptations of the protocol and the differences between the model and the implementation. Table B.3 lists the adaptations of the definitions of Gurkan and others. The last column names the claims of the bundle `Theorems` that each row touches. The two signing claims are proved in this tree. The three claims of the setup are stated. The doc of each claim in `Sign.lean` and `Dkg.lean` names its adaptations in one line each. The rules 1 to 4 are the rules of the deployment contract in Section 4 of `statement.tex`. The two points below are not differences.
+Table B.1 lists the basic differences in the model and in the assumptions.
+Table B.2 lists the adaptations of the protocol and the differences between the model and the implementation.
+Table B.3 lists the adaptations of the definitions of Gurkan and others.
+The last column names the claims that each row touches.
+The two signing claims are on leanXMSS of EthLib.
+The three claims of the setup are on the earlier scheme with the leanXMSS statement of leanVM.
+The doc of each claim in `ThresholdLeanXmss/Proofs/Game.lean`, `ThresholdLeanXmss/Proofs/Correctness/Statement.lean` and `ThresholdLeanXmssDkg/Proofs/Dkg.lean` names its adaptations.
+The rules 1 to 4 are the rules of the deployment contract in Section 4 of `statement.tex`.
+The two points below are not differences.
 
 - GS20 has $t$ corrupt parties among $n=2t+1$, and this model has $t-1$ among $n=2t-1$.
-- The adversary is rushing. GS20 has malicious parties and synchronous channels (its Section 3.1), but it does not name a rushing adversary.
+- The adversary is rushing.
+  GS20 has malicious parties and synchronous channels (its Section 3.1), but it does not name a rushing adversary.
 
 ## Table B.1
 
@@ -17,9 +27,9 @@ Table B.1 lists the basic differences in the model and in the assumptions. Table
 | A4 | GS20, Theorem 2, covers the full protocol in the $`\{\mathcal F_{\mathrm{mult}},\mathcal F_{\mathrm{multVerify}}\}`$-hybrid model. | The games run the real network, the real PRSS setups and the real checks. No functionality replaces a sub-protocol. | The three claims of the setup are on the real network. No claim of this tree is in a hybrid model. |
 | A5 | PRAWNS, Figure 3, line 8, requires $`t>(n+\lvert D\rvert)/2`$ for signers that do not coordinate. Its Section 1 explains that coordination removes it. | Line 8 fails for $n=2t-1$ with one corrupt operator. The first accepted round-1 request fixes the message of its key for all honest operators. | `stronglyUnforgeable` holds under rule 1 in place of line 8, also in a stopped run. The note assumes this agreement too. |
 | A6 | The note signs for both setups and every $t$. Its trusted dealer has $n=3f+1$ and $t=2f+1$. | Each claim is for $n=2t-1$. | No claim covers the committee of the trusted dealer. |
-| A7 | leanXMSS ends in the random-permutation model, with a random-oracle step for $q$ own calls of the adversary. | `stronglyUnforgeable` is in the random-oracle model. | The claim is at the level of the leanXMSS step `leanXmss_rom_adversary_bound`, whose bound is $(q+2^{10}-1)/2^{127}$. |
-| A8 | leanXMSS has one model of Keccak for all claims. | The world `world` fixes $\mathrm{Th}$, which the MPC computes by a circuit. The world `signingWorld` has $\mathrm{Th}$ in the random oracle. | `stronglyUnforgeable` runs in `signingWorld`. `signingCorrectness` and the three claims of the setup run in `world`. No theorem connects the two worlds. The step is the random-oracle heuristic for Keccak. |
-| A9 | GS20 and Gurkan and others have static corruption. PRAWNS has adaptive corruption. | In `dkgTsigGame` the coalition is corrupt from the start and stays the same for the whole life of the keys. `tsigGame` has adaptive corruption. | No claim covers adaptive corruption of the system with the real setup. |
+| A7 | leanXMSS ends in the random-permutation model. The corollary of EthLib bounds a forgery by $(q+2^{10})/2^{127}$ for at most $2^{32}$ requests. | `stronglyUnforgeable` is in the random-permutation model of EthLib [Eth26]. | The bound is $(q+2^{15}+384+r+\lceil N/4\rceil+2)/2^{126}$, for $n\le32$ and at most $r\le2^{64}$ operator requests. |
+| A8 | leanXMSS has one model of Keccak for all claims. | The world `world` fixes $\mathrm{Th}$, which the MPC computes by a circuit. The signing claims use the models of EthLib. | `stronglyUnforgeable` is in the random-permutation model, and `signingCorrectness` holds for each fixed hash. The three claims of the setup run in `world`. No theorem connects these models. The step needs the random-oracle heuristic for Keccak and a comparison of the earlier `tsigGame` with `Tsig.game`. |
+| A9 | GS20 and Gurkan and others have static corruption. PRAWNS has adaptive corruption. | In `dkgTsigGame` the coalition is corrupt from the start and stays the same for the whole life of the keys. `tsigGame` and `Tsig.game` have adaptive corruption. | No claim covers adaptive corruption of the system with the real setup. |
 | A10 | The note builds a bottom tree when it needs it, between signing sessions. | In `dkgTsigGame` each run of a tree is atomic. Each tree has at most `runLimit` runs, and all runs of a tree end before the first signing request on it. | The claims of the setup cover only this schedule (rule 3). |
 | A11 | The restricted programmable random oracle `G_rpRO` of [CDG+18], Figure 10, also accepts a programming call on a set point with the same value. | The programming query of the world (`programAnswer`) sets $H$ only at a random-oracle input with no value. It rejects each set point and each input that the MPC evaluates with $\mathrm{Th}$. | The claims of the setup, which run in `world`. No source. |
 
@@ -43,13 +53,13 @@ Table B.1 lists the basic differences in the model and in the assumptions. Table
 | --- | --- | --- | --- | --- |
 | B7 | The note has a commit and a reveal. | One more round, the echo, compares a hash of $P$ and a hash of the shared seeds. | Seed agreement | `seedGenHashError` in `dkgSecurityPreservation` and `dkgCorrectness`, `derivedKeyCollision` in `dkgCompleteness` |
 | B8 | The note has no commitment to the randomizer value and no round-1 check. | The ceremony of a bottom tree opens a commitment $c_e$ to each randomizer value. Round 2 checks the sum of the round-1 parts against it. | Fixed randomizer value | `stronglyUnforgeable`, `signingCorrectness` |
-| B9 | $\mathsf{OSign}$ (PRAWNS, Figure 3) has one round and one request for each party. | Two rounds (`TsigQuery`) as in the note, Section 2.3, with quorum input as PRAWNS, Section 4, allows. Same-message repeats help the forger. | Randomizer round | `stronglyUnforgeable` |
+| B9 | $\mathsf{OSign}$ (PRAWNS, Figure 3) has one round and one request for each party. | Two rounds (`Tsig.Request`, and `TsigQuery` of the earlier game) as in the note, Section 2.3, with quorum input as PRAWNS, Section 4, allows. Same-message repeats help the forger. | Randomizer round | `stronglyUnforgeable` |
 | B10 | $\mathsf{OCorrupt}$ of PRAWNS has no limit. Line 7 rejects a forgery when $`\lvert D\cup Q[m]\rvert\ge t`$. | $\mathsf{OCorrupt}$ stops at $t-1$ operators, as in the note. A forgery also wins when it differs from the signature of the dealer, which is strong unforgeability. | Note's limit | `stronglyUnforgeable` |
 | B11 | PRAWNS gives the forger the public key and the key of the combiner. | Public key, top tree, and on request a bottom tree with the opened randomizer value of its top key. | leanXMSS trees | `stronglyUnforgeable`, `dkgSecurityPreservation` |
-| B12 | leanXMSS has one signer with no state, separate limits for calls and signing requests, and the slack $2^{10}$. | Adaptive corruption, state, one budget for own calls and round-2 requests, two more terms, and the slack $2^{15}+384$. | Threshold game | `stronglyUnforgeable` |
+| B12 | The single-signer XMSS corollary of EthLib has one signer with a rule of use, separate budgets for permutation calls and at most $2^{32}$ signing requests, and the slack $2^{10}$ at 127 bits. | Adaptive corruption, operators with state and no rule of use, separate budgets for permutation calls and at most $r\le2^{64}$ operator requests, and the slack $2^{15}+384+r+\lceil N/4\rceil+2$ at 126 bits. | Threshold game | `stronglyUnforgeable` |
 | B13 | The note has one ceremony for each bottom tree, which also opens the signature of its root. | The signature is a second ceremony with its own PRSS setup, after the local search. | One protocol | The claims of the setup, with `treeSetups` and `treeSearches` |
 | B14 | The note defines the PRF and the masks with no tag. | Each domain of $H$ except $\mathrm{Th}$ hashes its own tag of 32 bytes first. A setup hash then hashes the byte of its phase, and a derived key also the byte of its kind. | Separate domains | All claims, with one domain of $H$ for each use |
-| B16 | PRAWNS, Section 5, builds the threshold PRF from a secure PRF. | $F(x)$ is the sum of the hashes of $x$ under the seeds, with $H$ a random oracle, as in the note. | Note's choice | `stronglyUnforgeable` with `seedHitError` and `seedCollisionError`, the claims of the setup |
+| B16 | PRAWNS, Section 5, builds the threshold PRF from a secure PRF. | $F(x)$ is the sum of the hashes of $x$ under the seeds, with $H$ a random oracle, as in the note. | Note's choice | `stronglyUnforgeable` with the term of `hiddenKeys` in `securitySlack`, the claims of the setup |
 | B17 | $\mathsf{Eval}'$ of PRAWNS, Section 5.1, adds two masks under $k_{ij}$ and $k_{ji}$. | One mask under the common key $K_{ij}$, as in the note. The masks still cancel in pairs. | Note's choice | `stronglyUnforgeable`, `signingCorrectness` |
 | B18 | PRAWNS lets the adversary choose $n$ and $t$. | The committee is a parameter of each claim. | Fixed committee | All claims |
 
@@ -73,7 +83,13 @@ Table B.1 lists the basic differences in the model and in the assumptions. Table
 
 ## Table B.3
 
-The model of `dkgSecurityPreservation` is Definition 8 of [GJM+21], security preservation. The model of `dkgCorrectness` is the first clause of Definition 6, robustness. `dkgCompleteness` has no model in the paper. The doc comment of each claim in `Dkg.lean` names the same points. The reduction of `dkgSecurityPreservation` reads only `prims.aes` from `prims`. It can depend on the circuits, so it can evaluate the fixed $\mathrm{Th}$ through the circuits with no oracle cost. Its only limit is its query cost.
+The model of `dkgSecurityPreservation` is Definition 8 of [GJM+21], security preservation.
+The model of `dkgCorrectness` is the first clause of Definition 6, robustness.
+`dkgCompleteness` has no model in the paper.
+The doc comment of each claim in `Dkg.lean` names the same points.
+The reduction of `dkgSecurityPreservation` reads only `prims.aes` from `prims`.
+It can depend on the circuits, so it can evaluate the fixed $\mathrm{Th}$ through the circuits with no oracle cost.
+Its only limit is its query cost.
 
 | B.3 | Gurkan and others | Here | Source | Claim |
 | --- | --- | --- | --- | --- |
@@ -99,6 +115,7 @@ The model of `dkgSecurityPreservation` is Definition 8 of [GJM+21], security pre
 - [BR93] Mihir Bellare and Phillip Rogaway. Random oracles are practical: A paradigm for designing efficient protocols. In Proceedings of the 1st ACM Conference on Computer and Communications Security (CCS '93), pages 62-73. ACM, 1993. [doi:10.1145/168588.168596](https://doi.org/10.1145/168588.168596).
 - [CDG+18] Jan Camenisch, Manu Drijvers, Tommaso Gagliardoni, Anja Lehmann, and Gregory Neven. The wonderful world of global random oracles. In Advances in Cryptology (EUROCRYPT 2018). Springer, 2018. <https://eprint.iacr.org/2018/165>.
 - [CDI05] Ronald Cramer, Ivan Damgard, and Yuval Ishai. Share conversion, pseudorandom secret-sharing and applications to secure computation. In Theory of Cryptography (TCC 2005), pages 342-362. Springer, 2005. [doi:10.1007/978-3-540-30576-7_19](https://doi.org/10.1007/978-3-540-30576-7_19).
+- [Eth26] Ethereum. EthLib. Software repository, 2026. The Lean definitions and proofs of leanXMSS, with its strong-unforgeability game and its random-permutation model, at the revision of the dependency manifest. <https://github.com/ethereum/EthLib>.
 - [GJM+21] Kobi Gurkan, Philipp Jovanovic, Mary Maller, Sarah Meiklejohn, Gilad Stern, and Alin Tomescu. Aggregatable distributed key generation. Cryptology ePrint Archive, Paper 2021/005, 2021. <https://eprint.iacr.org/2021/005>.
 - [GL05] Shafi Goldwasser and Yehuda Lindell. Secure multi-party computation without agreement. Journal of Cryptology, 18(3):247-287, 2005. [doi:10.1007/s00145-005-0319-z](https://doi.org/10.1007/s00145-005-0319-z).
 - [GS20] Vipul Goyal and Yifan Song. Malicious security comes free in honest-majority MPC. Cryptology ePrint Archive, Paper 2020/134, 2020. <https://eprint.iacr.org/2020/134>.

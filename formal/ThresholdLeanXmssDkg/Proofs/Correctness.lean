@@ -24,27 +24,15 @@ import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.TopCosts
 import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.TopLaws
 
 /-!
-# The field `dkgCorrectness`
+# The correctness of the DKG
 
-`dkgCorrectness` proves the field `dkgCorrectness` of `Theorems`,
-`CircuitsCompute circuits prims.Th → DkgCorrectness prims K circuits settings runLimit`. `part1L_of_route`
-gives it from the hops and the statements of the route. The error of `UsedHitHop` is `setupHybridError`,
-and with it `part1Error` is `dkgCorrectnessError`.
+`dkgCorrectness` proves `DkgCorrectness prims K circuits settings runLimit`.
 
-`ceremonyBad_of_parts`, `provenanceTreeRun_of_parts`, `readyHopL_of_ends`,
-`UsedHit.usedHitHop_of_reductions`, `ceremonySupport_of_parts` with `cutState_of_supports`, and
-`topCover_of_started` and `restCover_of_started` join their parts to the statements of the route.
-`UsedHit.hybridEnd_of_statements` gives `HybridEnd`. The lemmas `cutDead`, `cutMonotone`, `headFuel`,
-`headCover`, `treePhaseProvenance`, `hiddenNames`, `ledgerHidden`, `ceremonyProvenance`, `ledgerSplit`,
-`ledgerSalts`, `ledgerSound`, `ceremonyCounters`, `zeroCheck`, `CutBudget.ceremonyBudget`,
-`CutBudget.ceremonyTupleInputs`, `freshOne`, `ceremonyInterval`, `monitorProvenance`, `ceremonyStarted`,
-`ceremonyAbort`, `Joint.ceremonyCoupling`, `CeremonyRecords.ceremonyMonitor`,
-`CeremonyRecords.ceremonyBatch`, `CeremonyRecords.ceremonySync`, `EchoRound.ceremonyKeysAgree`,
-`CeremonyRecords.ceremonyOutputsAgree`, `shortFuel`, `soundAtEnd`, `hiddenAtEnd`,
-`UsedHit.topSlotPartCosts`, `UsedHit.topLawReal`, `UsedHit.topLawFresh`, `UsedHit.bottomSlotPartCosts`,
-`UsedHit.bottomLawReal`, `UsedHit.bottomLawFresh`, `UsedHit.endPointsAgree`, `keyProvenance`,
-`cellsCount`, `eagerDraw`, `keyParametric`, `echoHop`, `reuseHop`, `copyHop` and `splitHop` and the hops
-`flagFirstHop`, `seedsHop` and `runsUnionHop` give the parts.
+Its premise is `CircuitsCompute circuits prims.Th`.
+
+`part1L_of_route` gives it from the hops and the statements of the route.
+
+The error of `UsedHitHop` is `setupHybridError`, and with it `part1Error` is `dkgCorrectnessError`.
 -/
 
 section
@@ -62,7 +50,7 @@ variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algeb
 
 variable (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
 
-/-- The field `dkgCorrectness` of `Theorems`. -/
+/-- The correctness of the DKG. -/
 theorem _root_.ThresholdLeanXmssSecurity.dkgCorrectness :
     CircuitsCompute circuits prims.Th → ThresholdLeanXmss.DkgCorrectness prims K circuits settings runLimit := by
   intro compute batch runs D A q bounded

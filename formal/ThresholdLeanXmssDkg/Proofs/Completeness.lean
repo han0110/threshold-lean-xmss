@@ -1,22 +1,19 @@
-import ThresholdLeanXmssDkg.Proofs.Statement
+import ThresholdLeanXmssDkg.Proofs.Dkg
+import ThresholdLeanXmssDkg.Proofs.Reduction
 import ThresholdLeanXmssDkg.Proofs.Tree
 import ThresholdLeanXmssDkg.Proofs.Completeness.SeedGen
 import ThresholdLeanXmssDkg.Proofs.Completeness.BottomRuns
 
 /-!
-# The completeness of the setup
+# The completeness of the DKG
 
-`dkgCompleteness` proves the field `dkgCompleteness` of `Theorems`. The honest run of the real setup
-gives an output to each operator, except with probability `dkgAbortError`, and its outputs are at
-distance at most `dkgCompletenessError` from the outputs of the dealer.
+Each operator gets an output of the honest real DKG, except with probability `dkgAbortError`.
 
-`dkgCompleteness_of_abortOrCorrect` joins the four hops of `Hops.lean` with one premise,
-`RealTreeAbortOrCorrect`, which says that each operator of an honest tree run ends with no output or
-with the output of the ceremony. `realTreeAbortOrCorrect` proves the premise. A bad common coin of a
-check makes every operator abort in the same round, so the honest run gives the output of the dealer
-at every operator or no output at every operator. `realTree_bound` of `Proofs/Tree.lean` with the
-weight `0` charges nothing for such a coin, because its event is false when no operator has an
-output. `fixedLocal_support_run` moves the result from the random oracle to a fixed good `H`.
+Its outputs are at distance at most `dkgCompletenessError` from the outputs of the dealer.
+
+`dkgCompleteness_of_abortOrCorrect` joins the four hops of `Hops.lean` with one premise.
+
+That premise is `RealTreeAbortOrCorrect`, and `realTreeAbortOrCorrect` proves it.
 -/
 
 set_option autoImplicit false
@@ -188,7 +185,7 @@ namespace ThresholdLeanXmssSecurity
 variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
   (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
 
-/-- The field `dkgCompleteness` of `Theorems`. -/
+/-- The completeness of the DKG. -/
 theorem dkgCompleteness (compute : CircuitsCompute circuits prims.Th) :
     DkgCompleteness prims K circuits settings runLimit := fun batch runs b =>
   DkgCompletenessProof.dkgCompleteness_of_abortOrCorrect K circuits settings runLimit

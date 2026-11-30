@@ -22,15 +22,13 @@ import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.TopCosts
 import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.TopLaws
 
 /-!
-# The field `dkgSecurityPreservation` from the hops with the shared bad event
+# `dkgSecurityPreservation` from the hops with the shared bad event
 
-`dkgSecurityPreservation_of_leaves` is `dkgSecurityPreservation_of_shared` with the proved hops filled in. They are
-`monitorErase`, the hop `UsedHitHop` at the error `setupHybridError` from the proof of
-`dkgCorrectness`, `sharedStart`, `sharedRefDealer`, `sharedSeedBound`, `sharedSeedReal`,
-`sharedSeedIdeal`, `sharedSearch`, `sharedEnd`, `tableHop`, `sharedBadBound` and `sharedHit`. The
-premise is the hop `SharedStep`, as a proposition. `sharedHit` gives the hop `SharedHit` at the error
-`privacyHitError` from the proved parts `hitSeed`, `hitSalt`, `hitClash` and `hitMismatch`. With the
-errors `privacyHitError` and `privacyStepError` the error `sharedError` is `dkgError` by definition.
+`dkgSecurityPreservation_of_leaves` applies `dkgSecurityPreservation_of_shared` to the proved hops.
+
+Its premise is the hop `SharedStep`, as a proposition.
+
+At `privacyHitError` and `privacyStepError`, the error `sharedError` is `dkgError` by definition.
 -/
 
 set_option autoImplicit false
@@ -57,8 +55,9 @@ theorem sharedHit : SharedHit prims K circuits settings runLimit (privacyHitErro
     (hitSalt prims K circuits settings runLimit) (hitClash prims K circuits settings runLimit)
     (hitMismatch prims K circuits settings runLimit) D A q bounded).trans (hitError_eq settings runLimit C q).le
 
-/-- The field `dkgSecurityPreservation` from the hop `SharedStep`, as a proposition. The error `dkgError` is
-`sharedError` at `privacyHitError` and `privacyStepError` by definition. -/
+/-- `dkgSecurityPreservation` from the hop `SharedStep`, as a proposition.
+
+The error `dkgError` is `sharedError` at `privacyHitError` and `privacyStepError` by definition. -/
 theorem dkgSecurityPreservation_of_leaves
     (step : SharedStep prims K circuits settings runLimit (privacyStepError settings runLimit C)) :
     CircuitsCompute circuits prims.Th →
@@ -86,3 +85,24 @@ theorem dkgSecurityPreservation_of_leaves
     (tableHop prims K circuits settings runLimit) fun _ _ => le_refl _
 
 end ThresholdLeanXmssSecurity.DkgSecurityProof
+
+namespace ThresholdLeanXmssSecurity
+
+/-- The DKG preserves the security of the signing, from the open hop `SharedStep`.
+
+It compares the real DKG with the earlier dealer, for a static coalition and the fixed `Th`.
+
+The real DKG gives an adversary no more than the dealer gives the named forger `dkgReduction`.
+
+This holds up to `dkgError` and the PRF advantage.
+
+The cost of `dkgReduction` is at most `q + dkgOverhead` (Gurkan and others, Definition 8). -/
+theorem dkgSecurityPreservation {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E]
+    [Algebra Bit E] (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings)
+    (runLimit : ℕ)
+    (step : DkgSecurityProof.SharedStep prims K circuits settings runLimit (privacyStepError settings runLimit C)) :
+    CircuitsCompute circuits prims.Th →
+      DkgSecurityPreservation prims K circuits settings runLimit (dkgReduction K circuits settings runLimit) :=
+  DkgSecurityProof.dkgSecurityPreservation_of_leaves prims K circuits settings runLimit step
+
+end ThresholdLeanXmssSecurity

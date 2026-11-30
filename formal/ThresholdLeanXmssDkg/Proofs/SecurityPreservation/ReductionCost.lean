@@ -404,7 +404,7 @@ theorem dkgReduction_cost (prims : Primitives) (K : Constants C E) (circuits : C
   dkgReduction_cost_of_programCost K circuits settings runLimit prims.aes D (programCost K circuits settings D hsize)
     A q bounded pk top
 
-/-- `dkgReduction_cost` is the first component of the field. -/
+/-- `dkgReduction_cost` is the first component of `DkgSecurityPreservation`. -/
 example [Fintype E] [DecidableEq E] (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
     (h : DkgSecurityPreservation prims K circuits settings runLimit (dkgReduction K circuits settings runLimit))
     (hsize : 0 < settings.batchSize) (D : C.Coalition) (A : DkgTsigAdversary C E) (q : ℕ)

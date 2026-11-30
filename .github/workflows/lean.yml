@@ -29,21 +29,21 @@ jobs:
         run: |
           import='^\s*(public\s+)?(meta\s+)?import\s+(all\s+)?'
           if grep -rnE --include='*.lean' --exclude-dir=Proofs --exclude=Proofs.lean "${import}ThresholdLeanXmss(Dkg)?\.Proofs" \
-            formal/ThresholdLeanXmss formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
+            formal/ThresholdLeanXmss formal/ThresholdLeanXmss.lean formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
           then exit 1; fi
           if grep -rnE --include='*.lean' "${import}ThresholdLeanXmssDkg" \
-            formal/ThresholdLeanXmss formal/ThresholdLeanXmssTest
+            formal/ThresholdLeanXmss formal/ThresholdLeanXmss.lean formal/ThresholdLeanXmssTest
           then exit 1; fi
           if grep -rnE --include='*.lean' "${import}ThresholdLeanXmss(Test)?(\.|\s*$)" \
             formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
           then exit 1; fi
           if grep -rnE --include='*.lean' "${import}ThresholdLeanXmssTest" \
-            formal/ThresholdLeanXmss formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
+            formal/ThresholdLeanXmss formal/ThresholdLeanXmss.lean formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
           then exit 1; fi
       # The action installs the toolchain of `formal/lean-toolchain`, fetches the Mathlib cache and runs `lake build`
-      # on the default targets: the signing proofs `ThresholdLeanXmssProofs`, and the DKG library `ThresholdLeanXmssDkg`
-      # with its proofs `ThresholdLeanXmssDkgProofs`. It uses the manifest of the repository and does not run
-      # `lake update`.
+      # on the default targets: the signing library `ThresholdLeanXmss` with its proofs `ThresholdLeanXmssProofs`, and
+      # the DKG library `ThresholdLeanXmssDkg` with its proofs `ThresholdLeanXmssDkgProofs`. It uses the manifest of the
+      # repository and does not run `lake update`.
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: formal
@@ -90,7 +90,7 @@ jobs:
       - name: Forbid proof escapes
         run: |
           python3 -I formal/.lake/packages/lean-xmss-security/formal/tools/escape-scan.py \
-            formal/ThresholdLeanXmss formal/ThresholdLeanXmssTest \
+            formal/ThresholdLeanXmss formal/ThresholdLeanXmss.lean formal/ThresholdLeanXmssTest \
             formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
       # Each of the five theorems depends only on `propext`, `Classical.choice` and `Quot.sound`, and each lemma of the
       # tests on its own list. Each side runs in its own Lean process, because one environment cannot import both.
@@ -110,13 +110,43 @@ jobs:
             done
           }
           standard='propext, Classical.choice, Quot.sound'
-          check "$standard" ThresholdLeanXmssDkg.Proofs ThresholdLeanXmssSecurity.SigningStronglyUnforgeable.stronglyUnforgeable \
-            ThresholdLeanXmssSecurity.signingCorrectness ThresholdLeanXmssSecurity.dkgCompleteness \
-            ThresholdLeanXmssSecurity.dkgCorrectness ThresholdLeanXmssSecurity.theorems_of_sharedStep
-          check "$standard" "ThresholdLeanXmssTest.Staged.EndpointClassifyTest \
+          check "$standard" ThresholdLeanXmss.Proofs ThresholdLeanXmss.stronglyUnforgeable ThresholdLeanXmss.signingCorrectness
+          check "$standard" ThresholdLeanXmssDkg.Proofs ThresholdLeanXmssSecurity.dkgSecurityPreservation \
+            ThresholdLeanXmssSecurity.dkgCorrectness ThresholdLeanXmssSecurity.dkgCompleteness
+          check "$standard" "ThresholdLeanXmss.Proofs.Bytes.TreeRefinement \
+              ThresholdLeanXmssTest.Correctness.BadScheme \
+              ThresholdLeanXmssTest.Correctness.Controls \
+              ThresholdLeanXmssTest.Reduction.ExposureControlsMain \
+              ThresholdLeanXmssTest.Reduction.ExposureControlsWitness \
+              ThresholdLeanXmssTest.Reduction.ExposureControlsWitnessMain \
+              ThresholdLeanXmssTest.Reduction.ExposureControlsWitnessSim \
+              ThresholdLeanXmssTest.Reduction.FlagControlsProof \
+              ThresholdLeanXmssTest.Staged.EndpointClassifyTest \
               ThresholdLeanXmssTest.Staged.EndpointMutants" \
             LeanXmssStaged.CappedChain.not_signedSource_lowered \
-            LeanXmssStaged.CappedChain.treeStep_at_start
+            LeanXmssStaged.CappedChain.treeStep_at_start \
+            ThresholdLeanXmss.Reduction.ExposureControls.twoLeafControl \
+            ThresholdLeanXmss.Reduction.ExposureControls.twoLeafOne_signs \
+            ThresholdLeanXmss.Reduction.ExposureControls.twoLeafTwo_signs \
+            ThresholdLeanXmss.Reduction.ExposureControls.twoLeafZero_signs \
+            ThresholdLeanXmss.Reduction.ExposureControlsWitness.combine_release \
+            ThresholdLeanXmss.Reduction.ExposureControlsWitness.round2_good \
+            ThresholdLeanXmss.Reduction.ExposureControlsWitness.twoLeafAdversary_witness \
+            ThresholdLeanXmss.Reduction.ExposureControlsWitness.twoLeafOne_witness \
+            ThresholdLeanXmss.Reduction.ExposureControlsWitness.twoLeafZero_witness \
+            ThresholdLeanXmss.Reduction.ExposureControlsWitness.twoRelease \
+            ThresholdLeanXmss.Reduction.FlagControlsProof.doubleSignLoses \
+            ThresholdLeanXmss.Reduction.FlagControlsProof.flagKeepsWin \
+            ThresholdLeanXmss.Tsig.Test.not_failsRarely_refuse \
+            ThresholdLeanXmss.Tsig.Test.not_signsCorrectly_skipCheck \
+            ThresholdLeanXmss.Tsig.Test.not_signsCorrectly_wrongShare \
+            ThresholdLeanXmss.Tsig.keyGenFrom_fst \
+            ThresholdLeanXmss.Tsig.quorumSign_eq \
+            ThresholdLeanXmss.Tsig.quorumSign_eq_signWithTrials \
+            ThresholdLeanXmss.Tsig.rustTag_separation \
+            ThresholdLeanXmss.Tsig.tagged_ne_thInput
+          check 'propext, Quot.sound' "ThresholdLeanXmss.Proofs.Bytes.TreeRefinement" \
+            ThresholdLeanXmss.Tsig.prfHashInput_ne_maskHashInput
       - uses: actions/upload-artifact@v7
         with:
           name: threshold-lean-xmss-axioms

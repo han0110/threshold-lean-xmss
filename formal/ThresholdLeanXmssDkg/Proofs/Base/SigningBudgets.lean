@@ -1,10 +1,11 @@
 import ThresholdLeanXmssDkg.Proofs.Base.SecureComputation
-import ThresholdLeanXmssDkg.Proofs.Statement
+import ThresholdLeanXmssDkg.Proofs.Dkg
+import ThresholdLeanXmssDkg.Proofs.Reduction
 
 /-!
 # The budgets of the signing proofs
 
-The forms of the signing claim that the proofs use. No field of `Theorems` is in this file, and
+The forms of the signing claim that the proofs use. No end theorem is in this file, and
 `Statement.lean` does not import it.
 
 * `SigningOwnBudgetStatement` is `ThresholdLeanXmssStronglyUnforgeable` with the count as a predicate

@@ -1,6 +1,8 @@
 module
 
-public import ThresholdLeanXmss.Proofs.Unforgeability.Staged
+public import ThresholdLeanXmss.Proofs.Game
+public import ThresholdLeanXmss.Proofs.Unforgeability
+public import ThresholdLeanXmss.Proofs.Correctness
 
 /-!
 # `ThresholdLeanXmss.Proofs`

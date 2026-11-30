@@ -211,11 +211,21 @@ The signing claim covers adaptive corruptions [BBDLN26, Def. 3.2](https://eprint
 
 ### 4.1 Authorization
 
-Each honest operator signs at most one message, but two quorums can have different honest operators. For example, with $`D = \{0\}`$ in a 2-of-3 committee, the quorums $`\{0, 1\}`$ and $`\{0, 2\}`$ can sign two messages at one key. So the honest operators must agree on $(e, m)$ before any of them sends a part. The note assumes this agreement by consensus [Wam26, Section 2.3]. The formal game models it as the map `bound` of `tsigOracles`. The code does it with the exchange of acknowledgements of 3.1. The exchange gives no liveness. It waits for an answer from each operator. A refusing operator sends an empty acknowledgement, so the exchange tolerates $n - Q$ refusals. One silent operator stops it.
+Each honest operator signs at most one message, but two quorums can have different honest operators. For example, with $`D = \{0\}`$ in a 2-of-3 committee, the quorums $`\{0, 1\}`$ and $`\{0, 2\}`$ can sign two messages at one key. So the honest operators must agree on $(e, m)$ before any of them sends a part. The note assumes this agreement by consensus [Wam26, Section 2.3]. The formal game models it as the field `bound` of `Tsig.SignerState`. The code does it with the exchange of acknowledgements of 3.1. The exchange gives no liveness. It waits for an answer from each operator. A refusing operator sends an empty acknowledgement, so the exchange tolerates $n - Q$ refusals. One silent operator stops it.
 
 ### 4.2 The formal claim
 
-The formal claim `ThresholdLeanXmssStronglyUnforgeable` models $\mathrm{Th}$ as a random oracle. Its budget $q$ counts only the own calls of the forger and its round-2 requests. This count holds on every path of the forger program and for every answer. The bound is $(q + 2^{15} + 384) / 2^{127}$ plus two terms for the hidden keys and seeds. One term pays a call on a hidden key or seed, and the other pays two equal keys. A forgery wins if it verifies and is fresh. It is fresh if fewer than $t$ operators can give chain parts for its message at its key, or if it differs from the canonical honest signature at its key. This count holds each corrupt operator and each honest operator that released a part. The "Model" section of [`formal/doc/model.md`](../formal/doc/model.md) gives the full model.
+The formal claim `ThresholdLeanXmssStronglyUnforgeable` is in the random-permutation model of EthLib.
+Each hash is Keccak-256 over one random permutation of the Keccak state, and the adversary queries the permutation and its inverse.
+The claim has two budgets.
+The budget $q$ counts only the own forward and inverse permutation calls of the forger.
+The budget $r \le 2^{64}$ counts its requests to the operators, refusals and repeats included.
+Both counts hold on every path of the forger program and for every answer.
+For $n \le 32$ and $N = \binom{n}{t-1} + n^2$, the bound is $(q + 2^{15} + 384 + r + \lceil N/4 \rceil + 2) / 2^{126}$.
+A forgery wins if it verifies and is fresh.
+It is fresh if fewer than $t$ operators can give chain parts for its message at its key, or if it differs from the canonical honest signature at its key.
+This count holds each corrupt operator and each honest operator that released a part.
+[`formal/ThresholdLeanXmss/README.md`](../formal/ThresholdLeanXmss/README.md) gives the scope and the limits of the claim.
 
 ## References
 

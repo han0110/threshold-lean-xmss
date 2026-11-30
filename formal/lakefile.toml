@@ -1,6 +1,8 @@
 name = "threshold-lean-xmss-security"
 version = "0.1.0"
-defaultTargets = ["ThresholdLeanXmssProofs", "ThresholdLeanXmssDkg", "ThresholdLeanXmssDkgProofs"]
+defaultTargets = [
+  "ThresholdLeanXmss", "ThresholdLeanXmssProofs", "ThresholdLeanXmssDkg", "ThresholdLeanXmssDkgProofs",
+]
 
 [[require]]
 name = "VCVio"
@@ -19,7 +21,12 @@ name = "EthLib"
 git = "https://github.com/ethereum/EthLib"
 rev = "48a333a413f3337a7e463096c6f38a4fee3be8c1"
 
-# The proofs of the signing, on leanXMSS of EthLib.
+# Threshold leanXMSS with the trusted dealer, on the types and the algorithms of leanXMSS in EthLib.
+[[lean_lib]]
+name = "ThresholdLeanXmss"
+
+# The proofs of the signing, on leanXMSS of EthLib. Lake gives a module to the last library whose
+# roots match it, so this library stays after `ThresholdLeanXmss`.
 [[lean_lib]]
 name = "ThresholdLeanXmssProofs"
 roots = ["ThresholdLeanXmss.Proofs"]

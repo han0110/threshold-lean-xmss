@@ -3,7 +3,7 @@ import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.ReductionCost
 import ThresholdLeanXmssDkg.Proofs.Correctness.Game
 
 /-!
-# The hops with the shared bad event and the field `dkgSecurityPreservation`
+# The hops with the shared bad event and `dkgSecurityPreservation`
 
 Each game of the chain runs in `loggedWorld` with recorded runs and gives the win, the flag of the
 shared event and, after the seed generation of the simulator, the data of the dealer. The hops
@@ -402,7 +402,7 @@ theorem dkgError_nonneg (C : Committee) (q : ℕ) : 0 ≤ dkgError (E := E) circ
   positivity
 
 omit [DecidableEq E] in
-/-- The field `dkgSecurityPreservation` from the hops with the shared event and from the inequality between the
+/-- `dkgSecurityPreservation` from the hops with the shared event and from the inequality between the
 error of these hops and the approved error. -/
 theorem dkgSecurityPreservation_of_shared (hit : ℕ → ℝ) (slack : Tree → ℕ → ℝ)
     (monitor : MonitorErase prims K circuits settings runLimit)
