@@ -98,11 +98,4 @@ theorem targetJoint_of_jointProgramAligned (haligned : JointProgramAligned) : Ta
     jointProgram_hazardCount_le haligned fun q a hbounded hq =>
       freshEvent_startLaw_le q a hbounded.1 hq
 
-/-- **127 bits of strong unforgeability of `schemeA`** with the slack `2^15 + 384`.
-
-This follows from the aligned coupling. -/
-theorem stronglyUnforgeableA_of_jointProgramAligned (haligned : JointProgramAligned) :
-    StronglyUnforgeableA (2 ^ 15 + 384) 127 :=
-  targetJoint_of_jointProgramAligned haligned
-
 end LeanXmssStaged.CappedChain

@@ -173,31 +173,6 @@ theorem mem_support_ledgerRequest {v : View} {st : StateE} {q : RequestA}
       simpa only [schemeEager, ← liftComp_eq_liftM, support_liftComp] using hmem
     exact ⟨hnew, rfl, answerEager_of_newBinding_none st q hnew y.1 hmem'⟩
 
-/-- **Each request of the instrumented signer makes the step of the ledger**, from the cache
-before the request to a cache `post` after the search. -/
-theorem ledgerRequest_step {v : View} {st : StateE} {q : RequestA} {c : QueryCache HashSpec}
-    {x : ((Option AnswerA × StateE) × SigningCacheTrace) × QueryCache HashSpec}
-    (hx : x ∈ support ((ledgerRequest v st q).run c)) (bs : SigningCacheTrace) :
-    ∃ post, c ≤ post ∧ post ≤ x.2 ∧ ledgerStep v st x.1.1.2 q c post bs (bs ++ x.1.2) := by
-  obtain ⟨hrun, ⟨hnew, hnil, -, -⟩ | ⟨e, m, found, post, hnew, hpost, hpost', hentry, -, hfound⟩⟩ :=
-    mem_support_ledgerRequest hx
-  · refine ⟨c, le_rfl, xmssRom_cache_le _ c (x.1.1, x.2) hrun, ?_⟩
-    rw [hnil, List.append_nil]
-    cases q with
-    | opening e m =>
-        simp only [newBinding] at hnew
-        simp only [ledgerStep]
-        split_ifs at hnew ⊢
-    | sign e m =>
-        simp only [newBinding] at hnew
-        simp only [ledgerStep]
-        split_ifs at hnew ⊢
-    | tree b => rfl
-    | find e m => rfl
-  · obtain ⟨hnone, hq⟩ := newBinding_eq_some hnew
-    refine ⟨post, hpost, hpost', ?_⟩
-    rcases hq with rfl | rfl <;> simp [ledgerStep, hnone, hentry, hfound]
-
 /-- **A `sign` that returns a signature binds its message, and its kept result selects it.** -/
 theorem signReply_selected {v : View} {pk : PublicKeyA} {initial st : StateE}
     {c : QueryCache HashSpec} {l : SLog} (hsource : SourceAt v pk initial st c l)

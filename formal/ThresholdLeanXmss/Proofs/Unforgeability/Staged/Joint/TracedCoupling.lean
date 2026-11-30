@@ -72,7 +72,7 @@ def plainOf (y : (GlobalChainValueIndex → Digest) ×
 
 /-- **The right-hand program with the trace of the adversary.**
 
-It is `rightProgram` on the adversary with a trace, and it also returns the public key. -/
+It runs the adversary with a trace, and it also returns the public key. -/
 noncomputable def rightProgramTraced (a : AdvD) : OracleComp GlobalFirstLaneWorld RightTraced := do
   let r ← liftProbComp rightStartLaw
   let s ← rightInitial r
@@ -111,7 +111,7 @@ theorem rightTerminalOf {countLimit hitLimit : ℕ}
 
 /-- **The run of the adversary and the check couples, for an output with a forgery.**
 
-This is `relTriple_rightRunLedger_of` with the output of the adversary in the result. -/
+The result holds the output of the adversary. -/
 theorem relTriple_rightRunOf (hstep : RightStepCouplingLedger) (countLimit hitLimit : ℕ)
     (hterminal : RightTerminalCouplingLedger countLimit hitLimit) (hlimits : countLimit ≤ hitLimit)
     (v : View) (table : GlobalChainValueIndex → Digest) (pk : PublicKeyA) (initial : StateE)
@@ -264,7 +264,7 @@ def RightCouplingTraced (j : StartLaw) : Prop :=
 
 /-- **The traced coupling follows from the joint start, the first state, the step and the check.**
 
-The check has ordered limits, and the proof is the one of `rightCouplingFromSteps`. -/
+The check has ordered limits. -/
 theorem rightCouplingTraced_of_steps (j : StartLaw) (hj : Starts j) (hfree : EncodingFreeStart j)
     (hjoint : JointStart j) (hstart : RightStartRelLedger j) (hstep : RightStepCouplingLedger)
     (hterminal : RightTerminalOrderedLedger) : RightCouplingTraced j := by
@@ -350,9 +350,7 @@ theorem hiddenGuess_of_key_eq {key key' : IdealKey} {publicKey : PublicKeyA} {tr
   rw [← hparam, ← hseed]
   exact h
 
-/-- **On the good branch, a hidden value or an uncached returned-encoding collision is a hit.**
-
-The proof is the one of `ledgerHitLaw_of_rightCouplingLedger`, at one pair. -/
+/-- **On the good branch, a hidden value or an uncached returned-encoding collision is a hit.** -/
 theorem hit_of_rightGood {j : StartLaw} (hj : Starts j) (a : AdvD) (q : ℕ)
     (z : (Outcome × View) × SigningCacheTrace)
     (hz : z ∈ support (ledgerPreparedRun j a.main (SufCma.checkForgery schemeEager)))

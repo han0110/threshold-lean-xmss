@@ -3,7 +3,7 @@ module
 public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.LazyHistory
 
 /-!
-# `SlackStep` and `HistoryStep`
+# One step of the lazy world and `HistoryStep`
 
 `step_spec` checks the five kinds of query of the lazy world. The cache invariant `Slack` holds after
 each step from each state with `Slack`, and the history holds after each step from each state with the
@@ -233,10 +233,6 @@ theorem step_spec (layout : Layout) (st : LazyState C × Log C) (t : (Distinguis
     by_cases hyx : y = x
     · subst hyx; rw [hv v hy]; simp
     · simp [Function.update_of_ne hyx, hy]
-
-/-- **`SlackStep` of `Hops.lean`.** -/
-theorem slackStep : SlackStep C := fun layout st t hinj hslack hhit r hr =>
-  (step_spec layout st t hinj hslack hhit r hr).1
 
 /-- **`HistoryStep`**. One step of the lazy world with no hit keeps the reachable history. -/
 theorem historyStep : HistoryStep C := fun layout st t hinj hhist hhit r hr =>

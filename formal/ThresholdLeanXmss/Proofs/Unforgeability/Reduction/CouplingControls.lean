@@ -56,27 +56,6 @@ def FlagKeepsWin (C : Committee) : Prop :=
 def askOperator (request : Tsig.Request C) : OracleComp (AdversarySpec C) (OperatorSpec C request) :=
   liftM ((AdversarySpec C).query (.inr request))
 
-/-! ## Control 1: no query -/
-
-/-- The adversary with no query. Its forgery is a function of the public outputs. -/
-def blindAdversary (g : PublicOutput → Tsig.Forgery) : Tsig.Adversary HashSpec C := ⟨fun out => pure (g out)⟩
-
-/-- The reduction for the adversary with no query makes no request. It starts the simulator and
-returns the forgery. -/
-theorem runR_blind (g : PublicOutput → Tsig.Forgery) (pk : PublicKeyA) :
-    runR (blindAdversary (C := C) g) pk =
-      (liftM (simulator C).init : OracleComp StagedSpec _) >>= fun sim => pure (g (publicOutput pk), RState.init sim) := by
-  simp [runR, blindAdversary]
-
-/-- **The control with no query.** The ideal experiment and the staged game give each event of the
-view and of the result with one chance. No alternative opening is possible, so `IdealLeShadow C` is
-an equality here. It tests the key hop with the top tree and the verification, with no operator. -/
-def BlindControl (C : Committee) : Prop :=
-  ∀ (g : PublicOutput → Tsig.Forgery) (event : View C → Bool → Bool),
-    idealProb (DWith (blindAdversary g) event) =
-      Pr{let trace ← runIn (randomOracleModel HashSpec) (stagedShadow (blindAdversary (C := C) g))}[
-        event trace.view trace.shadow = true]
-
 /-! ## Control 2: two `sign` requests at one leaf index -/
 
 /-- The staged adversary with two `sign` requests at one leaf index and a fixed forgery. -/

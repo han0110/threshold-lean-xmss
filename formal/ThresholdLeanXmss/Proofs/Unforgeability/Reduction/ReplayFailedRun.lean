@@ -7,8 +7,7 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.ReplayKey
 # The replay of each saved `find` at the end of each reachable run
 
 `findsObligations` joins the replay invariant, the key family and `FindsAll` in one invariant with the
-obligations of `keeps_handler`. So `findsAll_reachable` gives `FindsAll` and `FindReplayAll` on the
-world at the end of each reachable run.
+obligations of `keeps_handler`.
 -/
 
 @[expose] public section
@@ -44,28 +43,5 @@ theorem findsObligations (pk : PublicKeyA) (initial : StateA) :
   bind w e m hw hm := ⟨(keyObligations pk initial).bind w e m hw.1 hm, hw.2.bind e m hm⟩
   alternative w e combined seed hw hopen hne hcache :=
     ⟨(keyObligations pk initial).alternative w e combined seed hw.1 hopen hne hcache, hw.2.alternative _⟩
-
-/-- **The replay of each saved `find`, also of a failed search, at the end of each reachable run**, with
-the replay invariant and the key family of a key generation of the public key. -/
-theorem findsAll_reachable (A : Tsig.Adversary HashSpec C) (trace : StagedTrace C) (h : Reachable A trace) :
-    ∃ w, (∃ initial cache₀, ((trace.publicKey, initial), cache₀) ∈
-          support ((simulateQ HashSpec.romImpl schemeA.keyGen).run ∅) ∧ KeyReplay trace.publicKey initial w) ∧
-      FindsAll w ∧ FindReplayAll w ∧ trace.state = w.r ∧ trace.stagedLog = w.log ∧
-      ∃ cache, (trace.verified, cache) ∈ support ((simulateQ HashSpec.romImpl
-          (schemeA.verify trace.publicKey trace.output.message trace.output.signature)).run w.cache) ∧
-        ∃ result, result ∈ support ((simulateQ HashSpec.romImpl (liftM (Internal.signWithTrials
-            Unforgeability.H (w.signer.key.prf Unforgeability.H) w.signer.secretKey
-            trace.forgery.signature.leafIndex trace.forgery.message (hashTrials Unforgeability.H)) :
-              OracleComp (unifSpec + HashSpec) _)).run cache) ∧
-          trace.canonical = result.1.1.toOption := by
-  obtain ⟨w, ⟨initial, c₀, hk, hw, hf⟩, hrest⟩ := reachable_induction A
-    (fun pk w => ∃ initial cache₀, ((pk, initial), cache₀) ∈
-      support ((simulateQ HashSpec.romImpl schemeA.keyGen).run ∅) ∧ KeyReplay pk initial w ∧ FindsAll w)
-    (fun keys cache sim hkeys => ⟨keys.2, cache, hkeys, keyReplay_start keys cache sim hkeys,
-      findsAll_start keys cache sim⟩)
-    (fun pk t w ⟨initial, c₀, hk, hw⟩ z hz =>
-      ⟨initial, c₀, hk, keeps_handler (findsObligations pk initial) t w hw z hz⟩)
-    trace h
-  exact ⟨w, ⟨initial, c₀, hk, hw⟩, hf, hf.findReplayAll, hrest⟩
 
 end ThresholdLeanXmss.Reduction.ReplayFailed

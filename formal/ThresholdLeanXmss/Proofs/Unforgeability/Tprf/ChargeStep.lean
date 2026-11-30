@@ -50,8 +50,6 @@ abbrev eagerW (C : Committee) : TableWorld C where
     pure (termSum fun T => lowHalf (st.slots (T, x)))
   expose _ _ := pure ()
 
-theorem eagerW_eq (C : Committee) : eagerW C = eagerWorld C false := rfl
-
 /-! ## Candidates and hits -/
 
 /-- A tagged hash call of the distinguisher with the bytes of the seed value `s` at the place of the key. -/
@@ -209,8 +207,6 @@ abbrev eagerWW (C : Committee) : World C where
   step := (eagerW C).step
   seeds st := st.1.master.seeds
   corrupt st := st.2.corrupt
-
-theorem eagerWW_eq (C : Committee) : eagerWW C = (eagerWorld C false).world := rfl
 
 /-- An accepted corruption of an operator that holds `T`. -/
 def Reveals (T : C.Term) (log : Log C) : (DistinguisherSpec C).Domain → Prop

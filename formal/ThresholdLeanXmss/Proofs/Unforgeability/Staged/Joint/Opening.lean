@@ -3,13 +3,15 @@ module
 public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.Joint.Links
 
 /-!
-# A probe and the disclosure after it, on the handlers of the first lane
+# The probes of a seed, on the handlers of the first lane
 
 The left side is the right-hand program of the first lane with the seeded start.
 
 The right side is the joint program, whose start has no seed.
 
-A base probe and an `opening` after it give equal replies and aligned caches, or a joint hit.
+An own hash call at a base input or a commitment input gives a joint hit, or equal replies.
+
+The caches then stay aligned.
 -/
 
 @[expose] public section
@@ -188,61 +190,6 @@ theorem jointBindingDraws_couples (r : RightStart) (seeds : SeedTable) (p : Publ
   | tree b => exact hpure _
   | find e m => exact hpure _
 
-/-! ## The disclosure -/
-
-/-- **The answer to `opening` couples.** The first lane answers with the seeded start.
-
-The joint program answers with its own start, and its seed is a reveal of the joint world. -/
-theorem jointOpening_couples (r : RightStart) (seeds : SeedTable) (p : PublicParam)
-    (w : Option Words) (chain : GlobalChainValueIndex → XmssSecurity.Digest) (e : LeafIndex)
-    (m : Message) (left : RightState) (right : JointState)
-    (haligned : CacheAligned (r.withSeeds seeds).key p w left right)
-    (hopened : OpenedTrue seeds right) :
-    RelTriple
-      ((simulateQ (eagerTraceImpl chain) (rightAnswer (r.withSeeds seeds) left (.opening e m))).run)
-      ((simulateQ (eagerTraceImpl (jointTable chain seeds)) (jointOpening r e m right)).run)
-      -- The replies are equal, and the caches stay aligned.
-      (fun a b => a.1.1 = b.1.1 ∧ CacheAligned (r.withSeeds seeds).key p w a.1.2 b.1.2 ∧
-        OpenedTrue seeds b.1.2 ∧ hazardCount a.2 = 0 ∧
-        -- The joint trace is the first lane trace, with at most one reveal of the seed.
-        (b.2 = a.2.map (ObservedAction.reindex Sum.inl) ∨
-          b.2 = a.2.map (ObservedAction.reindex Sum.inl) ++
-            [.chain (.reveal (Sum.inr (seedIndex .bottom e)) (seeds (seedIndex .bottom e)))])) := by
-  obtain ⟨hbound, hfound, hlog, hcausal⟩ := haligned
-  have hdraws : rightBindingDraws r right.right (.opening e m) =
-      rightBindingDraws r left (.opening e m) := by
-    simp only [rightBindingDraws, hbound, hfound]
-  rw [CappedChain.rightAnswer.eq_2, rightSignerImpl_withSeeds, hcausal]
-  unfold jointOpening
-  rw [hdraws, simulateQ_bind, WriterT.run_bind', simulateQ_bind, WriterT.run_bind']
-  refine relTriple_bind (CappedChain.relTriple_with_support
-    (jointBindingDraws_couples r seeds p w chain (.opening e m) left right.right.causal
-      right.derived)) ?_
-  rintro ⟨⟨dL, cL⟩, tL⟩ ⟨⟨dR, cR, derR⟩, tR⟩ ⟨⟨h1, h2, h3⟩, hsupp, -⟩
-  have hzero : hazardCount tL = 0 :=
-    (CappedChain.rightSigner_eagerTrace_run_support r chain _ _ _ hsupp).1.hazardCount_eq_zero
-  simp only at h1 h2 h3
-  subst h1 h2 h3
-  dsimp only
-  by_cases hc : (left.bound e).any (· != m) = true
-  · have hc' : (right.right.bound e).any (· != m) = true := hbound ▸ hc
-    simp only [hc, hc', ↓reduceIte, simulateQ_pure, WriterT.run_pure', map_pure]
-    exact relTriple_pure_pure ⟨rfl, ⟨rfl, rfl, hlog, rfl⟩, hopened, by simpa using hzero,
-      Or.inl (by simp)⟩
-  · have hc' : ¬ (right.right.bound e).any (· != m) = true := hbound ▸ hc
-    simp only [hc, hc', Bool.false_eq_true, ↓reduceIte]
-    rw [simulateQ_bind, WriterT.run_bind', jointReveal_run]
-    simp only [simulateQ_pure, WriterT.run_pure', map_pure]
-    refine relTriple_pure_pure ⟨rfl, ⟨rfl, rfl, hlog, rfl⟩, fun i v hv => ?_,
-      by simpa using hzero, Or.inr (by simp)⟩
-    simp only [Prod.map, id] at hv
-    by_cases hi : i = seedIndex .bottom e
-    · subst hi
-      simp only [Function.update_self, Option.some.injEq] at hv
-      exact hv.symm
-    · rw [Function.update_of_ne hi] at hv
-      exact hopened i v hv
-
 /-! ## The probe -/
 
 theorem simHash_eta (h : SimHash) : (⟨h.cache, h.derived⟩ : SimHash) = h := rfl
@@ -364,70 +311,6 @@ theorem jointOwnHash_base_couples (r : RightStart) (seeds : SeedTable) (p : Publ
       refine Or.inr ⟨h1, ?_, rfl, rfl, Or.inl h3⟩
       rw [h2]
       exact hstate _
-
-/-! ## The probe and the disclosure after it -/
-
-/-- **A base probe and an `opening` after it couple, or the joint world has a hit.**
-
-The request `(e, m)` is a function of the reply of the probe. -/
-theorem jointProbeOpening_couples (r : RightStart) (seeds : SeedTable) (p : PublicParam)
-    (w : Option Words) (chain : GlobalChainValueIndex → XmssSecurity.Digest) (b : BaseKey)
-    (d : Digest) (next : HashOutput → LeafIndex × Message) (left : RightState)
-    (right : JointState) (pre : ActionTrace JointIndex)
-    (haligned : CacheAligned (r.withSeeds seeds).key p w left right)
-    (hopened : OpenedTrue seeds right)
-    (hpre : right.opened (seedIndex b.2.1 b.2.2.1) = none →
-      ∀ v, ObservedAction.chain (.reveal (Sum.inr (seedIndex b.2.1 b.2.2.1)) v) ∉ pre) :
-    -- The first lane answers with the seeded start.
-    --
-    -- The joint program answers with its own start, so its search reads no seed.
-    RelTriple
-      ((simulateQ (eagerTraceImpl chain) (do
-        let a ← (rightImpl (r.withSeeds seeds) (.inl (.inr (b.input d)))).run left
-        rightAnswer (r.withSeeds seeds) a.2 (.opening (next a.1).1 (next a.1).2))).run)
-      ((simulateQ (eagerTraceImpl (jointTable chain seeds)) (do
-        let a ← jointOwnHash r (b.input d) right
-        jointOpening r (next a.1).1 (next a.1).2 a.2)).run)
-      (fun x y => CombinedHit (jointTable chain seeds) (pre ++ y.2) ∨
-        -- The replies are equal, and the caches stay aligned.
-        (x.1.1 = y.1.1 ∧ CacheAligned (r.withSeeds seeds).key p w x.1.2 y.1.2 ∧
-          -- The joint trace has at most one hazard, and the encoding actions are equal.
-          OpenedTrue seeds y.1.2 ∧ hazardCount y.2 ≤ 1 ∧
-          ActionTrace.encodingActions y.2 = ActionTrace.encodingActions x.2)) := by
-  rw [simulateQ_bind, WriterT.run_bind', simulateQ_bind, WriterT.run_bind']
-  refine relTriple_bind (jointOwnHash_base_couples r seeds p w chain b d left right pre haligned
-    hopened hpre) ?_
-  rintro ⟨⟨o, sL⟩, tL⟩ ⟨⟨o', sJ⟩, tJ⟩ (hhit | ⟨h1, hal, hop, htL, htJ⟩)
-  · refine relTriple_post_mono (relTriple_prod (P := fun _ => True)
-      (Q := fun y => CombinedHit (jointTable chain seeds) (pre ++ y.2))
-      (fun _ _ => trivial) ?_) fun _ _ hy => Or.inl hy.2
-    intro y hy
-    simp only [support_map, Set.mem_image] at hy
-    obtain ⟨z, -, rfl⟩ := hy
-    simp only [Prod.map, id, ← List.append_assoc]
-    exact CombinedHit.append_of_prefix _ _ _ hhit
-  · simp only at h1 hal hop htL htJ
-    subst h1 htL
-    have hopened' : OpenedTrue seeds sJ := fun i v hv => hopened i v (hop ▸ hv)
-    refine relTriple_map (relTriple_post_mono
-      (jointOpening_couples r seeds p w chain _ _ sL sJ hal hopened') ?_)
-    rintro x y ⟨g1, g2, g3, g4, g5⟩
-    refine Or.inr ⟨g1, g2, g3, ?_, ?_⟩
-    · have hprobe : hazardCount tJ ≤ 1 := by
-        rcases htJ with rfl | rfl <;> simp [hazardCount]
-      have hy : hazardCount y.2 = 0 := by
-        rcases g5 with g5 | g5 <;> rw [g5] <;>
-          simp [hazardCount_append, hazardCount_map_reindex, g4, hazardCount]
-      show hazardCount (tJ ++ y.2) ≤ 1
-      rw [hazardCount_append, hy]
-      omega
-    · have hprobe : ActionTrace.encodingActions tJ = [] := by
-        rcases htJ with rfl | rfl <;> rfl
-      show ActionTrace.encodingActions (tJ ++ y.2) = ActionTrace.encodingActions ([] ++ x.2)
-      rcases g5 with g5 | g5 <;> rw [g5] <;>
-        simp only [ActionTrace.encodingActions_append, encodingActions_map_reindex, hprobe,
-          List.nil_append]
-      exact List.append_nil _
 
 /-! ## The commitment-shaped probe -/
 

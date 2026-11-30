@@ -62,16 +62,6 @@ def tracedImpl : QueryImpl ((unifSpec + XmssSecurity.HashSpec) + SufCma.SigningS
   | .inr request => StateT.mk fun st => WriterT.mk
       ((fun result => (result, [.request request result.1])) <$> schemeEager.sign st request)
 
-/-- The eager game gives the key, the public key, the output and the trace of the adversary. -/
-def tracedRun {α : Type}
-    (main : PublicKeyA →
-      OracleComp ((unifSpec + XmssSecurity.HashSpec) + SufCma.SigningSpec RequestA AnswerA) α) :
-    ProbComp (IdealKey × PublicKeyA × α × List Event) :=
-  SufCma.runIn (SufCma.randomOracleModel XmssSecurity.HashSpec) do
-    let (publicKey, st) ← keyGenE
-    let ((output, _), trace) ← ((simulateQ tracedImpl (main publicKey)).run st).run
-    pure (st.key, publicKey, output, trace)
-
 /-! ## The guesses of a seed -/
 
 /-- A request before this point opened leaf index `e`. -/
@@ -101,64 +91,6 @@ def SeedGuess (key : IdealKey) (publicKey : PublicKeyA) (trace : List Event) : P
         input = baseInput publicKey.publicKey.publicParam .top (UInt32.ofNat b.val)
           (key.seed .top (UInt32.ofNat b.val)) suffix ∧ ¬ TreeGiven before b))
 
-/-! ## A programmed uniform base -/
-
-/-- The hash of the signer, on the cache of the random oracle. -/
-def romHash (input : Array UInt64) : StateT XmssSecurity.HashSpec.QueryCache ProbComp Lanes4 :=
-  simulateQ XmssSecurity.HashSpec.romImpl
-    (liftM (Unforgeability.H input) : OracleComp (unifSpec + XmssSecurity.HashSpec) Lanes4)
-
-/-- The search of a new binding with a uniform base `R_0`.
-
-On a fresh input, the draw extends the oracle cache. -/
-def programmedSearch (st : StateA) (leafIndex : LeafIndex) (message : Message) :
-    StateT XmssSecurity.HashSpec.QueryCache ProbComp (Option Found) := do
-  let output ← (liftM ($ᵗ HashOutput : ProbComp HashOutput) :
-    StateT XmssSecurity.HashSpec.QueryCache ProbComp HashOutput)
-  modify fun cache => cache.cacheQuery
-    (baseInput st.key.publicParam .bottom leafIndex (st.key.seed .bottom leafIndex) message.toArray)
-    output
-  Internal.findCodeword romHash st.key.publicParam .bottom leafIndex message.toArray
-    (halfOf 0 (ofOutputLanes output)) 0 MAX_RANDOMIZER_TRIALS
-
-/-- The oracles of the adversary with the eager handler and programmed uniform bases. -/
-def programmedImpl :
-    QueryImpl ((unifSpec + XmssSecurity.HashSpec) + SufCma.SigningSpec RequestA AnswerA)
-      (StateT StateE (WriterT (QueryLog (SufCma.SigningSpec RequestA AnswerA))
-        (StateT XmssSecurity.HashSpec.QueryCache ProbComp)))
-  | .inl t => StateT.lift (WriterT.mk ((fun u => (u, [])) <$> XmssSecurity.HashSpec.romImpl t))
-  | .inr request => StateT.mk fun st => WriterT.mk
-      ((fun result => (result, [⟨request, result.1⟩])) <$>
-        answerEagerWith romHash programmedSearch st request)
-
-/-- The run of `gameRun schemeEager` with programmed uniform bases. -/
-def programmedRun {α β : Type}
-    (main : PublicKeyA →
-      OracleComp ((unifSpec + XmssSecurity.HashSpec) + SufCma.SigningSpec RequestA AnswerA) α)
-    (post : PublicKeyA → α × QueryLog (SufCma.SigningSpec RequestA AnswerA) →
-      OracleComp (unifSpec + XmssSecurity.HashSpec) β) :
-    ProbComp β := do
-  let ((publicKey, st), cache) ← (simulateQ XmssSecurity.HashSpec.romImpl keyGenE).run ∅
-  let (((output, _), log), cache) ← (((simulateQ programmedImpl (main publicKey)).run
-      st).run).run cache
-  (simulateQ XmssSecurity.HashSpec.romImpl (post publicKey (output, log))).run' cache
-
-/-- **A hash-derived base and a programmed uniform base differ only on a guess of a seed.**
-
-Each event of the run has the same probability in both, up to the probability of `SeedGuess`. -/
-def SeedProgramming : Prop :=
-  ∀ {α β : Type}
-    (main : PublicKeyA →
-      OracleComp ((unifSpec + XmssSecurity.HashSpec) + SufCma.SigningSpec RequestA AnswerA) α)
-    (post : PublicKeyA → α × QueryLog (SufCma.SigningSpec RequestA AnswerA) →
-      OracleComp (unifSpec + XmssSecurity.HashSpec) β) (event : β → Prop),
-    Pr{let b ← gameRun schemeEager main post}[event b] ≤
-        Pr{let b ← programmedRun main post}[event b] +
-          Pr{let run ← tracedRun main}[SeedGuess run.1 run.2.1 run.2.2.2] ∧
-      Pr{let b ← programmedRun main post}[event b] ≤
-        Pr{let b ← gameRun schemeEager main post}[event b] +
-          Pr{let run ← tracedRun main}[SeedGuess run.1 run.2.1 run.2.2.2]
-
 /-! ## The event and the bound of the lane -/
 
 /-- The eager game with a trace and the check of the forgery. -/
@@ -171,42 +103,7 @@ def laneRun
     let won ← SufCma.checkForgery schemeEager publicKey (forgery, Event.requests trace)
     pure (st.key, publicKey, trace, forgery, won)
 
-/-- The event of the lane is a guess of a seed or a winning opening. -/
-def SeedLaneEvent
-    (run : IdealKey × PublicKeyA × List Event × SufCma.Forgery Message AnswerA × Bool) : Prop :=
-  SeedGuess run.1 run.2.1 run.2.2.1 ∨
-    (run.2.2.2.2 = true ∧ ∃ e seed, run.2.2.2.1.signature = .opening e seed)
-
-/-- The constant of the lane is the guess and the match of the commitment of the forged opening. -/
-def seedLaneConstant : ℕ := 2
-
-/-- **The lane of the seeds costs `(2q + 2) / 2^128`.**
-
-Each own hash call is at most one guess of a seed and one match of a commitment.
-The bound has no factor of the leaf indices or of the requests. -/
-def SeedLaneBound : Prop :=
-  ∀ q (adversary : SufCma.Adversary XmssSecurity.HashSpec RequestA Message PublicKeyA AnswerA),
-    (∀ publicKey, IsQueryBoundP (adversary.main publicKey)
-      (SufCma.IsAdversaryHash XmssSecurity.HashSpec RequestA AnswerA) q) →
-    (∀ publicKey, IsQueryBoundP (adversary.main publicKey)
-      (SufCma.IsAdversaryRequest XmssSecurity.HashSpec RequestA AnswerA) maxRequestsA) →
-      Pr{let run ← laneRun adversary}[SeedLaneEvent run] ≤
-        ((2 * q + seedLaneConstant : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 128
-
 /-! ## Facts of the definitions -/
-
-/-- The requests of a trace are its request steps. -/
-theorem Event.requests_append (trace trace' : List Event) :
-    Event.requests (trace ++ trace') = Event.requests trace ++ Event.requests trace' := by
-  induction trace with
-  | nil => simp [Event.requests]
-  | cons step trace ih => cases step <;> simp [Event.requests, ih]
-
-/-- A trace with no hash call has no guess of a seed. -/
-theorem not_seedGuess_of_no_hash (key : IdealKey) (publicKey : PublicKeyA) (trace : List Event)
-    (h : ∀ input output, Event.hash input output ∉ trace) : ¬ SeedGuess key publicKey trace := by
-  rintro ⟨before, input, output, after, rfl, -⟩
-  exact h input output (by simp)
 
 /-- The commitment of a seed hashes its commitment input. -/
 theorem commitment_eq (publicParam : PublicParam) (e : UInt32) (seed : Digest) :

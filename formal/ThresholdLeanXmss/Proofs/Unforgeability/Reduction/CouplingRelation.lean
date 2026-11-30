@@ -56,24 +56,6 @@ theorem Runner.Agrees.trans {first second third : Runner C} (h : first.Agrees se
   ⟨fun program p => (h.observe program p).trans (h'.observe program p),
     fun A p => (h.complete A p).trans (h'.complete A p)⟩
 
-/-- **The same observations on each completed good prefix**, in the form of
-`World.AgreesBeforeStop`. -/
-theorem Runner.Agrees.beforeStop {left right : Runner C} (h : left.Agrees right) {α : Type}
-    (program : Program C α) (p : PublicOutput → α → QueryLog (OperatorSpec C) → Prop) :
-    Pr{let z ← left.observe program}[p z.out z.result z.log ∧ z.stop = none] =
-      Pr{let z ← right.observe program}[p z.out z.result z.log ∧ z.stop = none] :=
-  h.observe program fun z => p z.out z.result z.log ∧ z.stop = none
-
-/-- **Equal event probabilities at a stored leaf and seed.** The event reads the stop that
-the run stores at the end of `program`. This stop can be older than the last request of the log. The
-first hit needs a cut before and a cut after its request. -/
-theorem Runner.Agrees.atStop {left right : Runner C} (h : left.Agrees right) {α : Type}
-    (program : Program C α) (leafIndex : LeafIndex) (seed : Digest)
-    (p : PublicOutput → QueryLog (OperatorSpec C) → Prop) :
-    Pr{let z ← left.observe program}[p z.out z.log ∧ z.stop = some (leafIndex, seed)] =
-      Pr{let z ← right.observe program}[p z.out z.log ∧ z.stop = some (leafIndex, seed)] :=
-  h.observe program fun z => p z.out z.log ∧ z.stop = some (leafIndex, seed)
-
 /-- Runners that agree give "a stop, or the event" with one chance. -/
 theorem Runner.Agrees.stop_or {left right : Runner C} (h : left.Agrees right) (A : Tsig.Adversary HashSpec C)
     (p : View C → Bool → Prop) :

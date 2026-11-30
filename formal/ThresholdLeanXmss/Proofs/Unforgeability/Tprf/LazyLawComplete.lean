@@ -6,8 +6,7 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.LazyCompletionRun
 /-!
 # Hop 4, the law of a completion, and the two hops
 
-`completeLaw` proves `CompleteLaw C`. Then `completionHop` and `lazyHop` prove `CompletionHop C` and
-`LazyHop C` with no hypothesis.
+`completeLaw` proves `CompleteLaw C`. Then `lazyHop` proves `LazyHop C` with no hypothesis.
 
 - At a completed point the read of `f x` is a hit, and the state does not change.
 - At an open point with no free term the completion only marks the point, and each slot of the point
@@ -139,9 +138,6 @@ theorem completeLaw (C : Committee) : CompleteLaw C := by
     have key := fillsAt_cell (b, x) s sFin (fun _ => ()) (fun _ => ()) (fun _ _ => rfl) hs
     simp only [map_eq_bind_pure_comp, Function.comp_def] at key
     exact key
-
-/-- **Hop 4, the completion.** -/
-theorem completionHop (C : Committee) : CompletionHop C := completionHop_of_laws (slotReadLaw C) (completeLaw C)
 
 /-- **Hop 4.** -/
 theorem lazyHop (C : Committee) : LazyHop C := lazyHop_of_laws (slotReadLaw C) (completeLaw C)

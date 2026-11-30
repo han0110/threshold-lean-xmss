@@ -74,11 +74,6 @@ def jointTree (r : RightStart) (b : Fin (2 ^ Xmss.Constants.LAYER_HEIGHT)) (s : 
           right := { s.right with causal }
           opened := Function.update s.opened (seedIndex .top (ofTopIndex b)) (some v) })
 
-/-- The seed of a key at a seed table is the entry of the table at the index of the joint world. -/
-theorem RightStart.withSeeds_seed (r : RightStart) (seeds : SeedTable) (layer : Xmss.Layer)
-    (e : UInt32) :
-    (r.withSeeds seeds).key.seed layer e = HashSig.ofDigestLanes (seeds (seedIndex layer e)) := rfl
-
 /-- **The answer of the joint program to `sign`.** The search reads the private table.
 
 The chain values are reveals of the first lane, and the reply has no seed. -/
@@ -131,19 +126,6 @@ def jointFinish (r : RightStart) (pk : PublicKeyA)
   (fun checked => (((y, s.right.log), checked.1), checked.2)) <$>
     (simulateQ (jointOracle r) (checkTraced pk (y, s.right.log))).run s
 
-/-- **The commitment call of the check of an unopened key is a guess of the joint world.**
-
-So a forged opening with the true seed puts a probe at the true seed into the joint trace. -/
-theorem jointOracle_commitment_unopened (r : RightStart) (publicParam : Xmss.PublicParam)
-    (e : UInt32) (d : Xmss.Digest) (s : JointState)
-    (hopened : s.opened (seedIndex .bottom e) = none) :
-    (jointOracle r (.inr (commitmentInput publicParam e d))).run s =
-      onSeedHash s (XmssSecurity.FirstLaneOracleSimulation.probeQuery (seedIndex .bottom e)
-        (seedBits d) >>= fun _ => (publicHash (commitmentInput publicParam e d)).run s.hash) := by
-  show jointOwnHash r _ s = _
-  rw [jointOwnHash_commitment r s (commitmentParts_commitmentInput publicParam e d)]
-  simp only [jointNamed, hopened]
-
 /-- The final probes of a result of the joint program, as in the first lane. -/
 def jointResultProbes (r : RightStart) (z : JointResult × JointState) :
     XmssSecurity.RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex :=
@@ -160,21 +142,6 @@ def jointProgram (a : AdvD) :
   let z ← jointFinish r (rightPublicKey r s.right) x.1 x.2
   let _ ← liftChain (globalFirstLaneLiftRevealProbe (emitObservedTrace (jointResultProbes r z)))
   pure (r, z)
-
-/-- A result of the joint experiment: the table, the result of the program and the trace. -/
-abbrev JointOutcome :=
-  (JointIndex → Digest) × ((RightStart × (JointResult × JointState)) ×
-    XmssSecurity.FirstLaneOracleSimulation.ActionTrace JointIndex)
-
-/-- **The joint experiment** of an adversary. -/
-abbrev jointExperiment (a : AdvD) : ProbComp JointOutcome :=
-  eagerExperiment (jointProgram a)
-
-/-- **The guess event of the joint experiment.**
-
-The enforced trace at the shared fuel `q + 463` has a hit. -/
-def JointGuess (q : ℕ) (y : JointOutcome) : Prop :=
-  CombinedHit y.1 (enforceHazardTrace (q + 172 + 290 + 1) y.2.2)
 
 /-! ## No hazard outside the own hash calls -/
 
@@ -452,38 +419,5 @@ theorem simulate_jointProgram (a : AdvD) (chain : GlobalChainValueIndex → Dige
       (fun z => rightProbes_agrees chain r _)]
   simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
   rfl
-
-/-! ## The guess lane of the whole program -/
-
-/-- **The guess event of the joint program costs `(q + 463) / 2^128`.** -/
-theorem jointGuess_le (q : ℕ) (a : AdvD) :
-    Pr{let y ← jointExperiment a}[JointGuess q y] ≤
-      ((q + 172 + 290 + 1 : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 128 :=
-  jointHit_le q (jointProgram a)
-
-/-- On the support of the joint experiment, the trace is its enforced trace. -/
-theorem enforceHazardTrace_jointProgram (q : ℕ) (a : AdvD)
-    (hq : ∀ pk, IsQueryBoundP (a.main pk) (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) q)
-    (y : JointOutcome) (hy : y ∈ support (jointExperiment a)) :
-    enforceHazardTrace (q + 172 + 290 + 1) y.2.2 = y.2.2 := by
-  unfold jointExperiment eagerExperiment at hy
-  simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff,
-    exists_prop] at hy
-  obtain ⟨table, -, result, hresult, rfl⟩ := hy
-  exact XmssSecurity.FirstLaneOracleSimulation.enforceHazardTrace_eq_self_of_count_le _ _
-    (XmssSecurity.FirstLaneOracleSimulation.simulate_eagerTrace_support_hazardCount_le table _ _
-      (jointProgram_fuel_le q a hq) result hresult)
-
-/-- **Each hit of the trace of the joint program costs `(q + 463) / 2^128`.**
-
-The trace needs no enforcement, because the program has at most `q + 463` hazards. -/
-theorem jointHit_full_le (q : ℕ) (a : AdvD)
-    (hq : ∀ pk, IsQueryBoundP (a.main pk) (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) q) :
-    Pr{let y ← jointExperiment a}[CombinedHit y.1 y.2.2] ≤
-      ((q + 172 + 290 + 1 : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 128 := by
-  refine le_trans (prEvent_mono_of_support _ _ _ fun y hy hhit => ?_) (jointGuess_le q a)
-  unfold JointGuess
-  rw [enforceHazardTrace_jointProgram q a hq y hy]
-  exact hhit
 
 end LeanXmssStaged.CappedChain

@@ -202,20 +202,4 @@ theorem firstHit_of_shadow (h : FirstHitShadow C) : FirstHit C := by
 /-- **The first hit of one term** costs at most `q / 2^256`. -/
 theorem firstHit (C : Committee) : FirstHit C := firstHit_of_shadow (firstHitShadow C)
 
-/-- **The charge of the stop** in the eager world, with no open premise. -/
-theorem stop_le_stopError_eager (q : ℕ) {α : Type} (distinguisher : OracleComp (DistinguisherSpec C) α)
-    (hq : IsQueryBoundP distinguisher (IsDistinguisherHash C) q) :
-    Pr{let r ← (eagerWorld C false).world.run distinguisher}[r.2.isSome] ≤ stopError C q :=
-  stop_le_stopError (firstHit C) (seedCollision C) q distinguisher hq
-
-/-- A tagged hash call keeps the log. So a hit test against the corrupt operators after the query is
-the hit test before the query. -/
-theorem TableWorld.step_hash_log (world : TableWorld C) (st : world.State × Log C) (input : HashInput) :
-    ∀ r ∈ support (world.step st (.inl (.inr input))), r.2.2 = st.2 := by
-  intro r hr
-  by_cases htag : Tagged input <;>
-  · simp only [TableWorld.step, htag, ↓reduceIte, support_map, Set.mem_image] at hr
-    obtain ⟨_, -, rfl⟩ := hr
-    rfl
-
 end ThresholdLeanXmss.Tprf.Charge

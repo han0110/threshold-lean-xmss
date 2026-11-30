@@ -12,7 +12,7 @@ in work `pending`.
 
 - `Inv.content` gives `ReadInvariant`. The fields `signerBound` and `signReady` come from the replay
   invariant, so they stay true after a later request (with an eviction).
-- `readF_safe` proves `ReadSafe C`. `read_inv` is the step of `Inv` at a read of `f`.
+- `read_inv` is the step of `Inv` at a read of `f`.
 - `runSim_inv` and `evalR_inv` are the steps of `Inv` over the run of the simulator under `next`.
   `entry_eval` is the entry at the cut inside `runSim next` of a share.
 -/
@@ -236,9 +236,6 @@ theorem readF_safe {pending : Pending C} {next : Log C} {J : Joint C} (h : ReadI
     · exact .inr ⟨l, mu, by rw [he]⟩
     · rw [Function.update_of_ne he] at he'
       exact .inl he'
-
-/-- **`ReadSafe C` holds.** -/
-theorem readSafe : ReadSafe C := fun _ _ _ _ h hbit hx _ hz => (readF_safe h hbit hx hz).1
 
 /-- **The step of the invariant at a read of `f`.** -/
 theorem read_inv {pk : PublicKeyA} {pending : Pending C} {next : Log C} {J : Joint C} (hJ : Inv pk pending next J)

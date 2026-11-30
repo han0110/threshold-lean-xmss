@@ -178,23 +178,6 @@ def DWith (A : Tsig.Adversary HashSpec C) (event : View C → Bool → Bool) : O
 
 /-! ## Sanity -/
 
-/-- The operators of the scheme are `answerWith` with `Eval'` and the keys of the dealer. -/
-theorem answerWith_scheme {m : Type → Type} [Monad m] [LawfulMonad m] (hash : Hash C m) (st : SignerState C)
-    (request : Tsig.Request C) :
-    answerWith hash (fun i J x ec => Tsig.eval hash (st.dealer.keys i) i J x ec)
-      (fun i => pure (st.dealer.keys i)) st request = Tsig.answer hash st request := by
-  cases request with
-  | corrupt i => simp [answerWith, Tsig.answer]
-  | tree b => rfl
-  | round1 i J leafIndex message => rfl
-  | round2 i J leafIndex message parts =>
-      simp only [answerWith, Tsig.answer, Tsig.bottomOnce]
-      split
-      · rfl
-      · cases st.trees (Tsig.treeOf leafIndex) with
-        | some tree => simp only [pure_bind]; rfl
-        | none => simp only [bind_assoc, pure_bind]; rfl
-
 /-- `D A` is `DWith A` with the result of `checkD` as the event. -/
 theorem D_eq_DWith (A : Tsig.Adversary HashSpec C) : D A = DWith A fun _ b => b := by
   simp [D, DWith]

@@ -9,8 +9,6 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.Joint.AlignedFinish
 # The aligned coupling of the middle program with the joint program
 
 Each step contract holds, so the middle experiment couples with the joint experiment.
-
-The staged signer then has 127 bits of strong unforgeability.
 -/
 
 @[expose] public section
@@ -61,9 +59,5 @@ Else the middle table is the left part of the joint table, and the middle trace 
 -- On the good branch, the middle run also has no guess of a seed.
 theorem jointProgramAligned : JointProgramAligned :=
   jointProgramAligned_of_contracts fun r _ seeds chain => jointContracts r seeds chain
-
-/-- **127 bits of strong unforgeability of `schemeA`** with the slack `2^15 + 384`. -/
-theorem stronglyUnforgeableA_joint : StronglyUnforgeableA (2 ^ 15 + 384) 127 :=
-  stronglyUnforgeableA_of_jointProgramAligned jointProgramAligned
 
 end LeanXmssStaged.CappedChain

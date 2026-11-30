@@ -172,9 +172,4 @@ theorem searchLawAtFreshBase : SearchLawAtFreshBase := by
         (simulateQ randomOracle (Seeded.tableSignFrom base secretKey (toLeafIndex e)
           (toMessage message) signingAttemptLimit 0 : OracleComp HashSpec _)).run c)
 
-/-- At a fresh base, the search selects a cached hit `y` with probability at most `W y / 2^128`. -/
-theorem selectionAtFreshBase : SelectionAtFreshBase :=
-  selectionAtFreshBase_of_law searchLawAtFreshBase
-
-
 end LeanXmssStaged.CappedChain

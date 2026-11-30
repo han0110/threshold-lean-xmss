@@ -12,8 +12,6 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.Reordering
 - `signLogged`. Each logged `sign` has the bound message, and its answer is the kept one.
 - `signLeaf`. Only a `sign` gives a signature, with the leaf index of the request.
 - `admissibleInvariant`. No leaf index has two `sign` requests.
-- `bound_of_logged`. Each request at a leaf index has the bound message, and the binding of `R` is
-  the binding of the staged signer.
 -/
 
 @[expose] public section
@@ -545,14 +543,5 @@ theorem admissibleInvariant : AdmissibleInvariant C := by
   obtain ⟨w, hw, -, hlog⟩ := logInv_reachable A trace h
   rw [hlog]
   exact hw.admissible
-
-/-- **The binding.** Each request at a leaf index in the log has the bound message of `R`, and the
-staged signer has no other binding. -/
-theorem bound_of_logged (A : Tsig.Adversary HashSpec C) (trace : StagedTrace C) (h : Reachable A trace) :
-    (∀ entry ∈ trace.stagedLog, ∀ e m, leafMessage entry.1 = some (e, m) → trace.state.bound e = some m) ∧
-      ∃ signer : StateA, ∀ e, signer.bound e = none ∨ signer.bound e = trace.state.bound e := by
-  obtain ⟨w, hw, hstate, hlog⟩ := logInv_reachable A trace h
-  rw [hlog, hstate]
-  exact ⟨hw.bound, w.signer, hw.signer⟩
 
 end ThresholdLeanXmss.Reduction.StagedRun

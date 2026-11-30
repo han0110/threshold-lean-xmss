@@ -171,10 +171,6 @@ def OrdinaryStepAtOf (sign : StateE → RequestA → OracleComp OracleWorld (Opt
 /-- One request other than `tree` of the eager signer keeps the start of a step. -/
 def OrdinaryStepAt (q : RequestA) : Prop := OrdinaryStepAtOf schemeEager.sign q
 
-/-- **An `opening`, a `find` or a `sign` of the eager signer keeps the start of a step.** -/
-def OrdinaryStep : Prop :=
-  ∀ q : RequestA, (∀ b, q ≠ .tree b) → OrdinaryStepAt q
-
 /-! ## An own hash call -/
 
 /-- **An own hash call keeps the start of a step, or the monitor is bad.**
@@ -221,14 +217,6 @@ def PublicTransport (j : StartLaw) : Prop :=
     (post : PublicKeyA → α × SLog → OracleComp OracleWorld β),
     (fun r => r.1) <$> stagedRun main post =ᵈ (fun z => z.1.1) <$> preparedRun j main post
 
-/-- The actual run couples with the prepared run, with one public result and a smaller cache. -/
-def Transport (j : StartLaw) : Prop :=
-  ∀ {α β : Type}
-    (main : PublicKeyA → OracleComp (OracleWorld + SufCma.SigningSpec RequestA AnswerA) α)
-    (post : PublicKeyA → α × SLog → OracleComp OracleWorld β),
-    RelTriple (stagedRun main post) (preparedRun j main post)
-      fun r z => r.1 = z.1.1 ∧ r.2 ≤ z.1.2
-
 /-! ## A winning signature -/
 
 /-- The result of a run with the check of the forgery, and its final cache. -/
@@ -262,42 +250,7 @@ def WinPost (r : Outcome) (v : View) (c : QueryCache HashSpec) : Prop :=
         Rom.AdaptiveFreshDigestCollisionWith v.cache r.2
           (CappedTop.keygenTopTargetInput v.secretKey v.cache)
 
-/-- **Each winning signature of the prepared run has the postcondition**, at its own cache. -/
-def WinsPrepared (j : StartLaw) : Prop :=
-  ∀ a : SufCma.Adversary HashSpec RequestA Xmss.Message PublicKeyA AnswerA,
-    ∀ z ∈ support (preparedRun j a.main (SufCma.checkForgery schemeEager)),
-      WinPost z.1 z.2 z.1.2
-
-/-- Each winning signature of the actual run has the postcondition, with the prepared cache. -/
-def Wins (j : StartLaw) : Prop :=
-  ∀ a : SufCma.Adversary HashSpec RequestA Xmss.Message PublicKeyA AnswerA,
-    let post := SufCma.checkForgery schemeEager
-    RelTriple (stagedRun a.main post) (preparedRun j a.main post)
-      fun r z => r.1 = z.1.1 ∧ r.2 ≤ z.1.2 ∧ WinPost r z.2 z.1.2
-
-/-- The prepared start adds no fresh collision against the targets of the view.
-
-So a collision in the final cache of the prepared run is fresh after the preparation. -/
-def CleanWarmStart (j : StartLaw) : Prop :=
-  ∀ z ∈ support j,
-    ¬ Rom.AdaptiveFreshDigestCollisionWith z.2.cache z.1.2
-        (CappedTop.keygenTopTargetInput z.2.secretKey z.2.cache)
-
 /-! ## The end obligation -/
-
-/-- **The end obligation of the endpoint part.**
-
-The steps hold, and one start law starts the prepared run with a clean cache and gives each winning
-signature its postcondition. `publicTransport` moves the law of the actual run to the prepared run.
--/
-def EndpointObligation : Prop :=
-  SourceStep ∧ TreeStep ∧ OrdinaryStep ∧ OwnHashStep ∧
-    ∃ j : StartLaw, Starts j ∧ CleanWarmStart j ∧ WinsPrepared j
-
-/-- The end obligation with the coupling of the two caches. -/
-def EndpointObligationWithCaches : Prop :=
-  SourceStep ∧ TreeStep ∧ OrdinaryStep ∧ OwnHashStep ∧
-    ∃ j : StartLaw, Starts j ∧ Transport j ∧ Wins j
 
 /-- **Each result of a start law of `Starts` is the start of a step**, at the state `startAt`. -/
 theorem stepStart_of_starts (j : StartLaw) (hj : Starts j) (z : Input × View)

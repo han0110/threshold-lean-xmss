@@ -296,9 +296,6 @@ structure Shapes (C : Committee) : Prop where
 def dealerOf (pk : PublicKeyA) : Dealer C :=
   ⟨pk.publicKey.publicParam, valueSeeds C, fun _ => ⟨0, 0, 0, 0⟩, ⟨pk.topChainEnds, pk.publicKey.root⟩⟩
 
-/-- The public outputs of that dealer are the public outputs of the reduction. -/
-theorem dealerOut_dealerOf (pk : PublicKeyA) : dealerOut (dealerOf (C := C) pk) = publicOutput pk := rfl
-
 /-- **The part of the relation that holds at each point of a run**, also inside a callback of the
 simulator. It has the key, the public outputs, the bindings, and the saved trees with their pads. -/
 structure Shared (pk : PublicKeyA) (s : LeftWorld C) (w : StagedRun.World C) : Prop where
@@ -357,11 +354,6 @@ structure Inner (answers : Answers) (pk : PublicKeyA) (pending : Pending C) (nex
   family : ∃ initial, KeygenUnder answers w.signer.key pk initial ∧ KeyFamily w.cache initial w.signer
   /-- The content of the pending-query induction. -/
   read : ReadInvariant pending next ⟨false, w.r, w.signer, w.log, w.cache⟩
-
-/-- The replay of a saved `find` at the present bindings. -/
-theorem Inner.findReplayAll {answers : Answers} {pk : PublicKeyA} {pending : Pending C} {next : Log C}
-    {w : StagedRun.World C} (h : Inner answers pk pending next w) : ReplayFailed.FindReplayAll w :=
-  h.findAll.findReplayAll
 
 /-- After a successful `opening`, the staged signer binds the bound message of the reduction. -/
 theorem Inner.opened {answers : Answers} {pk : PublicKeyA} {pending : Pending C} {next : Log C}
@@ -492,11 +484,6 @@ theorem relTriple_and_support {α β : Type} {oa : ProbComp α} {ob : ProbComp �
   exact relTriple_iff_relWP.2 ⟨c, (hc.and (ae_mem_support_prod c)).mono fun z hz => ⟨hz.1, hz.2⟩⟩
 
 variable {d : PendingInduction C}
-
-/-- The facts of the staged side between two queries, from the relation. -/
-theorem Rel.content {answers : Answers} {pk : PublicKeyA} {s : LeftWorld C} {w : StagedRun.World C}
-    (h : Rel d answers pk s w) : ReadInvariant .idle w.r.log ⟨false, w.r, w.signer, w.log, w.cache⟩ :=
-  d.content _ _ _ _ h.pending
 
 /-- **A coupling of a query on `SharedAt` and `Synced` is a coupling on the relation**, with `InnerStep`. -/
 theorem coupled_of_core (hinner : InnerStep d) {answers : Answers} {pk : PublicKeyA} (t : (AdversarySpec C).Domain)

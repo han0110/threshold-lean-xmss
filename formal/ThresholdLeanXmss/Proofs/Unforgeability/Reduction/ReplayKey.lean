@@ -10,8 +10,6 @@ of `initial`, and that the cache fixes its kept trees.
 
 - `keyFamily_run`: each computation of `R` keeps it, also inside a callback.
 - `keyObligations`: with the replay invariant, it meets the obligations of `keeps_handler`.
-- `keyReplay_reachable`: the end of each reachable run has a key generation of its public key, and the
-  staged signer at the end has the key family of the state of that key generation.
 -/
 
 @[expose] public section
@@ -94,24 +92,5 @@ theorem keyReplay_start (keys : PublicKeyA × StateA) (cache : HashSpec.QueryCac
     KeyReplay keys.1 keys.2 (⟨RState.init sim, keys.2, [], cache⟩ : StagedRun.World C) :=
   have h := replayInv_start keys cache sim hkeys
   ⟨h, rfl, rfl, rfl, h.2.keyCache⟩
-
-/-- **The replay invariant with the key family holds at the end of each reachable run**, for the state of
-a key generation of the public key. -/
-theorem keyReplay_reachable (A : Tsig.Adversary HashSpec C) (trace : StagedTrace C) (h : Reachable A trace) :
-    ∃ w, (∃ initial cache₀, ((trace.publicKey, initial), cache₀) ∈
-          support ((simulateQ HashSpec.romImpl schemeA.keyGen).run ∅) ∧ KeyReplay trace.publicKey initial w) ∧
-      trace.state = w.r ∧ trace.stagedLog = w.log ∧
-      ∃ cache, (trace.verified, cache) ∈ support ((simulateQ HashSpec.romImpl
-          (schemeA.verify trace.publicKey trace.output.message trace.output.signature)).run w.cache) ∧
-        ∃ result, result ∈ support ((simulateQ HashSpec.romImpl (liftM (Internal.signWithTrials
-            Unforgeability.H (w.signer.key.prf Unforgeability.H) w.signer.secretKey
-            trace.forgery.signature.leafIndex trace.forgery.message (hashTrials Unforgeability.H)) :
-              OracleComp (unifSpec + HashSpec) _)).run cache) ∧
-          trace.canonical = result.1.1.toOption :=
-  reachable_induction A (fun pk w => ∃ initial cache₀, ((pk, initial), cache₀) ∈
-      support ((simulateQ HashSpec.romImpl schemeA.keyGen).run ∅) ∧ KeyReplay pk initial w)
-    (fun keys cache sim hkeys => ⟨keys.2, cache, hkeys, keyReplay_start keys cache sim hkeys⟩)
-    (fun pk t w ⟨initial, c₀, hk, hw⟩ z hz => ⟨initial, c₀, hk, keeps_handler (keyObligations pk initial) t w hw z hz⟩)
-    trace h
 
 end ThresholdLeanXmss.Reduction.ReplayKey

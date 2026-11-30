@@ -44,36 +44,6 @@ open EthLib.Cryptography
 open LeanXmssStaged
 open EthLib.Cryptography.Xmss.Unforgeability hiding Forgery
 
-/-! ## The bound of a hit -/
-
-/-- **The enforced trace of a program has a hit with probability at most `fuel / 2^128`.**
-
-The program is any program of the world. The hidden table is drawn outside the program. -/
-theorem enforcedHit_probability_le {α : Type} (fuel : ℕ)
-    (computation : OracleComp GlobalFirstLaneWorld α) :
-    Pr{let y ← FirstLaneOracleSimulation.eagerExperiment computation}[
-        FirstLaneOracleSimulation.CombinedHit y.1
-          (FirstLaneOracleSimulation.enforceHazardTrace fuel y.2.2)] ≤
-      (fuel : ℝ≥0∞) / ((2 ^ digestBits : ℕ) : ℝ≥0∞) := by
-  calc
-    _ = Pr{let x ← (FirstLaneOracleSimulation.enforceEagerResult fuel <$>
-          FirstLaneOracleSimulation.eagerExperiment computation)}[
-            FirstLaneOracleSimulation.ExperimentHit x] := by
-      rw [prEvent_map]
-      rfl
-    _ = Pr{let x ← (FirstLaneOracleSimulation.eagerExperiment
-          (FirstLaneOracleSimulation.enforceHazardBound fuel computation))}[
-            FirstLaneOracleSimulation.ExperimentHit x] := by
-      rw [FirstLaneOracleSimulation.eagerExperiment_enforceHazardBound_eq_map]
-    _ = Pr{let hit ← (FirstLaneOracleSimulation.structuralExperiment
-          (some EncodingMonitor.State.empty) AdaptiveRevealMonitor.State.empty fuel
-          (FirstLaneOracleSimulation.enforceHazardBound fuel computation))}[hit = true] :=
-      FirstLaneOracleSimulation.combinedHit_probability_eq_structuralExperiment fuel
-        (FirstLaneOracleSimulation.enforceHazardBound fuel computation)
-        (FirstLaneOracleSimulation.enforceHazardBound_isHazardQueryBoundP fuel computation)
-    _ ≤ _ := FirstLaneOracleSimulation.structuralExperiment_empty_true_probability_le fuel
-      (FirstLaneOracleSimulation.enforceHazardBound fuel computation)
-
 /-! ## A hidden coordinate is a hit -/
 
 /-- Each final probe of a forged signature is a probe. -/
@@ -131,16 +101,6 @@ theorem runObserved_of_hidden_probe (v : View) (w : StableRight) (c : QueryCache
       obtain ⟨_, _, h⟩ := hprobes _ hreveal
       cases h
 
-/-- With no final probe, a trace has a hit only if its state was bad before.
-
-So the final probes are needed for the hit of a hidden value, also with no own hash call. -/
-theorem runObserved_no_probes_iff (table : GlobalChainValueIndex → Digest)
-    (n : GlobalMonitoredCausalState) :
-    RevealProbeOracleSimulation.runObserved table AdaptiveRevealMonitor.State.empty
-      (n.trace ++ []) = true ↔ n.bad table := by
-  rw [List.append_nil]
-  exact (RevealProbeOracleSimulation.advanceObserved_eq_none_iff_runObserved_eq_true _ _ _).symm
-
 /-- The final probes of a forged signature are 290 probes. -/
 theorem signatureProbes_length (g : Forgery) (x : Encoding) :
     (SignatureProbes g x).length = forgeryProbeCount := by
@@ -183,27 +143,6 @@ theorem finishMatches_hidden_hit (r : Outcome) (v : View) (w : StableRight)
 
 /-! ## The bound of an event that the coupling turns into a hit -/
 
-/-- **An event of the prepared run that gives a hit on the good branch costs `(q + 462) / 2^128`.**
-
-The adversary makes at most `q` own hash calls. The check costs 172 and the final probes 290. -/
-theorem prEvent_le_of_rightCoupling (j : StartLaw) (hcoupling : RightCoupling j) (q : ℕ)
-    (a : SufCma.Adversary HashSpec RequestA Xmss.Message PublicKeyA AnswerA)
-    (hadv : ∀ pk, IsQueryBoundP (a.main pk) (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) q)
-    (E : Outcome × View → Prop)
-    (hE : ∀ z y, E z →
-      FinishMatches z.1 z.2 ((y.2.1.1.view, y.1), y.2.1.1.edgeHigh) y.2.1.2.1.1 y.2.1.2.1.2
-        (rightMonitored y) (rightResultProbes y.2.1.1 y.2.1.2) →
-      y.2.2.chainActions = (rightMonitored y).trace ++ rightResultProbes y.2.1.1 y.2.1.2 →
-      FirstLaneOracleSimulation.CombinedHit y.1 y.2.2) :
-    Pr{let z ← preparedRun j a.main (SufCma.checkForgery schemeEager)}[E z] ≤
-      ((q + 172 + forgeryProbeCount : ℕ) : ℝ≥0∞) / ((2 ^ digestBits : ℕ) : ℝ≥0∞) := by
-  refine le_trans ?_ (enforcedHit_probability_le (q + 172 + forgeryProbeCount) (rightProgram a))
-  apply prEvent_le_of_relTriple (hcoupling q a hadv)
-  rintro z y (hhit | ⟨hfinish, htrace, hcount⟩) hevent
-  · exact hhit
-  · rw [FirstLaneOracleSimulation.enforceHazardTrace_eq_self_of_count_le _ _ hcount]
-    exact hE z y hevent hfinish htrace
-
 /-- A winning signature has a value of the table at a coordinate outside the record.
 
 The coordinate is at a digit of the bottom decode, or at a digit of the top key. -/
@@ -218,25 +157,6 @@ def HiddenWin (z : Outcome × View) : Prop :=
       (∃ i d, index = (i, .inr (topKeyOf (toLeafIndex s.leafIndex)), d) ∧
         (toSignature s).top.chainValue i = z.2.table index)) ∧
     ¬ Released z.1.2 z.2.secretKey (releaseEntries z.1.1.2.1.2) index
-
-/-- **A winning signature with a hidden value costs `(q + 462) / 2^128`**, from the coupling. -/
-theorem hiddenWin_le_of_rightCoupling (j : StartLaw) (hcoupling : RightCoupling j) (q : ℕ)
-    (a : SufCma.Adversary HashSpec RequestA Xmss.Message PublicKeyA AnswerA)
-    (hadv : ∀ pk, IsQueryBoundP (a.main pk) (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) q) :
-    Pr{let z ← preparedRun j a.main (SufCma.checkForgery schemeEager)}[HiddenWin z] ≤
-      ((q + 172 + forgeryProbeCount : ℕ) : ℝ≥0∞) / ((2 ^ digestBits : ℕ) : ℝ≥0∞) := by
-  refine prEvent_le_of_rightCoupling j hcoupling q a hadv HiddenWin ?_
-  rintro z y ⟨hwon, s, x, index, hsignature, hdecode, hindex, hhidden⟩ hfinish htrace
-  refine Or.inr ?_
-  rw [htrace]
-  rcases hfinish.2 with hbad | ⟨heq, -⟩
-  · apply (RevealProbeOracleSimulation.advanceObserved_eq_none_iff_runObserved_eq_true _ _ _).1
-    exact RevealProbeOracleSimulation.advanceObserved_eq_none_append _ _ _ _ hbad
-  · have hy : z.1.1.2.1 = y.2.1.2.1.1 := congrArg Prod.fst heq
-    have hw : z.1.1.2.2 = y.2.1.2.1.2 := congrArg Prod.snd heq
-    rw [hy] at hsignature hdecode hhidden
-    exact finishMatches_hidden_hit z.1 z.2 _ _ _ _ _ (hw ▸ hwon) hfinish s hsignature x hdecode
-      index hindex hhidden
 
 /-! ## The projections of the trace -/
 
@@ -267,15 +187,5 @@ def BindingProjects : Prop :=
         (simulateQ HashSpec.romImpl (bindingDraws st q)).run s.causal.cache) ∧
     ∀ x ∈ support run, x.2.chainActions = [] ∧ FirstLaneOracleSimulation.hazardCount x.2 = 0 ∧
       x.1.2 = s.causal.setCache x.1.2.cache
-
-/-- **The hazard budget of the right-hand program.**
-
-It has the own hash calls of the adversary, 172 for the check and 290 for the final probes.
-An adversary with no call has the budget 462. -/
-def RightHazardBudget : Prop :=
-  ∀ (q : ℕ) (a : SufCma.Adversary HashSpec RequestA Xmss.Message PublicKeyA AnswerA),
-    (∀ pk, IsQueryBoundP (a.main pk) (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) q) →
-    ∀ y ∈ support (FirstLaneOracleSimulation.eagerExperiment (rightProgram a)),
-      FirstLaneOracleSimulation.hazardCount y.2.2 ≤ q + 172 + forgeryProbeCount
 
 end LeanXmssStaged.CappedChain

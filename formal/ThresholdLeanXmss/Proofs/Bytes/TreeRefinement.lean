@@ -75,13 +75,6 @@ theorem relatedKey_keyGenFrom (htop : dealer.top = (topTree hash dealer.publicPa
 
 /-! ## Leaves -/
 
-/-- The leaf of key `e` under `dealerPrf` hashes the chain ends of the draft. -/
-theorem otsPublicLeaf_dealerPrf (layer : Layer) (e : UInt32) :
-    otsPublicLeaf hash.lanes dealer.publicParam (dealerPrf hash dealer) layer e =
-      otsLeafHash hash.lanes dealer.publicParam layer e
-        (chainEnds hash dealer.publicParam dealer.seeds layer e).run :=
-  rfl
-
 /-- The chain ends of top key `k` in the top tree of the dealer. -/
 theorem ends_topTree {k : ℕ} (hk : k < 2 ^ LAYER_HEIGHT) :
     (topTree hash dealer.publicParam dealer.seeds).run.ends k =

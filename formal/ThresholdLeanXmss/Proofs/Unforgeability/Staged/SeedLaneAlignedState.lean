@@ -1,14 +1,13 @@
 module
 
-public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.SeedLaneCouplingHit
+public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.SeedLaneCouplingSim
 public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.SeedLaneCouplingSigner
 
 /-!
-# Proofs: the aligned states of the real run and of the simulator
+# Proofs: the cache of the real run from the caches of the simulator
 
 `merged` is the cache of the real run, read from the caches of the simulator and its planted
-words. `Aligned` relates the states of the two runs. `KeyGenAligned` (key generation), `HonestStepAligned` (an honest step)
-and `AdversaryAligned` (the adversary program) give `SimCoupling`. This file proves `HonestStepAligned`.
+words. An honest call at a public input or at a base input with the true seed keeps `merged`.
 -/
 
 @[expose] public section
@@ -44,84 +43,6 @@ def merged (k : IdealKey) (p : PublicParam) (w : Option Words) (h : SimHash) : C
     | none => match baseParts x with
       | some (b, d) => if d = k.seed b.2.1 b.2.2.1 then h.derived b else h.cache x
       | none => h.cache x⟩
-
-open Classical in
-/-- The states of the two runs agree, up to the seeds. -/
-def Aligned (k : IdealKey) (pk : PublicKeyA) (t : SeedTable)
-    (st : StateE) (c : Cache) (s : SimState)
-    (ev : List Event) (a : ActionTrace SI) : Prop :=
-  pk = s.publicKey ∧ st = s.signer.withKey k ∧
-  k.start = s.signer.key.start ∧ k.publicParam = s.signer.key.publicParam ∧
-  (∀ l e, k.seed l e = ofDigestLanes (t (seedIndex l e))) ∧
-  c = merged k pk.publicKey.publicParam (some s.words) s.hash ∧
-  (∀ i, s.revealed i = if ∃ v, ObservedAction.chain (.reveal i v) ∈ a
-    then some (t i) else none) ∧
-  (∀ e, (s.revealed (seedIndex .bottom e)).isSome ↔ Opened ev e) ∧
-  (∀ b, (s.revealed (seedIndex .top (UInt32.ofNat b.val))).isSome ↔ TreeGiven ev b) ∧
-  ¬ HiddenGuess k pk ev
-
-/-- Key generation aligns the states. -/
-def KeyGenAligned : Prop :=
-  RelTriple ((simulateQ XmssSecurity.HashSpec.romImpl keyGenE).run ∅)
-    (eagerExperiment simKeyGen) (fun r y =>
-      y.2.2 = [] ∧ r.1.1 = y.2.1.1 ∧
-      Aligned r.1.2.key r.1.1 y.1 r.1.2 r.2 y.2.1.2 [] [])
-
-open Classical in
-/-- An honest computation with no stray input has the same law on the merged cache and in the
-simulator, and the simulator makes no action. -/
-def HonestStepAligned : Prop :=
-  ∀ {β : Type} (k : IdealKey) (p : PublicParam) (w : Option Words) (h : SimHash)
-    (t : SeedTable) (oa : OracleComp XmssSecurity.HashSpec β),
-    IsQueryBoundP oa (StrayInput k) 0 →
-    (fun z => (z, ([] : ActionTrace SI))) <$>
-      (simulateQ XmssSecurity.HashSpec.randomOracle oa).run (merged k p w h) =ᵈ
-    (fun z => ((z.1.1, merged k p w z.1.2), z.2)) <$>
-      (simulateQ (eagerTraceImpl t) ((simulateQ signerImpl oa).run h)).run
-
-/-- From aligned states, the two runs of the adversary give the same view, or the simulator
-makes a correct guess before its reveal. -/
-def AdversaryAligned : Prop :=
-  ∀ {α : Type} (k : IdealKey) (pk : PublicKeyA) (t : SeedTable)
-    (st : StateE) (c : Cache) (s : SimState) (ev : List Event) (a : ActionTrace SI)
-    (oa : OracleComp ASpec α), Aligned k pk t st c s ev a →
-    RelTriple
-      ((simulateQ XmssSecurity.HashSpec.romImpl
-        (((simulateQ tracedImpl oa).run st).run)).run c)
-      ((simulateQ (eagerTraceImpl t) (((simulateQ simImpl oa).run s).run)).run)
-      (fun r y => ProbeHit t (a ++ y.2) ∨
-        (r.1.1.1 = y.1.1.1 ∧ r.1.2 = y.1.2 ∧
-          ¬ HiddenGuess k pk (ev ++ r.1.2)))
-
-theorem tracedRun_eq {α : Type} (main : PublicKeyA → OracleComp ASpec α) :
-    tracedRun main = (simulateQ XmssSecurity.HashSpec.romImpl keyGenE).run ∅ >>= fun z =>
-      (fun w => (z.1.2.key, z.1.1, w.1.1.1, w.1.2)) <$>
-        (simulateQ XmssSecurity.HashSpec.romImpl
-          (((simulateQ tracedImpl (main z.1.1)).run z.1.2).run)).run z.2 := by
-  unfold tracedRun SufCma.runIn
-  simp only [SufCma.randomOracleModel, pure_bind, StateT.run'_eq]
-  change (fun x => x.1) <$> (simulateQ XmssSecurity.HashSpec.romImpl _).run ∅ = _
-  simp [map_bind, Functor.map_map]
-
-theorem eagerExperiment_sim_eq {α : Type} (main : PublicKeyA → OracleComp ASpec α) :
-    eagerExperiment (sim main) = eagerExperiment simKeyGen >>= fun y =>
-      (fun w => (y.1, ((y.2.1.1, w.1.1.1, w.1.2), y.2.2 ++ w.2))) <$>
-        (simulateQ (eagerTraceImpl y.1)
-          (((simulateQ simImpl (main y.2.1.1)).run y.2.1.2).run)).run := by
-  simp [eagerExperiment, sim, simulateQ_bind, map_bind]
-
-/-- **`KeyGenAligned` and `AdversaryAligned` give the coupling with the simulator.** -/
-theorem simCoupling_of (h1 : KeyGenAligned) (h3 : AdversaryAligned) : SimCoupling := by
-  intro α main
-  rw [tracedRun_eq, eagerExperiment_sim_eq]
-  refine relTriple_bind h1 fun z y hzy => ?_
-  obtain ⟨ha, hpk, hal⟩ := hzy
-  rw [← hpk]
-  refine relTriple_map (relTriple_post_mono (h3 _ _ _ _ _ _ _ _ _ hal) ?_)
-  rintro r w (hp | ⟨-, -, hng⟩) hg
-  · simpa [ha] using hp
-  · exact absurd hg (by simpa using hng)
-
 
 /-! ## The decoders -/
 
@@ -312,45 +233,6 @@ theorem derivedHash_step (k : IdealKey) (p : PublicParam) (w : Option Words) (h 
     · simp [derivedHash, hder]
     · rw [QueryImpl.withCaching_run_some _ (by rw [merged_input, hder])]
       simp
-
-open Classical in
-/-- One honest call that is not stray: the simulator gives the answer and the cache of the real
-run, with no action. -/
-theorem signerImpl_step (k : IdealKey) (p : PublicParam) (w : Option Words) (h : SimHash)
-    (t : SeedTable) (x : HashInput) (hx : ¬ StrayInput k x) :
-    ∃ W : ProbComp (HashOutput × SimHash),
-      (simulateQ (eagerTraceImpl t) ((signerImpl x).run h)).run =
-        (fun z => (z, ([] : ActionTrace SI))) <$> W ∧
-      (XmssSecurity.HashSpec.randomOracle x).run (merged k p w h) =
-        (fun z => (z.1, merged k p w z.2)) <$> W := by
-  by_cases hb : ∃ (b : BaseKey) (d : Digest), x = b.input d
-  · obtain ⟨b, d, rfl⟩ := hb
-    have hd : d = k.seed b.2.1 b.2.2.1 := by
-      by_contra hne
-      exact hx (.inr ⟨b, d, rfl, hne⟩)
-    subst hd
-    rw [signerImpl_input]
-    exact derivedHash_step k p w h t b
-  · have hc : commitmentParts x = none :=
-      commitmentParts_eq_none fun ⟨p', e, d, hx'⟩ => hx (.inl ⟨p', e, d, hx'⟩)
-    have hs : signerImpl x = publicHash x := by
-      unfold signerImpl
-      exact dite_eq_right_of_eq_false (eq_false hb)
-    rw [hs]
-    exact publicHash_step k p w h t x fun h => merged_plain _ _ _ h hc (baseParts_eq_none hb)
-
-/-- **The honest step.** -/
-theorem honestStepAligned : HonestStepAligned := by
-  intro β k p w h t oa hoa
-  induction oa using OracleComp.inductionOn generalizing h with
-  | pure x => simp
-  | query_bind x cont ih =>
-      rw [isQueryBoundP_query_bind_iff] at hoa
-      obtain ⟨W, hW, hR⟩ := signerImpl_step k p w h t x (by simpa using hoa.1)
-      simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, map_bind]
-      rw [hR, WriterT.run_bind', hW]
-      simp only [bind_map_left, map_bind, Functor.map_map, List.nil_append]
-      exact EvalDistEq.bind_right _ fun z => ih z.1 z.2 (by simpa using hoa.2 z.1)
 
 end LeanXmssStaged
 

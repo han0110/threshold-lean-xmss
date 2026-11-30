@@ -6,7 +6,7 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.LazyStep
 # The reachable history of the lazy world
 
 `LazyState.History` is the invariant of the lazy world at each query boundary. `historyStep` proves
-`HistoryStep`, and `slackStep` proves `SlackStep` of `Hops.lean`.
+`HistoryStep`.
 
 - A share of operator `i` at `x` writes only term slots of `x` that `i` is not in.
 - An exposing share completes `x` before the share. The free term of the log before the query has no
@@ -102,12 +102,6 @@ theorem lazyWorld_master (st : LazyState C) : (lazyWorld C).master st = st.maste
 theorem lazyWorld_expose : (lazyWorld C).expose = lazyExpose := rfl
 
 theorem lazyWorld_value : (lazyWorld C).value (lazyWorld C).hash = lazyValue := rfl
-
-/-- The history holds at the start. -/
-theorem history_init (master : MasterKey C) :
-    (⟨master, fun _ => none, fun _ => none, fun _ => none, [], []⟩ : LazyState C).History Log.empty :=
-  ⟨slack_init master, by simp only [Log.empty, Finset.card_empty]; exact C.one_le_t, fun _ _ h => by simp [Log.empty] at h,
-    fun x => by simpa using not_exposed_empty x, fun _ h => by simp at h⟩
 
 /-- More corrupt operators and more shares expose more points. -/
 theorem exposed_mono {log log' : Log C} (hc : log.corrupt ⊆ log'.corrupt)

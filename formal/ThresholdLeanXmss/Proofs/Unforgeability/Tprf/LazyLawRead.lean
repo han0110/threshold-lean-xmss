@@ -188,13 +188,6 @@ theorem putSlot_cache_self (st : LazyState C) (a : C.Term) (x : Point) (v : Hash
     (putSlot st a x v).cache (a, x) = some v :=
   Function.update_self _ _ _
 
-theorem slackOf_putSlot_ne (st : LazyState C) (a : C.Term) {x y : Point} (hy : y ≠ x) (v : HashOutput) :
-    slackOf (putSlot st a x v) y = slackOf st y := by
-  unfold slackOf
-  congr 1
-  funext T
-  rw [putSlot_cache_ne st v fun h => hy (congrArg Prod.snd h)]
-
 theorem slackOf_putSlot (st : LazyState C) (a : C.Term) (x : Point) (v : HashOutput) :
     slackOf (putSlot st a x v) x = C.terms.find? fun T => (st.cache (T, x)).isNone && decide (T ≠ a) := by
   unfold slackOf

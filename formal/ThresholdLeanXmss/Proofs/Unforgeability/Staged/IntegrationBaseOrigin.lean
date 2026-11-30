@@ -355,10 +355,6 @@ theorem baseOrigin_request (st : StateE) (c : QueryCache HashSpec) (trace : List
       exact ⟨_, _, rfl⟩
   exact cache_eq_none_of_mem_support_run_romImpl hb (fun u hu => by cases hu; exact hc) hx _ rfl
 
-/-- **The step `BaseOriginRequest` of `Proofs/Unforgeability/Staged/IntegrationSeed.lean`.** -/
-theorem baseOriginRequest : BaseOriginRequest :=
-  fun st c trace q _ horigin x hx => baseOrigin_request st c trace q horigin x hx
-
 /-- **One request keeps `OpenedBound`.** An answered opening binds its leaf index. -/
 theorem openedBound_request (st : StateE) (q : RequestA) (y : Option AnswerA × StateE)
     (hy : y ∈ support (answerEager H st q : OracleComp HashSpec _)) (trace : List Event)
@@ -439,62 +435,5 @@ theorem prefixInvariants_start (j : StartLaw)
     rw [← support_eq_of_evalDistEq hj, support_map]
     exact ⟨z, hz, rfl⟩
   exact ⟨baseOrigin_warmKeys z.1 hmem [], fun _ ⟨_, _, h⟩ => absurd h List.not_mem_nil⟩
-
-/-! ## The run -/
-
-/-- **Each run of the adversary with the eager signer keeps both invariants**, from each state,
-cache and trace that has them. The trace grows by the trace of the run. -/
-theorem prefixInvariants_run {α : Type} (oa : OracleComp AdversarySpec α) (st : StateE)
-    (c : QueryCache HashSpec) (trace : List Event)
-    (horigin : BaseOrigin st.key st.bound c trace) (hopened : OpenedBound st.bound trace)
-    (z : ((α × StateE) × List Event) × QueryCache HashSpec)
-    (hz : z ∈ support ((simulateQ HashSpec.romImpl ((simulateQ tracedImpl oa).run st).run).run c)) :
-    BaseOrigin z.1.1.2.key z.1.1.2.bound z.2 (trace ++ z.1.2) ∧
-      OpenedBound z.1.1.2.bound (trace ++ z.1.2) := by
-  induction oa using OracleComp.inductionOn generalizing st c trace z with
-  | pure x =>
-      simp only [simulateQ_pure, StateT.run_pure, WriterT.run_pure, support_pure,
-        Set.mem_singleton_iff] at hz
-      subst hz
-      simpa using ⟨horigin, hopened⟩
-  | query_bind t k ih =>
-      simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, WriterT.run_bind',
-        simulateQ_map, StateT.run_map, mem_support_bind_iff, support_map, Set.mem_image] at hz
-      obtain ⟨w, hw, r, hr, rfl⟩ := hz
-      have hstep : BaseOrigin w.1.1.2.key w.1.1.2.bound w.2 (trace ++ w.1.2) ∧
-          OpenedBound w.1.1.2.bound (trace ++ w.1.2) := by
-        rcases t with t | q
-        · have hlift : ((tracedImpl (.inl t)).run st).run =
-              (fun u => ((u, st), eventOf (.inl t) u)) <$>
-                (OracleWorld.query t : OracleComp OracleWorld _) := by
-            rcases t with n | input <;> simp [tracedImpl, eventOf]
-          rw [hlift, simulateQ_map, StateT.run_map, support_map] at hw
-          obtain ⟨y, hy, rfl⟩ := hw
-          simp only [simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query, id_map] at hy
-          exact ⟨baseOrigin_ownCall horigin t y hy, hopened.ownCall t y.1⟩
-        · change w ∈ support ((simulateQ HashSpec.romImpl ((fun result =>
-            (result, [Event.request q result.1])) <$> schemeEager.sign st q)).run c) at hw
-          rw [simulateQ_map, StateT.run_map, support_map] at hw
-          obtain ⟨x, hx, rfl⟩ := hw
-          exact ⟨baseOrigin_request st c trace q horigin x hx,
-            openedBound_request st q x.1 (answerEager_of_mem_romImpl hx) trace hopened⟩
-      have h := ih w.1.1.1 w.1.1.2 w.2 (trace ++ w.1.2) hstep.1 hstep.2 r hr
-      simpa [List.append_assoc] using h
-
-/-- **With no guess of a seed, the base of each unbound leaf index is fresh after each run from
-the start.** Its hypotheses are the left marginal of `j`, a supported run with no seed guess and
-an unbound leaf index. A prefix of the adversary is a run of its own, so this holds at
-each prefix, in particular before each new binding. -/
-theorem freshBase_of_start (j : StartLaw)
-    (hj : (Prod.fst <$> j) =ᵈ ((simulateQ HashSpec.romImpl WarmKeys).run ∅))
-    (z : Input × View) (hz : z ∈ support j) {α : Type} (oa : OracleComp AdversarySpec α)
-    (w : ((α × StateE) × List Event) × QueryCache HashSpec)
-    (hw : w ∈ support ((simulateQ HashSpec.romImpl
-      ((simulateQ tracedImpl oa).run z.1.1.2).run).run z.1.2))
-    (hguess : ¬ SeedGuess w.1.1.2.key z.1.1.1 w.1.2) (e : Xmss.LeafIndex) (m : Xmss.Message)
-    (hunbound : w.1.1.2.bound e = none) : FreshBase w.2 w.1.1.2.key e m := by
-  obtain ⟨horigin, hopened⟩ := prefixInvariants_start j hj z hz
-  obtain ⟨horigin', hopened'⟩ := prefixInvariants_run oa _ _ _ horigin hopened w hw
-  exact freshBase_of_noGuess _ _ _ _ _ horigin' hopened' hguess e m hunbound
 
 end LeanXmssStaged.CappedChain

@@ -103,17 +103,6 @@ theorem fetch_eval {answers : Answers} {c : Cache} (hc : c.AgreesWithFn answers)
     exact (hres.eval answers fun x a hx => hc hx).symm
   next => simp
 
-/-- A hash computation under the fixed oracle of the answers is its value under the answers. -/
-theorem answersId_hash (answers : Answers) {α : Type} (oa : OracleComp HashSpec α) :
-    simulateQ (answersId answers) (liftM oa : OracleComp (unifSpec + HashSpec) α) = evalWithAnswerFn answers oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => rfl
-  | query_bind x k ih =>
-    rw [evalWithAnswerFn_bind, DeterministicSigning.eval_liftM_query, ← ih]
-    simp only [liftM_bind, simulateQ_bind]
-    erw [simulateQ_spec_query]
-    rfl
-
 /-- A chain step on the lanes of the fixed hash is the chain step of `rowRead`. -/
 theorem keyHash_chainStep (answers : Answers) (g : PadSlice) (table : DeferredState) (publicParam : PublicParam)
     (e : UInt32) (i : Fin V) (mu : Fin (CHAIN_LENGTH - 1)) (y : Digest) :
@@ -200,11 +189,6 @@ theorem chainRow_end (h : Tsig.Hash C Id) (dealer : Tsig.Dealer C) (b k : Fin (2
   rw [show UInt32.ofNat (2 ^ LAYER_HEIGHT * b.val + k.val) = Tsig.bottomKey b k from rfl] at hends
   rw [← hends]
   simp [BottomTree.ends, hm]
-
-theorem map_none {α β : Type} {f : α → β} {x : Option α} {y : Option β} {w : Option α} (h : Option.map f x = y)
-    (hy : y = none) (hz : (none : Option α) = w) : x = w := by
-  subst hy hz
-  exact Option.map_eq_none_iff.mp h
 
 theorem reply_error (answers : Answers) (key : IdealKey) (b : Fin (2 ^ LAYER_HEIGHT)) (T : CachedTree) (err : XmssError)
     (h : T.top = .error err) : evalWithAnswerFn answers (LeanXmssStaged.CappedChain.treeReply key b T) = none := by

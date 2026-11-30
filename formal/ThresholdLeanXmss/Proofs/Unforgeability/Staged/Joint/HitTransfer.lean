@@ -24,17 +24,6 @@ variable {I S : Type}
 
 /-! ## The actions of a joint trace at the first lane -/
 
-/-- The actions of a joint trace at the first lane.
-
-These are each encoding action and each chain action at a left index. -/
-def leftPart : ActionTrace (I ⊕ S) → ActionTrace I
-  | [] => []
-  | .encoding action :: rest => .encoding action :: leftPart rest
-  | .chain (.probe (.inl index) target) :: rest => .chain (.probe index target) :: leftPart rest
-  | .chain (.reveal (.inl index) value) :: rest => .chain (.reveal index value) :: leftPart rest
-  | .chain (.probe (.inr _) _) :: rest => leftPart rest
-  | .chain (.reveal (.inr _) _) :: rest => leftPart rest
-
 /-- `Embeds trace joint` says that the joint trace has the actions of `trace` at the left indices.
 
 They are in order, with more queries, more probes and more reveals at the right indices. -/
@@ -52,18 +41,6 @@ inductive Embeds : ActionTrace I → ActionTrace (I ⊕ S) → Prop
       Embeds trace joint → Embeds trace (.chain (.probe index target) :: joint)
   | extraReveal {trace joint} (index : S) (value : Digest) :
       Embeds trace joint → Embeds trace (.chain (.reveal (.inr index) value) :: joint)
-
-/-- **A joint trace embeds its left part.** -/
-theorem embeds_leftPart (joint : ActionTrace (I ⊕ S)) : Embeds (leftPart joint) joint := by
-  induction joint with
-  | nil => exact .nil
-  | cons action rest ih =>
-      rcases action with action | (⟨index | index, target⟩ | ⟨index | index, value⟩)
-      · exact .encoding action ih
-      · exact .probe index target ih
-      · exact .extraProbe _ target ih
-      · exact .reveal index value ih
-      · exact .extraReveal index value ih
 
 /-- **The enforced trace embeds where the trace embeds.**
 

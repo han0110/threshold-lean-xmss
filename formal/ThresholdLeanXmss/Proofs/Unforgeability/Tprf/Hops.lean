@@ -16,8 +16,8 @@ Each hop is a named `Prop` on the stopped experiment of `Stopped.lean`. No hop h
 | 1 | `SplitHop` | `Layout.prf_tagged`, `Layout.mask_tagged`. The predicate `Tagged` splits the random oracle |
 | 2 | `EagerHop` | `Layout`, `Layout.prf_injective`, `Layout.slotOf_eq` |
 | 3 | `FiberHop` | `FiberLaw`, `FiberSum` |
-| 4 | `LazyHop` | `LazyState.Slack`, `SlackStep`, `exists_free_term`, `not_mem_of_mem_L` |
-| 5 | `BytesHop` | `Layout.slotOf_eq`, `lowHalf_programmed`, `ProgrammedUniform` |
+| 4 | `LazyHop` | `LazyState.Slack`, `exists_free_term`, `not_mem_of_mem_L` |
+| 5 | `BytesHop` | `Layout.slotOf_eq`, `lowHalf_programmed` |
 
 The charge is `stopError`. `FirstHit` bounds the hit of one term by `FirstHitShadow` and
 `probEvent_resample`, and `SeedCollision` is the birthday bound.
@@ -194,39 +194,15 @@ theorem not_mem_of_mem_L {J : C.Quorum} {i : C.Party} {T : C.Term} (h : T ∈ Ts
   simp only [Tsig.L, Finset.mem_filter, Finset.mem_univ, true_and] at h
   exact (Finset.mem_sdiff.mp (Finset.mem_of_min h)).2
 
-/-- A corrupt operator holds no hidden term. -/
-theorem not_mem_holders_of_hidden {corrupt : Finset C.Party} {T : C.Term} (h : Hidden corrupt T) {i : C.Party}
-    (hi : i ∈ corrupt) : i ∉ C.holders T := by
-  simp [Committee.holders, h hi]
-
 /-- **The invariant of the cache.** At a point that is not completed, a term has no value in the
 cache if it holds each corrupt operator and each operator with a share at the point. -/
 def LazyState.Slack (st : LazyState C) (log : Log C) : Prop :=
   ∀ x ∉ st.completed, ∀ T : C.Term, Hidden log.corrupt T → (∀ ec, log.queried x ec ⊆ T.1) → st.cache (T, x) = none
 
-/-- The invariant holds at the start. -/
-theorem slack_init (master : MasterKey C) :
-    (⟨master, fun _ => none, fun _ => none, fun _ => none, [], []⟩ : LazyState C).Slack Log.empty :=
-  fun _ _ _ _ _ => rfl
-
-/-- One step of the lazy world with no hit keeps the invariant of the cache. -/
-def SlackStep (C : Committee) : Prop :=
-  Layout → ∀ (st : LazyState C × Log C) (t : (DistinguisherSpec C).Domain),
-    Function.Injective st.1.master.seeds → st.1.Slack st.2 →
-    (¬∃ T, HitAt st.1.master.seeds st.2.corrupt T t) →
-      ∀ r ∈ support ((lazyWorld C).step st t), r.2.1.Slack r.2.2
-
 /-! ## The lemmas of hop 5 -/
 
 /-- A programmed hash answer has the wanted value as the digest that `F` and `Eval'` read. -/
 def LowHalfProgrammed : Prop := ∀ (value : Digest) (rest : HashOutput), lowHalf (programmed value rest) = value
-
-/-- A programmed answer with a uniform digest has the law of a hash output, in all 32 bytes. -/
-def ProgrammedUniform : Prop :=
-  ∀ (others : Digest) (p : HashOutput → Prop),
-    Pr{let value ← $ᵗ (BitVec 128); let rest ← $ᵗ HashOutput}[
-        p (programmed (Tsig.xor others (Tsig.lanes2 value)) rest)] =
-      Pr{let output ← $ᵗ HashOutput}[p output]
 
 /-! ## The single charge -/
 

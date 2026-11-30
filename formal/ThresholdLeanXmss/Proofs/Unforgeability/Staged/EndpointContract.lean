@@ -77,30 +77,12 @@ noncomputable def stagedRun {α β : Type}
     let z ← post keys.1 y
     pure (keys, y, z))).run ∅
 
-/-- The actual run gives the law of `gameRun` of the eager scheme. -/
-theorem stagedRun_map {α β : Type}
-    (main : PublicKeyA →
-      OracleComp ((unifSpec + XmssSecurity.HashSpec) + SufCma.SigningSpec RequestA AnswerA) α)
-    (post : PublicKeyA → α × QueryLog (SufCma.SigningSpec RequestA AnswerA) →
-      OracleComp (unifSpec + XmssSecurity.HashSpec) β) :
-    (fun r => r.1.2.2) <$> stagedRun main post = gameRun schemeEager main post := by
-  simp only [gameRun, SufCma.runIn, SufCma.randomOracleModel, pure_bind]
-  change _ = Prod.fst <$> (simulateQ XmssSecurity.HashSpec.romImpl (keyGenE >>= fun keys =>
-      runWithSigner schemeEager (main keys.1) keys.2 >>= post keys.1)).run ∅
-  simp [stagedRun, map_bind, StateT.run_bind, simulateQ_bind]
-
 /-- An answered `tree` adds its entry to the record, in the words of the model. -/
 theorem releaseEntries_append_tree (log : QueryLog (SufCma.SigningSpec RequestA AnswerA))
     (b : TopIndex) (d : TreeData) :
     releaseEntries (log ++ [⟨.tree b, some (.tree d)⟩]) =
       releaseEntries log ++ [⟨.tree b, some (.tree ⟨fun k i => toDigest d.chainEnds[k.val][i.val],
         toDigest d.root, toLayerSig d.topSignature⟩)⟩] := by
-  simp [releaseEntries]
-
-/-- A `tree` with no answer adds nothing to the record. -/
-theorem releaseEntries_append_tree_none (log : QueryLog (SufCma.SigningSpec RequestA AnswerA))
-    (b : TopIndex) :
-    releaseEntries (log ++ [⟨.tree b, none⟩]) = releaseEntries log := by
   simp [releaseEntries]
 
 /-- An answered `tree` adds exactly its top suffix and its bottom ends to the record. -/
@@ -153,32 +135,7 @@ def TreeReplyMatches (sk : IdealKey) (v : ProgrammedGlobalChainKeygenView)
         toDigest (d.chainEnds[k.val][i.val]) =
           v.table (i, .inl (leafOfTreeKey b k), chainEndpointDigit)
 
-/-- **The first `tree` couples with the key generation of the model.**
-
-The tree is chosen from the actual public key. -/
-def FirstTreeSourceCoupling : Prop :=
-  ∀ choose : PublicKeyA → TopIndex,
-    RelTriple
-      (SufCma.runIn (SufCma.randomOracleModel HashSpec) do
-        let (pk, st) ← keyGenE
-        let (a, _) ← schemeEager.sign st (.tree (choose pk))
-        pure (pk, st.key, a))
-      trajectoryProgrammedGlobalChainKeygen
-      (fun x v => PublicStartMatches x.1 v ∧
-        TreeReplyMatches x.2.1 v (choose x.1) x.2.2)
-
 /-! ## A reveal-only step and a prior hit -/
-
-/-- **A reveal-only suffix is bad exactly when its prefix is bad.**
-
-The monitor checks the hits of the pending probes at the end of the prefix. -/
-def RevealStepAccountsForPriorHit : Prop :=
-  ∀ (t : GlobalChainValueIndex → Digest) (s : GlobalMonitoredCausalState)
-    (ids : List GlobalChainValueIndex),
-    let next : GlobalMonitoredCausalState :=
-      ⟨globalIndicesRevealResult t ids s.causal,
-        s.trace ++ globalIndicesRevealTrace t ids⟩
-    next.bad t ↔ s.bad t
 
 /-- The state at the end of a good trace has no hit. -/
 theorem advanceObserved_noHit_of_some (t : GlobalChainValueIndex → Digest)
@@ -210,45 +167,6 @@ theorem advanceObserved_noHit_of_some (t : GlobalChainValueIndex → Digest)
           · split_ifs at h
             exact ih _ _ h
 
-/-- Reveals with the values of the table from a state with no hit give a good trace. -/
-theorem advanceObserved_revealTrace_ne_none (t : GlobalChainValueIndex → Digest)
-    (ids : List GlobalChainValueIndex) :
-    ∀ (state : AdaptiveRevealMonitor.State GlobalChainValueIndex),
-      (¬ ∃ index, t index ∈ state.pending index) →
-        RevealProbeOracleSimulation.advanceObserved t state (globalIndicesRevealTrace t ids) ≠
-          none := by
-  induction ids with
-  | nil =>
-      intro state hnoHit
-      simp [globalIndicesRevealTrace, RevealProbeOracleSimulation.advanceObserved,
-        (RevealProbeOracleSimulation.tableHits_eq_false_iff _ _).mpr hnoHit]
-  | cons head ids ih =>
-      intro state hnoHit
-      simp only [globalIndicesRevealTrace, RevealProbeOracleSimulation.advanceObserved]
-      split
-      · exact ih state hnoHit
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false fun h => hnoHit ⟨head, h⟩)]
-        refine ih _ ?_
-        rintro ⟨index, hindex⟩
-        by_cases h : index = head
-        · subst h
-          simp [AdaptiveRevealMonitor.State.install] at hindex
-        · simp only [AdaptiveRevealMonitor.State.install, Function.update_of_ne h] at hindex
-          exact hnoHit ⟨index, hindex⟩
-
-/-- **A reveal-only suffix is bad exactly when its prefix is bad.** -/
-theorem revealStepAccountsForPriorHit : RevealStepAccountsForPriorHit := by
-  intro t s ids
-  simp only [GlobalMonitoredCausalState.bad, GlobalMonitoredCausalState.observed]
-  constructor
-  · intro hnext
-    by_contra hs
-    obtain ⟨final, hfinal⟩ := Option.ne_none_iff_exists'.mp hs
-    rw [RevealProbeOracleSimulation.advanceObserved_append_of_some t _ final _ _ hfinal] at hnext
-    exact advanceObserved_revealTrace_ne_none t ids final
-      (advanceObserved_noHit_of_some t s.trace _ final hfinal) hnext
-  · exact RevealProbeOracleSimulation.advanceObserved_eq_none_append t _ _ _
-
 /-! ## A successful `tree` on the actual adaptive transition -/
 
 /-- The monitored state after `tree b`.
@@ -275,12 +193,6 @@ theorem treeStepNext_revealed (table : GlobalChainValueIndex → Digest) (secret
   · refine globalIndicesRevealResult_revealed_of_not_mem table _ _ index fun hmem => h ?_
     obtain ⟨hmem, hnone⟩ := List.mem_filter.mp hmem
     exact ⟨hmem, by simpa using hnone⟩
-
-/-- `tree b` makes the monitor bad only if it was bad before. -/
-theorem treeStepNext_bad_iff (table : GlobalChainValueIndex → Digest) (secretKey : SecretKey)
-    (b : TopIndex) (state : GlobalMonitoredCausalState) :
-    (treeStepNext table secretKey b state).bad table ↔ state.bad table :=
-  revealStepAccountsForPriorHit table state _
 
 /-- **The postcondition of one `tree b` of the actual game against the monitored state.** -/
 def TreeStepPost (v : ProgrammedGlobalChainKeygenView)
@@ -384,55 +296,5 @@ noncomputable def forgedBottomRoot (cache : QueryCache HashSpec) (parameter : Pu
           leafIndex chain)
         encoding signature.chainValue))
     (List.ofFn signature.authPath)).run
-
-/-! ## Bad variants that the statements reject -/
-
-/-- The model `tree` that always answers breaks the second conjunct of (d). -/
-theorem alwaysTree_ne_none (st : ModelState) (key : TopIndex) :
-    (pure (some (.tree (treeData st.secretKey key)), st) :
-        OracleComp OracleWorld (Option ModelAnswer × ModelState)) ≠
-      pure (none, st) := by
-  intro h
-  have hmem := congrArg (fun oa => (some (.tree (treeData st.secretKey key)), st) ∈
-    support oa) h
-  simp at hmem
-
-/-- On a failed top grind, only the empty reply matches, so a `tree` that always answers fails. -/
-theorem treeReplyMatches_of_topSigned_none (sk : IdealKey) (v : ProgrammedGlobalChainKeygenView)
-    (b : TopIndex) (reply : Option AnswerA) (h : v.secretKey.topSigned b = none) :
-    TreeReplyMatches sk v b reply ↔ reply = none := by
-  simp only [TreeReplyMatches, h]
-
-/-- A published top end that is not the end of the table breaks `PublicStartMatches`. -/
-theorem not_publicStartMatches_of_end_ne (pk : PublicKeyA) (v : ProgrammedGlobalChainKeygenView)
-    (b : TopIndex) (i : ChainIndex)
-    (hne : toDigest (pk.topChainEnds[b.val][i.val]) ≠ v.table (i, .inr b, chainEndpointDigit)) :
-    ¬ PublicStartMatches pk v :=
-  fun h => hne (h.2 b i)
-
-/-- An answered `tree` with a hidden bottom end cannot keep the state (`next = state`). -/
-theorem not_treeStepPost_self (v : ProgrammedGlobalChainKeygenView)
-    (right : ProgrammedGlobalChainKeygenView × (GlobalChainValueIndex → Digest))
-    (sk : IdealKey) (b : TopIndex) (log : QueryLog (SufCma.SigningSpec RequestA AnswerA))
-    (state : GlobalMonitoredCausalState) (reply : Option AnswerA) (cache : QueryCache HashSpec)
-    (hreply : reply.isSome) (index : GlobalChainValueIndex) (hend : TreeEnd b index)
-    (hhidden : state.causal.revealed index = none) :
-    ¬ TreeStepPost v right sk b log state reply cache state := by
-  rintro ⟨-, -, hinstall, -⟩
-  have h := hinstall index ⟨hreply, Or.inr hend⟩
-  rw [hhidden] at h
-  cases h
-
-/-- `treeStepNext` reveals each hidden bottom end of a tree with a top signature. -/
-theorem treeStepNext_revealed_treeEnd (table : GlobalChainValueIndex → Digest)
-    (secretKey : SecretKey) (b : TopIndex) (state : GlobalMonitoredCausalState)
-    (signed : Randomness × Encoding) (htop : secretKey.topSigned b = some signed)
-    (index : GlobalChainValueIndex) (hend : TreeEnd b index)
-    (hhidden : state.causal.revealed index = none) :
-    (treeStepNext table secretKey b state).causal.revealed index = some (table index) := by
-  rw [treeStepNext_revealed]
-  exact ite_eq_left_iff.mpr fun h => absurd
-    ⟨(mem_treeReleaseIndices secretKey b signed.1 signed.2 htop index).mpr (Or.inr hend),
-      hhidden⟩ h
 
 end LeanXmssStaged.CappedChain

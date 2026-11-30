@@ -46,10 +46,6 @@ theorem Within.mono {n n' : ℕ} {f : σ → ℕ} {s : σ} {α : Type} {m : Stat
     (h : Within p n f s m) (hn : n ≤ n') : Within p n' f s m :=
   fun β k hk => (h β k hk).mono hn
 
-theorem within_of_run {n : ℕ} {s : σ} {α : Type} {m : StateT σ (OracleComp spec) α}
-    (h : IsQueryBoundP (m.run s) p n) : Within p n (fun _ => 0) s m :=
-  fun β k hk => by simpa using isQueryBoundP_bind h fun x _ => hk x
-
 theorem within_pure {n : ℕ} {f : σ → ℕ} {s : σ} {α : Type} (a : α) (h : f s ≤ n) :
     Within p n f s (pure a : StateT σ (OracleComp spec) α) :=
   fun β k hk => by simpa using (hk (a, s)).mono h

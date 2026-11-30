@@ -95,9 +95,6 @@ theorem realTable_F_run (seeds : C.Term → Seed) (x : Point) (master : MasterKe
   rw [← F_congr (funext fun seed => funext fun x => realTable_hash_prf seed x), ← F_map stateTLift_isMonadHom,
     lift_run]
 
-theorem realTable_value (hash : Hash C (StateT (MasterKey C) RomComp)) (x : Point) :
-    (realTable C).value hash x = get >>= fun master => Tsig.F hash master.seeds x := rfl
-
 /-- **The real world is `realTable`.** -/
 theorem realWorld_eq : realWorld C = (realTable C).world := by
   show World.mk (MasterKey C × Log C) _ _ _ _ = World.mk (MasterKey C × Log C) _ _ _ _

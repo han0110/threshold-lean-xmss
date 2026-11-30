@@ -112,12 +112,6 @@ theorem simulateQ_table_liftM_prob (f : QueryImpl HashSpec Id) {β : Type} (oa :
     simulateQ (unifFwdAnswerImpl f) (liftM oa : OracleComp (unifSpec + HashSpec) β) = oa := by
   simp [unifFwdAnswerImpl, QueryImpl.simulateQ_add_liftM_left]
 
-theorem simulateQ_table_liftM (f : QueryImpl HashSpec Id) {β : Type} (oa : OracleComp HashSpec β) :
-    simulateQ (unifFwdAnswerImpl f) (liftM oa : OracleComp (unifSpec + HashSpec) β) =
-      pure (simulateQ f oa).run := by
-  simp [unifFwdAnswerImpl, QueryImpl.simulateQ_add_liftM_right]
-  rfl
-
 /-- The random-oracle hash, with each query answered by the table `f`, is the hash of `f`. -/
 theorem mapHash_romHash (f : QueryImpl HashSpec Id) :
     mapHash (simulateQ (unifFwdAnswerImpl f)) (romHash C) = mapHash idProb (tableHash C f) := by
@@ -176,44 +170,9 @@ theorem simulateQ_honestTail (f : QueryImpl HashSpec Id) (dealer : Dealer C) (J 
     rw [← verifyWith_map_monad idProb idProb_pure idProb_bind, idProb]
     exact LawfulApplicative.map_pure _ _
 
-/-- **An honest run with the hash of a table.** After the coins of the dealer, the honest run is the
-quorum run of `SignsCorrectly` with the hash of the table, and the verification. -/
-theorem simulateQ_honestRun (f : QueryImpl HashSpec Id) (J : C.Quorum) (leafIndex : LeafIndex) (message : Message) :
-    simulateQ (unifFwdAnswerImpl f) (honestRun (scheme C (romHash C)) (romHash C) J leafIndex message) =
-      dealerKeyGen (mapHash idProb (tableHash C f)) >>= fun dealer =>
-        pure (honestTail (tableHash C f) dealer J leafIndex message).run := by
-  rw [honestRun_eq, tableSim_bind, dealerKeyGen_map_monad _ (tableSim_pure f) (tableSim_bind f) (romHash C)
-    (simulateQ_table_liftM_prob f), mapHash_romHash]
-  exact bind_congr fun dealer => simulateQ_honestTail f dealer J leafIndex message
-
 /-- A run in the model `romFrom cache` is a lazy run from `cache`. -/
 theorem runIn_romFrom {α : Type} (cache : HashSpec.QueryCache) (oa : OracleComp (unifSpec + HashSpec) α) :
     runIn (romFrom cache) oa = (simulateQ HashSpec.romImpl oa).run' cache :=
   pure_bind _ _
-
-/-- **No supported `some false`.** In the random-oracle model from each cache, an honest run never
-gives `some false`. Its end check passes, and each of its signatures verifies. -/
-theorem honestRun_ne_some_false (J : C.Quorum) (leafIndex : LeafIndex) (message : Message)
-    (cache : HashSpec.QueryCache) :
-    ∀ z ∈ support (runIn (romFrom cache) (honestRun (scheme C (romHash C)) (romHash C) J leafIndex message)),
-      z ≠ some false := by
-  intro z hz
-  rw [runIn_romFrom, StateT.run'_eq, support_map] at hz
-  obtain ⟨⟨z, cache'⟩, hz, rfl⟩ := hz
-  obtain ⟨f, -, hf⟩ := (exists_agreesWithFn_mem_support_simulateQ_unifFwdAnswerImpl_iff _ cache z).2 ⟨cache', hz⟩
-  rw [simulateQ_honestRun, mem_support_bind_iff] at hf
-  obtain ⟨dealer, -, hz⟩ := hf
-  rw [support_pure, Set.mem_singleton_iff] at hz
-  rw [hz, honestTail, Id.run_bind]
-  have hcorrect := signsCorrectly C (tableHash C f) dealer J leafIndex message
-  revert hcorrect
-  generalize (quorumRun (tableHash C f) (answer (tableHash C f)) dealer.publicParam (initialState dealer) J
-    leafIndex message).run = r
-  rcases r with ⟨⟨⟩⟩ | _ | σ <;> dsimp only
-  · exact fun h => h.elim
-  · exact fun _ h => Option.some_ne_none _ h.symm
-  · intro h
-    rw [Id.run_map, h]
-    decide
 
 end ThresholdLeanXmss.Tsig

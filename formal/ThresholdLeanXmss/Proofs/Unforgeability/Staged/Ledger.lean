@@ -34,16 +34,6 @@ def searchedEntry (v : View) (e : Xmss.LeafIndex) (m : Xmss.Message)
       (Concrete.materializePrecomputation v.cache v.secretKey)
       (toLeafIndex e) (toRandomness f.1) (fun i => f.2[i.val])), pre, post⟩
 
-/-- A request adds the entry of its new binding to the ledger, and nothing else. -/
-def ledgerStep (v : View) (before after : StateE) (q : RequestA)
-    (pre post : QueryCache HashSpec) (bs bs' : SigningCacheTrace) : Prop :=
-  match q with
-  | .opening e m | .sign e m =>
-    if (before.bound e).isNone then
-      bs' = bs ++ [searchedEntry v e m (after.found e) pre post]
-    else bs' = bs
-  | _ => bs' = bs
-
 /-- The ledger of a prefix has one entry for each leaf index and caches below its cache.
 Each returned signature has an entry with that signature. -/
 def ledgerPrefix (log : SLog) (bs : SigningCacheTrace)

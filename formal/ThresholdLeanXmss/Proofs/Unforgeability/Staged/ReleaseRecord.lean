@@ -1,6 +1,7 @@
 module
 
-public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.EndpointRevealMonitor
+public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.CappedGlobalChainHighCoverage
+public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.EndpointRevealGlobal
 public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.Scheme
 
 /-!
@@ -96,29 +97,6 @@ def StagedStartRelation : Prop :=
             (globalFilteredCausalKeygenState right.1.1),
           globalIndicesRevealTrace left.table topEndIndices⟩
 
-/-- **(d) A failed `tree` gives out nothing.**
-
-- The real signer answers nothing and changes only its cache of trees.
-- The model answers nothing, keeps its state and reveals no index.
-- The record does not change. -/
-def FailedTreeReleasesNothing : Prop :=
-  (∀ (H : Array UInt64 → Id EthLib.Cryptography.Hash.Keccak.Lanes4)
-      (st : LeanXmssStaged.StateA)
-      (b : Fin (2 ^ EthLib.Cryptography.Xmss.Constants.LAYER_HEIGHT)) err,
-    (EthLib.Cryptography.Xmss.Internal.fetchTreeWith H (st.key.prf H) st.secretKey b.val).1.top =
-        .error err →
-      LeanXmssStaged.answerA H st (.tree b) =
-        pure (none, { st with secretKey :=
-          (EthLib.Cryptography.Xmss.Internal.fetchTreeWith H (st.key.prf H) st.secretKey
-              b.val).2 })) ∧
-    (∀ (st : ModelState) (b : TopIndex), st.secretKey.topSigned b = none →
-      modelAnswer st (.tree b) = pure (none, st)) ∧
-    (∀ (secretKey : SecretKey) (key : TopIndex),
-      secretKey.topSigned key = none → treeReleaseIndices secretKey key = []) ∧
-    (∀ cache secretKey log (key : TopIndex) index,
-      Released cache secretKey (log ++ [⟨.tree key, none⟩]) index ↔
-        Released cache secretKey log index)
-
 /-! ## The top origin -/
 
 /-- The top bad events, with a chain event below the end when the top grinding failed.
@@ -148,34 +126,6 @@ def TopOriginExclusion : Prop :=
         ¬ Released recordCache secretKey log (chain, .inr key, forgedEncoding chain)
 
 /-! ## Facts of the record -/
-
-/-- A log with no answer gives out only the top ends. -/
-theorem released_of_no_answer (cache : QueryCache HashSpec) (secretKey : SecretKey)
-    (log : StagedLog) (hnone : ∀ entry ∈ log, entry.2 = none) (index : GlobalChainValueIndex) :
-    Released cache secretKey log index ↔ TopEnd index := by
-  refine ⟨fun h => ?_, Or.inl⟩
-  rcases h with h | ⟨_, _, hmem, _⟩ | ⟨_, _, _, hmem, _⟩
-  · exact h
-  · exact absurd (hnone _ hmem) (by simp)
-  · exact absurd (hnone _ hmem) (by simp)
-
-/-- A request with no answer adds nothing to the record. -/
-theorem released_append_none (cache : QueryCache HashSpec) (secretKey : SecretKey)
-    (log : StagedLog) (request : ModelRequest) (index : GlobalChainValueIndex) :
-    Released cache secretKey (log ++ [⟨request, none⟩]) index ↔
-      Released cache secretKey log index := by
-  simp only [Released, List.mem_append, List.mem_singleton]
-  constructor
-  · rintro (h | ⟨key, data, hmem | hmem, h⟩ | ⟨leafIndex, message, signature, hmem | hmem, h⟩)
-    · exact Or.inl h
-    · exact Or.inr (Or.inl ⟨key, data, hmem, h⟩)
-    · simp at hmem
-    · exact Or.inr (Or.inr ⟨leafIndex, message, signature, hmem, h⟩)
-    · simp at hmem
-  · rintro (h | ⟨key, data, hmem, h⟩ | ⟨leafIndex, message, signature, hmem, h⟩)
-    · exact Or.inl h
-    · exact Or.inr (Or.inl ⟨key, data, Or.inl hmem, h⟩)
-    · exact Or.inr (Or.inr ⟨leafIndex, message, signature, Or.inl hmem, h⟩)
 
 /-- A successful `tree` reveals its top suffix and its bottom ends, as the record adds them. -/
 theorem mem_treeReleaseIndices (secretKey : SecretKey) (key : TopIndex) (randomness : Randomness)
@@ -235,18 +185,5 @@ theorem topOriginExclusion : TopOriginExclusion := by
       intro randomness' topEncoding' h
       cases htop.symm.trans h
       exact hbackward.1
-
-/-- **(d) holds.** -/
-theorem failedTreeReleasesNothing : FailedTreeReleasesNothing := by
-  refine ⟨fun H st b err h => ?_, modelAnswer_tree_none, fun secretKey key h => ?_,
-    fun cache secretKey log key index => released_append_none cache secretKey log (.tree key) index⟩
-  · simp only [LeanXmssStaged.answerA]
-    generalize EthLib.Cryptography.Xmss.Internal.fetchTreeWith H (st.key.prf H) st.secretKey b.val =
-      fetched at h ⊢
-    obtain ⟨tree, secretKey'⟩ := fetched
-    simp only at h
-    change (match tree.top with | .error _ => _ | .ok _ => _) = _
-    rw [h]
-  · simp [treeReleaseIndices, h]
 
 end LeanXmssStaged.CappedChain

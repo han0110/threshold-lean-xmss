@@ -1,10 +1,10 @@
 module
 
 public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.Joint.World
-public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.SeedLaneAligned
+public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.SeedLaneAlignedHash
 
 /-!
-# One probe and one disclosure in the joint world
+# One probe and one reveal in the joint world
 
 The left side is the first lane on the cache `merged`, which holds the entries at the true seeds.
 
@@ -148,7 +148,7 @@ end Hit
 
 The first lane is the random oracle on its cache, and the joint world has a seed only from a reveal.
 
-The steps reuse `publicHash_step`, `derivedHash_step` and `signerImpl_step` of the seed lane. -/
+The steps reuse `publicHash_step` and `derivedHash_step` of the seed lane. -/
 
 section Steps
 
@@ -220,35 +220,6 @@ theorem jointKnown_step (b : BaseKey) :
   rw [run_liftSeed, hW, hR, Functor.map_map]
   exact relTriple_map_same W _ _ _ fun z => ⟨rfl, rfl, rfl⟩
 
-open Classical in
-/-- **The search of the signer in the joint world has the law of the first lane.**
-
-The first lane runs the honest computation on its cache with the true seeds. -/
-theorem jointSigner_step {β : Type} (oa : OracleComp XmssSecurity.HashSpec β)
-    (hoa : IsQueryBoundP oa (StrayInput k) 0) :
-    RelTriple ((simulateQ XmssSecurity.HashSpec.randomOracle oa).run (merged k p w h))
-      -- The joint world runs the honest computation with the private table.
-      ((simulateQ (eagerTraceImpl (jointTable chain t))
-        (liftSeed ((simulateQ signerImpl oa).run h))).run)
-      -- The joint world makes no action.
-      (fun x y => x.1 = y.1.1 ∧ x.2 = merged k p w y.1.2 ∧ y.2 = []) := by
-  induction oa using OracleComp.inductionOn generalizing h with
-  | pure x =>
-      rw [run_liftSeed]
-      simp
-  | query_bind x cont ih =>
-      rw [isQueryBoundP_query_bind_iff] at hoa
-      obtain ⟨W, hW, hR⟩ := signerImpl_step k p w h t x (by simpa using hoa.1)
-      rw [run_liftSeed]
-      simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind]
-      rw [hR, WriterT.run_bind', hW]
-      simp only [bind_map_left, map_bind, Functor.map_map, List.nil_append]
-      refine relTriple_bind (relTriple_refl W) fun z z' hz => ?_
-      cases hz
-      have hnext := ih z.1 z.2 (by simpa using hoa.2 z.1)
-      rw [run_liftSeed] at hnext
-      exact hnext
-
 /-- **The disclosure.** The reveal of the joint world gives the seed of the first lane. -/
 theorem jointReveal_run (i : SI) :
     (simulateQ (eagerTraceImpl (jointTable chain t))
@@ -257,111 +228,6 @@ theorem jointReveal_run (i : SI) :
   simp [revealQuery, eagerTraceImpl, eagerImpl, traceFragment, WriterT.run_tell, jointTable]
   rfl
 
-/-- The seed of the reply to `opening` is the reveal of the joint table. -/
-theorem jointOpening_seed (hseed : ∀ l e, k.seed l e = ofDigestLanes (t (seedIndex l e)))
-    (e : UInt32) :
-    k.seed .bottom e = ofDigestLanes (jointTable chain t (Sum.inr (seedIndex .bottom e))) :=
-  hseed .bottom e
-
 end Steps
-
-/-! ## The pair: a probe, then the disclosure -/
-
-section Pair
-
-variable (k : IdealKey) (p : PublicParam) (w : Option Words) (h : SimHash)
-  (chain : GlobalChainValueIndex → XmssSecurity.Digest) (t : SeedTable)
-
-/-- The pair in the first lane, at the level of its cache.
-
-It is the own hash call at a base input, then the search of `opening` and the seed of the key. -/
-def leftPair {β : Type} (b : BaseKey) (d : Digest) (search : OracleComp XmssSecurity.HashSpec β)
-    (e : UInt32) (cache : Cache) : ProbComp ((HashOutput × β × Digest) × Cache) := do
-  let a ← (XmssSecurity.HashSpec.randomOracle (b.input d)).run cache
-  let s ← (simulateQ XmssSecurity.HashSpec.randomOracle search).run a.2
-  pure ((a.1, s.1, k.seed .bottom e), s.2)
-
-/-- The pair in the joint world. It is one guess and the public cache.
-
-Then come the search on the private table and the reveal of the seed. -/
-def jointPair {β : Type} (b : BaseKey) (d : Digest) (search : OracleComp XmssSecurity.HashSpec β)
-    (e : UInt32) (h : SimHash) : OracleComp JointWorld ((HashOutput × β × Digest) × SimHash) := do
-  let a ← jointProbe b d h
-  let s ← liftSeed ((simulateQ signerImpl search).run a.2)
-  let v ← revealQuery (Sum.inr (seedIndex .bottom e) : JointIndex)
-  pure ((a.1, s.1, ofDigestLanes v), s.2)
-
-open Classical in
-/-- **The pair couples, or the joint world has a hit.**
-
-With the true seed the joint trace has a hit, and with a wrong seed the good case of the post holds.
--/
-theorem jointPair_couples {β : Type}
-    (hseed : ∀ l e, k.seed l e = ofDigestLanes (t (seedIndex l e)))
-    (b : BaseKey) (d : Digest) (search : OracleComp XmssSecurity.HashSpec β)
-    (hsearch : IsQueryBoundP search (StrayInput k) 0) (e : UInt32) :
-    RelTriple (leftPair k b d search e (merged k p w h))
-      ((simulateQ (eagerTraceImpl (jointTable chain t)) (jointPair b d search e h)).run)
-      (fun x y => CombinedHit (jointTable chain t) y.2 ∨
-        -- The two replies and the seed of the disclosure are equal.
-        --
-        -- The caches are aligned, and the joint trace has one hazard.
-        (x.1 = y.1.1 ∧ x.2 = merged k p w y.1.2 ∧ hazardCount y.2 = 1)) := by
-  by_cases hd : d = k.seed b.2.1 b.2.2.1
-  · -- The probe has the true seed. Each run of the joint world has the hit.
-    subst hd
-    refine relTriple_post_mono (relTriple_prod (P := fun _ => True)
-      (Q := fun y => CombinedHit (jointTable chain t) y.2) (fun _ _ => trivial) ?_)
-      fun _ _ hy => Or.inl hy.2
-    intro y hy
-    unfold jointPair at hy
-    rw [simulateQ_bind, WriterT.run_bind', jointProbe_run] at hy
-    simp only [support_bind, support_map, Set.mem_iUnion, Set.mem_image, exists_prop] at hy
-    obtain ⟨_, ⟨a, -, rfl⟩, rest, -, rfl⟩ := hy
-    exact jointProbe_hit k chain t hseed b [] _ (by simp)
-  · unfold leftPair jointPair
-    rw [simulateQ_bind, WriterT.run_bind']
-    refine relTriple_bind (jointProbe_step k p w h chain t b d hd) ?_
-    rintro ⟨reply₀, cache₀⟩ ⟨⟨reply, h'⟩, trace⟩ ⟨hreply, hcache, htrace⟩
-    simp only at hreply hcache htrace
-    subst hreply hcache htrace
-    simp only [simulateQ_bind, WriterT.run_bind', map_bind]
-    refine relTriple_bind (jointSigner_step k p w h' chain t search hsearch) ?_
-    rintro ⟨found₀, cache₁⟩ ⟨⟨found, h''⟩, trace'⟩ ⟨hfound, hcache', htrace'⟩
-    simp only at hfound hcache' htrace'
-    subst hfound hcache' htrace'
-    rw [jointReveal_run]
-    simp only [simulateQ_pure, WriterT.run_pure', map_pure]
-    refine relTriple_pure_pure (Or.inr ⟨?_, rfl, ?_⟩)
-    · rw [hseed]
-      rfl
-    · rfl
-
-end Pair
-
-/-! ## The fuel of the two steps -/
-
-/-- The probe costs one hazard. -/
-theorem jointProbe_fuel (b : BaseKey) (d : Digest) (h : SimHash) :
-    IsQueryBoundP (jointProbe b d h) IsHazardQuery 1 := by
-  refine isQueryBoundP_reindex _ _ _ ?_
-  simp only [probeQuery]
-  rw [isQueryBoundP_query_bind_iff]
-  refine ⟨Or.inr Nat.one_pos, fun _ => ?_⟩
-  simp only [IsHazardQuery, ↓reduceIte, Nat.sub_self]
-  exact noGuess_publicHash _ _
-
-/-- **The pair costs one hazard of the shared fuel.** The search and the reveal cost none. -/
-theorem jointPair_fuel {β : Type} (b : BaseKey) (d : Digest)
-    (search : OracleComp XmssSecurity.HashSpec β) (e : UInt32) (h : SimHash) :
-    IsQueryBoundP (jointPair b d search e h) IsHazardQuery 1 := by
-  unfold jointPair
-  refine (isQueryBoundP_bind (n := 1) (m := 0) (jointProbe_fuel b d h) fun a _ => ?_).mono
-    (by omega)
-  refine isQueryBoundP_bind_zero _ _
-    (isQueryBoundP_reindex _ _ _ (noGuess_signerImpl search a.2)) fun s => ?_
-  refine isQueryBoundP_bind_zero _ _ ?_ fun _ => isQueryBoundP_pure _ _ _
-  rw [revealQuery, OracleComp.isQueryBoundP_query_iff]
-  simp [IsHazardQuery]
 
 end LeanXmssStaged

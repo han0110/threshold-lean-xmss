@@ -86,8 +86,4 @@ theorem cleanStructuralWarmStart_startLaw : CleanStructuralWarmStart startLaw :=
   obtain ⟨x, hx, rfl⟩ := hz
   exact not_collision_viewOf x hx
 
-/-- **The canonical start law is clean for the top target.** -/
-theorem cleanWarmStart_startLaw : CleanWarmStart startLaw := fun z hz h =>
-  cleanStructuralWarmStart_startLaw z hz (adaptiveFreshTopCollision_implies_structural _ _ _ h)
-
 end LeanXmssStaged.CappedChain

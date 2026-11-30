@@ -75,14 +75,6 @@ theorem adaptiveFresh_afterWarmTarget_iff (warm final : QueryCache HashSpec)
     rw [h u hfresh] at htarget hdigest
     exact ⟨u, o, t, hfinal, hfresh, htarget, hdigest⟩
 
-/-- A mask at the final cache has no collision. So the mask must be at the cache of the start. -/
-theorem not_adaptiveFresh_mask_final (warm final : QueryCache HashSpec)
-    (T : HashInput → HashInput) :
-    ¬ Rom.AdaptiveFreshDigestCollisionWith warm final (afterWarmTarget final T) := by
-  rintro ⟨u, o, t, hfinal, hfresh, htarget, -⟩
-  rw [afterWarmTarget_of_cached (by simp [hfinal]) T, hfresh] at htarget
-  cases htarget
-
 /-- The structural target of the model key generation of a start. -/
 noncomputable def structuralTarget (z : Input × View) : HashInput → HashInput :=
   keygenStructuralTargetInput z.2.secretKey z.2.cache
@@ -90,17 +82,6 @@ noncomputable def structuralTarget (z : Input × View) : HashInput → HashInput
 /-- The structural target of a start, masked at its warm cache. -/
 noncomputable def maskedTarget (z : Input × View) : HashInput → HashInput :=
   afterWarmTarget z.1.2 (structuralTarget z)
-
-/-- The clean start, with the target masked at the cache of the model key generation. -/
-def CleanStructuralWarmStartMasked (j : StartLaw) : Prop :=
-  ∀ z ∈ support j,
-    ¬ Rom.AdaptiveFreshDigestCollisionWith z.2.cache z.1.2
-      (afterWarmTarget z.2.cache (structuralTarget z))
-
-/-- The clean start is the same statement for the target and for its mask. -/
-theorem cleanStructuralWarmStart_iff_masked (j : StartLaw) :
-    CleanStructuralWarmStart j ↔ CleanStructuralWarmStartMasked j :=
-  forall₂_congr fun z _ => not_congr (adaptiveFresh_afterWarmTarget_iff z.2.cache z.1.2 _)
 
 /-- **A structural collision is a fresh collision against the warm cache with the masked target**,
 after a clean start. -/
@@ -189,18 +170,6 @@ theorem beforeBinding_append (trace later : List Event) (e : Xmss.LeafIndex)
         have := ih hrest
         simp only [beforeBinding] at this ⊢
         simp [List.takeWhile, hb, this]
-
-/-- The whole trace can get a guess after a binding. So a guard on the whole trace is not fixed
-at the binding. -/
-theorem seedGuess_after_empty (key : IdealKey) (publicKey : PublicKeyA) (e : Xmss.LeafIndex)
-    (suffix : Array UInt64) (output : HashOutput) :
-    ¬ SeedGuess key publicKey [] ∧ SeedGuess key publicKey
-      [Event.hash (baseInput key.publicParam .bottom e (key.seed .bottom e) suffix) output] := by
-  refine ⟨?_, [], _, output, [], rfl, Or.inr (Or.inr (Or.inl ⟨e, suffix, rfl, ?_⟩))⟩
-  · rintro ⟨before, input, output, after, h, -⟩
-    simp at h
-  · rintro ⟨m, answer, h⟩
-    simp at h
 
 /-- **The guarded cached selection.** A binding of the ledger has a cached selection collision.
 The trace before that binding has no guess of a seed. -/
@@ -437,52 +406,5 @@ def StructuralCount (j : StartLaw) : Prop :=
   Starts j → CleanStructuralWarmStart j → ∀ a : AdvD,
     Pr{let x ← instrumentedRun j a}[x.1.1.1.2.2 = true ∧ StructuralCollision x] ≤
       expectedCharge j a structuralClass / ((2 ^ digestBits : ℕ) : ℝ≥0∞)
-
-/-- **The two charges share the budgets `q` and `172`.**
-
-The classes are disjoint. So the own calls of both are at most `q`, and the calls of the check of
-both are at most `172`. -/
-theorem expectedCharge_add_le (j : StartLaw) (q : ℕ) (a : AdvD)
-    (hadv : ∀ pk, IsQueryBoundP (a.main pk)
-      (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) q) :
-    expectedCharge j a encodingClass + expectedCharge j a structuralClass ≤
-      ((q + 172 : ℕ) : ℝ≥0∞) := by
-  unfold expectedCharge
-  rw [← tsum_add]
-  calc _ ≤ ∑' z, Pr{let s ← j}[s = z] * ((q + 172 : ℕ) : ℝ≥0∞) := tsum_le_tsum fun z => by
-        rw [← mul_add]
-        refine mul_le_mul' le_rfl ?_
-        calc _ = ownCount (encodingClass z) z a + ownCount (structuralClass z) z a +
-              (checkCount (encodingClass z) z a + checkCount (structuralClass z) z a) := by ring
-          _ ≤ q + 172 := add_le_add
-              (ownCount_add_le z a q (encoding_structural_disjoint z) (fun _ h => h) (fun _ h => h)
-                (hadv _))
-              (checkCount_add_le z a (encoding_structural_disjoint z))
-          _ = _ := by norm_cast
-    _ ≤ _ := by
-        rw [ENNReal.tsum_mul_right]
-        exact mul_le_of_le_one_left' (OracleComp.tsum_prEvent_le_one _)
-
-/-- **The target of the second lane on the instrumented run, from the two charges.**
-
-The charges are added before the budgets are used, so the numerator is `q + 172`. -/
-theorem secondLaneTarget_of_counts (j : StartLaw) (hj : Starts j)
-    (hfree : EncodingFreeStart j) (hclean : CleanStructuralWarmStart j)
-    (hselection : GuardedSelectionCount j) (hstructural : StructuralCount j) :
-    SecondLaneTarget (instrumentedRun j) := by
-  intro q a hadv hq
-  calc _ ≤ Pr{let x ← instrumentedRun j a}[(x.1.1.1.2.2 = true ∧ GuardedSelection x) ∨
-          (x.1.1.1.2.2 = true ∧ StructuralCollision x)] := by
-        apply prEvent_mono_of_support
-        rintro x - ⟨hwin, ⟨hcached, hguess⟩ | hcollision⟩
-        · exact Or.inl ⟨hwin, guardedSelection_of_noSeedGuess hcached hguess⟩
-        · exact Or.inr ⟨hwin, hcollision⟩
-    _ ≤ _ := prEvent_or_le _ _ _
-    _ ≤ expectedCharge j a encodingClass / ((2 ^ digestBits : ℕ) : ℝ≥0∞) +
-          expectedCharge j a structuralClass / ((2 ^ digestBits : ℕ) : ℝ≥0∞) :=
-        add_le_add (hselection hj hfree q a hadv hq) (hstructural hj hclean a)
-    _ = (expectedCharge j a encodingClass + expectedCharge j a structuralClass) /
-          ((2 ^ digestBits : ℕ) : ℝ≥0∞) := (ENNReal.add_div).symm
-    _ ≤ _ := ENNReal.div_le_div_right (expectedCharge_add_le j q a hadv) _
 
 end LeanXmssStaged.CappedChain

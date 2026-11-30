@@ -3,7 +3,7 @@ module
 public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.IntegrationSeed
 public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.Ledger
 public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.EndpointTransport
-public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.SeedLaneAligned
+public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.SeedLaneAlignedHash
 
 /-!
 # Proofs: the run of the seed lane is the actual run of the adversary with a trace
@@ -83,57 +83,5 @@ theorem isQueryBoundP_withTrace {α : Type} (main : PublicKeyA → OracleComp Ad
     (publicKey : PublicKeyA) (p : AdversarySpec.Domain → Prop) [DecidablePred p] (n : ℕ)
     (h : IsQueryBoundP (main publicKey) p n) : IsQueryBoundP (withTrace main publicKey) p n :=
   (isQueryBoundP_iff_of_map_eq (withTrace_erase main publicKey)).2 h
-
-/-- **The bound of the seed lane on each prepared run with the left marginal of `Starts`.**
-
-Its hypotheses are the left marginal of `j` and the two query bounds of the adversary. The trace
-of the run is the trace of the adversary. -/
-theorem seedLane_prepared_of_left (j : StartLaw)
-    (hj : (Prod.fst <$> j) =ᵈ ((simulateQ HashSpec.romImpl WarmKeys).run ∅)) (q : ℕ)
-    (a : SufCma.Adversary HashSpec RequestA Xmss.Message PublicKeyA AnswerA)
-    (hhash : ∀ pk, IsQueryBoundP (a.main pk) (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) q)
-    (hrequests : ∀ pk, IsQueryBoundP (a.main pk)
-      (SufCma.IsAdversaryRequest HashSpec RequestA AnswerA) maxRequestsA) :
-    Pr{let z ← preparedRun j (withTrace a.main) checkTraced}[SeedLaneEvent (laneOf z.1.1)] ≤
-      ((2 * q + seedLaneConstant : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 128 :=
-  seedLane_prepared j (publicTransport j hj) laneRunIsStagedRun seedLaneBound q a hhash hrequests
-
-/-! ## The trace on the run with the ledger -/
-
-/-- **The prepared run with the ledger is the one of the adversary with a trace, without the
-trace.** The ledger, the log, the final cache and the view stay. -/
-theorem ledgerPreparedRun_withTrace (j : StartLaw)
-    (a : SufCma.Adversary HashSpec RequestA Xmss.Message PublicKeyA AnswerA) :
-    ledgerPreparedRun j a.main (SufCma.checkForgery schemeEager) =
-      (fun z => ((((z.1.1.1.1, (z.1.1.1.2.1.1.1, z.1.1.1.2.1.2), z.1.1.1.2.2), z.1.1.2), z.1.2),
-        z.2)) <$> ledgerPreparedRun j (withTrace a.main) checkTraced := by
-  simp only [ledgerPreparedRun, map_bind, checkTraced]
-  refine bind_congr fun xv => ?_
-  conv_lhs => rw [← withTrace_erase a.main xv.1.1.1]
-  simp [simulateQ_map, bind_map_left]
-
-/-- **On the run with the ledger, the log of the signer is the requests of the trace.** -/
-theorem log_eq_requests_of_mem_ledgerPreparedRun {α β : Type} (j : StartLaw)
-    (main : PublicKeyA → OracleComp AdversarySpec α)
-    (post : PublicKeyA → (α × List Event) × SLog → OracleComp OracleWorld β)
-    (z : (((((PublicKeyA × StateE) × ((α × List Event) × SLog) × β) × QueryCache HashSpec) ×
-      View) × SigningCacheTrace))
-    (hz : z ∈ support (ledgerPreparedRun j (withTrace main) post)) :
-    z.1.1.1.2.1.2 = Event.requests z.1.1.1.2.1.1.2 := by
-  simp only [ledgerPreparedRun, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hz
-  obtain ⟨xv, -, w, hw, bc, -, rfl⟩ := hz
-  have hmem : (((w.1.1, w.1.2.1), w.1.2.2.1), w.2) ∈ support
-      ((fun z => (((z.1.1, z.1.2.1), z.1.2.2.1), z.2)) <$>
-        ((simulateQ (ledgerImpl xv.2) (withTrace main xv.1.1.1)).run (xv.1.1.2, [], [])).run
-          xv.1.2) := by
-    rw [support_map]
-    exact Set.mem_image_of_mem _ hw
-  rw [ledgerRun_erase, withTrace, signerRun_withTrace, simulateQ_map, StateT.run_map,
-      Functor.map_map,
-    support_map] at hmem
-  obtain ⟨y, -, hy⟩ := hmem
-  simp only [Prod.mk.injEq, List.nil_append] at hy
-  obtain ⟨⟨⟨h1, -⟩, h2⟩, -⟩ := hy
-  rw [← h2, ← h1]
 
 end LeanXmssStaged.CappedChain

@@ -438,29 +438,4 @@ theorem guardedSelectionCount (j : StartLaw) : GuardedSelectionCount j := by
         rw [expectedCharge, div_eq_mul_inv, ← ENNReal.tsum_mul_right]
         simp only [div_eq_mul_inv, mul_assoc]
 
-/-! ## Potentials that drop a guarded entry -/
-
-/-- **A guess after a binding does not remove its guarded entry.** The trace has a guess, so a
-potential that stops at the first guess, or a guard on the whole trace, drops the entry. The
-guarded ledger keeps it, and `f4_ghost` and `postPot_final_le` charge its later partners. -/
-theorem guarded_keeps_entry_after_guess (key : IdealKey) (pk : PublicKeyA) (e : Xmss.LeafIndex)
-    (m : Xmss.Message) (answer : Option AnswerA) (suffix : Array UInt64) (output : HashOutput)
-    (t : SigningCacheEntry) (ht : t.request.leafIndex = toLeafIndex e) :
-    SeedGuess key pk [.request (.sign e m) answer,
-        .hash (baseInput key.publicParam .bottom e (key.seed .bottom e) suffix) output] ∧
-      guarded key pk [.request (.sign e m) answer,
-        .hash (baseInput key.publicParam .bottom e (key.seed .bottom e) suffix) output] [t] =
-        [t] := by
-  refine ⟨⟨[.request (.sign e m) answer], _, output, [], rfl,
-    Or.inr (Or.inr (Or.inl ⟨e, suffix, rfl, ?_⟩))⟩, ?_⟩
-  · rintro ⟨m', answer', h⟩
-    simp at h
-  · have hguard : guardOK key pk [.request (.sign e m) answer,
-        .hash (baseInput key.publicParam .bottom e (key.seed .bottom e) suffix) output] t := by
-      unfold guardOK
-      rw [ht, ofLeafIndex_toLeafIndex]
-      refine not_seedGuess_of_no_hash key pk _ fun input output' h => ?_
-      simp [beforeBinding, bindsLeaf] at h
-    simp [guarded, hguard]
-
 end LeanXmssStaged.CappedChain

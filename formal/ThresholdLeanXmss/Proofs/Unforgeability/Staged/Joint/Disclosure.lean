@@ -31,22 +31,6 @@ open LeanXmssStaged.CappedChain (JointIndex JointWorld jointTable liftSeed liftC
 open XmssSecurity.CappedChain (GlobalChainValueIndex GlobalCausalHashState)
 open EthLib.Cryptography.Xmss.Unforgeability (ofTopIndex)
 
-/-! ## A run on one side gives a related run on the other side -/
-
-/-- Each output of the right side of a coupling has a related output of the left side. -/
-theorem exists_mem_support_of_relTriple {ι₁ ι₂ : Type} {spec₁ : OracleSpec ι₁}
-    {spec₂ : OracleSpec ι₂} [OracleSpec.UniformAnswerMeasure spec₁]
-    [OracleSpec.UniformAnswerMeasure spec₂] {α β : Type} {oa : OracleComp spec₁ α}
-    {ob : OracleComp spec₂ β} {R : α → β → Prop} (h : RelTriple oa ob R) {b : β}
-    (hb : b ∈ support ob) : ∃ a ∈ support oa, R a b := by
-  obtain ⟨c, h₁, h₂, hR⟩ := XmssSecurity.exists_pmf_of_relTriple h
-  have hb' : b ∈ (c.map Prod.snd).support := by
-    rw [h₂]
-    exact (PMF.mem_support_iff _ _).2 ((OracleComp.mem_support_iff_prEvent_ne_zero ob b).1 hb)
-  obtain ⟨pair, hpair, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hb'
-  exact ⟨pair.1, XmssSecurity.mem_support_of_mem_support_outputPMF
-    (h₁ ▸ XmssSecurity.PMF.fst_mem_support_map hpair), hR pair hpair⟩
-
 /-! ## The state of the first lane under reveals -/
 
 theorem mergedCausal_revealed (k : IdealKey) (p : PublicParam) (w : Option Words)
@@ -157,52 +141,7 @@ theorem jointOpening_couples_disclosure (r : RightStart) (seeds : SeedTable) (p 
     · rw [Function.update_of_ne hi] at hv
       exact hopened i v hv
 
-/-- **The outcome of `opening` in the joint program.** It is a refusal or a grant. -/
-theorem jointOpening_outcome (r : RightStart) (seeds : SeedTable)
-    (chain : GlobalChainValueIndex → XmssSecurity.Digest) (e : LeafIndex) (m : Message)
-    (right : JointState) (hopened : OpenedTrue seeds right)
-    {y : (Option AnswerA × JointState) × ActionTrace JointIndex}
-    (hy : y ∈ support ((simulateQ (eagerTraceImpl (jointTable chain seeds))
-      (jointOpening r e m right)).run)) :
-    ∃ t : ActionTrace GlobalChainValueIndex, hazardCount t = 0 ∧
-      -- A refusal keeps `opened` and appends no seed reveal to a moved trace of the first lane.
-      (((right.right.bound e).any (· != m) = true ∧ y.1.1 = none ∧
-          y.1.2.opened = right.opened ∧ y.2 = t.map (ObservedAction.reindex Sum.inl)) ∨
-        -- A grant gives the true seed, records it at its bottom index and appends its true reveal.
-        --
-        -- The grant appends exactly this one reveal.
-        ((right.right.bound e).any (· != m) = false ∧
-          y.1.1 = some (.opening e (ofDigestLanes (seeds (seedIndex .bottom e)))) ∧
-          y.1.2.opened = Function.update right.opened (seedIndex .bottom e)
-            (some (seeds (seedIndex .bottom e))) ∧
-          y.2 = t.map (ObservedAction.reindex Sum.inl) ++
-            [.chain (.reveal (Sum.inr (seedIndex .bottom e)) (seeds (seedIndex .bottom e)))])) := by
-  obtain ⟨a, -, h1, -, -, hzero, -, -, hout⟩ := exists_mem_support_of_relTriple
-    (jointOpening_couples_disclosure r seeds r.key.publicParam none chain e m
-      ⟨right.right.bound, right.right.found, right.right.log,
-        mergedCausal (r.withSeeds seeds).key r.key.publicParam none right.right.causal
-          right.derived⟩ right ⟨rfl, rfl, rfl, rfl⟩ hopened) hy
-  refine ⟨a.2, hzero, ?_⟩
-  rcases hout with ⟨hc, ha, hop, ht⟩ | ⟨hc, ha, hop, ht⟩
-  · exact Or.inl ⟨hc, h1 ▸ ha, hop, ht⟩
-  · exact Or.inr ⟨hc, h1 ▸ ha, hop, ht⟩
-
 /-! ## The disclosure of `tree` -/
-
-/-- The tree data of a key at a seed table has the seed of the table as its top seed. -/
-theorem rightTreeData_withSeeds (r : RightStart) (seeds : SeedTable)
-    (revealed : GlobalChainValueIndex → Option XmssSecurity.Digest) (b : XmssSecurity.TopIndex)
-    (topEncoding : XmssSecurity.Encoding) :
-    rightTreeData (r.withSeeds seeds) revealed b topEncoding =
-      { rightTreeData r revealed b topEncoding with
-        topSeed := ofDigestLanes (seeds (seedIndex .top (ofTopIndex b))) } := rfl
-
-/-- A new record of a seed that the joint program has from a reveal changes nothing. -/
-theorem OpenedTrue.update_eq_self {seeds : SeedTable} {right : JointState}
-    (hopened : OpenedTrue seeds right) {i : SI} {v : BitVec 128} (hi : right.opened i = some v) :
-    Function.update right.opened i (some (seeds i)) = right.opened := by
-  rw [← hopened i v hi, ← hi]
-  exact Function.update_eq_self i right.opened
 
 /-- **The answer to `tree` couples.** The chain values are reveals of the first lane.
 

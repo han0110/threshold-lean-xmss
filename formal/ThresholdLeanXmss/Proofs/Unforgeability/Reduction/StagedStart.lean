@@ -13,8 +13,6 @@ The key generation of the two sides on the common completion.
 - `StartInner` has the facts of the staged side at the start. `start_of_rightStart` proves that a start
   under the answers is a `Start` of the pending-query induction, so `start_pending` gives the invariant of the pending-query induction.
 - `startContract_of_parts` proves `StartContract d` from the two.
-- `blind_agrees` is the first end-to-end check of the interface. For the adversary with no query, the
-  rows at the first read, the start and the terminal comparison give the clause `complete` of `StagedHop C`.
 
 The staged key generation asks the commitment input of each leaf index. Under the answers this adds
 entries to the record of the right side and changes no law. `completionLift` has the argument for
@@ -114,18 +112,5 @@ theorem startInner_of_replay (hreplay : StartReplay C) : StartInner d := by
     cases hopen
   · rw [hsim] at hfind
     cases hfind
-
-/-! ## The blind case -/
-
-/-- **The adversary with no query.** The rows at the first read, the start and the terminal
-comparison give the clause `complete` of the staged hop. No contract of a query is in use. -/
-theorem blind_agrees (hrows : RowsDeferred C) (hstart : StartContract d)
-    (hterminal : TerminalContract d) (g : PublicOutput → Tsig.Forgery) (p : View C → Bool → Prop) :
-    Pr{let z ← (monitorRunner C rowSource).complete (blindAdversary g)}[p z.view z.result ∧ z.stop = none] =
-      Pr{let z ← (stagedRunner C).complete (blindAdversary g)}[p z.view z.result ∧ z.stop = none] :=
-  complete_agrees completionLift hrows shapes hstart hterminal (blindAdversary g)
-    (fun answers pk s w hrel => by
-      simp only [blindAdversary, simulateQ_pure, StateT.run_pure]
-      exact relTriple_pure_pure ⟨rfl, hrel⟩) p
 
 end ThresholdLeanXmss.Reduction.StagedCoupling

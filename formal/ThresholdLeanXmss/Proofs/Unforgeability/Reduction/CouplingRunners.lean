@@ -274,9 +274,6 @@ def runRWith {α : Type} (program : Program C α) (pk : PublicKeyA) : OracleComp
   let run : RM C α := simulateQ (ownR (C := C) + operatorR (C := C) pk) (program (publicOutput pk))
   run.run (RState.init sim)
 
-/-- `runR A` is `runRWith` at the program of `A`. -/
-theorem runR_eq_runRWith (A : Tsig.Adversary HashSpec C) (pk : PublicKeyA) : runR A pk = runRWith A.main pk := rfl
-
 /-- What the run of a program with the reduction in the staged game shows. -/
 def observeStaged {α : Type} (program : Program C α) : OracleComp (unifSpec + HashSpec) (Observation C α) := do
   let keys ← schemeA.keyGen

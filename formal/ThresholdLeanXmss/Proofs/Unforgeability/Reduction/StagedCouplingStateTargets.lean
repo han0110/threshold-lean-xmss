@@ -12,8 +12,6 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.MonitorErasure
   The composition `stagedHop_of_contracts` stays for each `d`.
 - `idealLeShadow_of_contracts` proves `IdealLeShadow C` from `Contracts (hopInduction C)`, with the pending-query induction,
   the key hop and the erasure of the monitor.
-- `leftSim_monitor` is the frame of the monitor across a step of the simulator. A round 1 calls the
-  simulator contract with the new binding on the left side and moves back by this equation.
 - `ExposedReadStep` is the step of `Inner` and of the invariant of the pending-query induction over an exposed read.
 - `TerminalValues` compares the verification and the full optional honest result. It gives
   `TerminalContract` (`terminalContract_of_values`).
@@ -45,14 +43,6 @@ abbrev hopInduction (C : Committee) : PendingInduction C :=
 erasure of the monitor. -/
 theorem idealLeShadow_of_contracts (h : Contracts (hopInduction C)) : IdealLeShadow C :=
   idealLeShadow_of_hops MonitorErasureProof.monitorErasure (keyHop C) ExposureProof.readFDefined (stagedHop h)
-
-/-- **The frame of the monitor.** A step of the simulator on the left side reads no field of the
-monitor and keeps it. -/
-theorem leftSim_monitor (answers : Answers) {α : Type} (next : Log C)
-    (step : StateT (SimulatorState C) (OracleComp SimulatorSpec) α) (s : LeftWorld C) (mon : MonitorState C) :
-    leftSim answers next step { s with monitor := mon } =
-      (fun z => (z.1, { z.2 with monitor := mon })) <$> leftSim answers next step s := by
-  simp only [leftSim, Functor.map_map]
 
 section Targets
 

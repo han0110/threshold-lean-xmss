@@ -41,18 +41,6 @@ structure FindsAll (w : StagedRun.World C) : Prop where
   finds : ∀ e o, w.r.finds e = some o → ∃ m, w.r.bound e = some m ∧ w.signer.bound e = some m ∧
     Resolves w.cache (search Unforgeability.H w.signer e m) o
 
-/-- The replay of a saved `find` at a leaf index that the staged signer binds to the bound message. -/
-def FindReplayAll (w : StagedRun.World C) : Prop :=
-  ∀ e o m, w.r.finds e = some o → w.r.bound e = some m → w.signer.bound e = some m →
-    Resolves w.cache (LeanXmssStaged.search Unforgeability.H w.signer e m) o
-
-theorem FindsAll.findReplayAll {w : StagedRun.World C} (hw : FindsAll w) : FindReplayAll w := by
-  intro e o m hf hb _
-  obtain ⟨m', hb', -, hs⟩ := hw.finds e o hf
-  rw [hb, Option.some.injEq] at hb'
-  subst hb'
-  exact hs
-
 theorem FindsAll.opened_eq {w : StagedRun.World C} (hw : FindsAll w) (e : LeafIndex) (seed : Digest)
     (h : w.r.openings e = some (some seed)) : w.signer.bound e = w.r.bound e := by
   obtain ⟨m, hb, hsb⟩ := hw.opened e seed h
@@ -261,11 +249,5 @@ theorem findsAll_tree (pk : LeanXmssStaged.PublicKeyA) (b : Fin (2 ^ LAYER_HEIGH
   · obtain ⟨y, hy, hz⟩ := (mem_support_runW_bind _ _ _ _).1 hz
     obtain rfl := eq_of_mem_support_runW_pure hy
     exact tail none hz
-
-/-! ## The start -/
-
-theorem findsAll_start (keys : LeanXmssStaged.PublicKeyA × StateA) (cache : HashSpec.QueryCache) (sim : SimulatorState C) :
-    FindsAll (⟨RState.init sim, keys.2, [], cache⟩ : StagedRun.World C) :=
-  ⟨fun _ _ h => (by cases h), fun _ _ h => (by cases h)⟩
 
 end ThresholdLeanXmss.Reduction.ReplayFailed

@@ -126,11 +126,4 @@ theorem markedViewLaw_of_markedStart (W : ProbComp Input) (view : Input → View
   intro x r heq
   exact ⟨congrArg Prod.fst heq, sideMatchesD_of_mark _ _ (congrArg Prod.snd heq)⟩
 
-/-! ## Bad variants -/
-
-/-- A public start with another commitment word does not match the start, with the same view. -/
-theorem not_sideMatchesD_of_commitment {z : Input × View} {r : RightStart} (e : Fin UInt32.size)
-    (h : z.1.1.1.commitments[e] ≠ Xmss.halfOf 0 (HashSig.ofOutputLanes (r.commitmentWords e))) :
-    ¬ sideMatchesD z r := fun hside => h (hside.2.2.1 e)
-
 end LeanXmssStaged.CappedChain

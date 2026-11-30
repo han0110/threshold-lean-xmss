@@ -278,15 +278,6 @@ def SourceReplays (pk : PublicKeyA) (initial st : StateE) (c : QueryCache HashSp
     Resolves c (search Xmss.Unforgeability.H st.toStateA e m) (st.found e)) ∧
   ∀ b, ∃ r, Resolves c (answerA Xmss.Unforgeability.H st.toStateA (.tree b)) r
 
-/-- The source relation has its part without the view. -/
-theorem SourceAt.replays {v : View} {pk : PublicKeyA} {initial st : StateE}
-    {c : QueryCache HashSpec} {l : SLog} (h : SourceAt v pk initial st c l) :
-    SourceReplays pk initial st c l := by
-  obtain ⟨-, -, hkey, hparam, -, hgen, -, hprefix, hbound, htree⟩ := h
-  exact ⟨hkey, hparam, hgen, hprefix, hbound, fun b => by
-    obtain ⟨a, t, ha, -⟩ := htree b
-    exact ⟨(a, t), ha⟩⟩
-
 /-- A run of hash computations in order extends the cache and fixes each result there. -/
 theorem run_sequenceFin_hash {δ : Type} {n : Nat} (computations : Fin n → OracleComp HashSpec δ)
     (cache : QueryCache HashSpec) (result : (Fin n → δ) × QueryCache HashSpec)

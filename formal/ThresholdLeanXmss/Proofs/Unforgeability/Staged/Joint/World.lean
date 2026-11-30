@@ -80,16 +80,6 @@ theorem hazardCount_map_reindex (f : I → J) (trace : ActionTrace I) :
       rcases action with (_ | _) | (_ | _) <;>
         simp [ObservedAction.reindex, hazardCount, ih]
 
-/-- A moved trace has the encoding actions of the trace. -/
-theorem encodingActions_map_reindex (f : I → J) (trace : ActionTrace I) :
-    ActionTrace.encodingActions (trace.map (ObservedAction.reindex f)) =
-      ActionTrace.encodingActions trace := by
-  induction trace with
-  | nil => rfl
-  | cons action rest ih =>
-      rcases action with (_ | _) | (_ | _) <;>
-        simp_all [ObservedAction.reindex, ActionTrace.encodingActions]
-
 /-- A moved program has the hazard bound of the program. -/
 theorem isQueryBoundP_reindex (f : I → J) {α : Type} (computation : OracleComp (World I) α)
     (fuel : ℕ) (hbound : IsQueryBoundP computation IsHazardQuery fuel) :
@@ -282,9 +272,7 @@ theorem jointStart_projects_firstLane (hsplit : JointTableSplits) :
 
 /-! ## The bound of the joint world -/
 
-/-- **The enforced trace of a program of the joint world has a hit with at most `fuel / 2^128`.**
-
-It is `enforcedHit_probability_le` at the joint index. -/
+/-- **The enforced trace of a program of the joint world has a hit with at most `fuel / 2^128`.** -/
 theorem jointEnforcedHit_probability_le {α : Type} (fuel : ℕ)
     (computation : OracleComp JointWorld α) :
     Pr{let y ← FirstLaneOracleSimulation.eagerExperiment computation}[

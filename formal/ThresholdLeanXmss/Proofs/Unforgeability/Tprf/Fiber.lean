@@ -6,7 +6,7 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.Attach
 /-!
 # Hop 3: `f` first
 
-`fiberLaw`, `programmedUniform` and `fiberHop` prove `FiberLaw`, `ProgrammedUniform` and `FiberHop`.
+`fiberLaw` and `fiberHop` prove `FiberLaw` and `FiberHop`.
 
 - A hash output is its low half and its high half. `programmed` keeps the high half.
 - `fiberLaw` is a bijective change of variables. At each point the low half of the first term becomes
@@ -85,29 +85,6 @@ theorem prEvent_uniform_pair_fst {α β : Type} [SampleableType α] [SampleableT
     rw [bind_pure]
   rw [← prEvent_map]
   exact h.prEvent_eq p
-
-/-- **The law of a programmed answer.** -/
-theorem programmedUniform : ProgrammedUniform := by
-  intro others p
-  let g : BitVec 128 → HashOutput → HashOutput × BitVec 128 := fun value rest =>
-    (programmed (Tsig.xor others (Tsig.lanes2 value)) rest, lanes2Equiv.symm (lowHalf rest))
-  have hg : Function.Bijective (Function.uncurry g) := by
-    refine Function.bijective_iff_has_inverse.mpr
-      ⟨fun z => (lanes2Equiv.symm (Tsig.xor others (lowHalf z.1)), programmed (Tsig.lanes2 z.2) z.1), ?_, ?_⟩
-    · rintro ⟨value, rest⟩
-      have hv : Tsig.lanes2 (lanes2Equiv.symm (lowHalf rest)) = lowHalf rest := lanes2Equiv.apply_symm_apply _
-      simp only [Function.uncurry_apply_pair, g, lowHalf_programmed _ _, xor_xor_cancel_left, hv,
-        programmed_programmed, programmed_lowHalf]
-      exact Prod.ext (lanes2Equiv.symm_apply_apply value) rfl
-    · rintro ⟨output, w⟩
-      have hv : Tsig.lanes2 (lanes2Equiv.symm (Tsig.xor others (lowHalf output))) = Tsig.xor others (lowHalf output) :=
-        lanes2Equiv.apply_symm_apply _
-      simp only [Function.uncurry_apply_pair, g, hv, xor_xor_cancel_left, programmed_programmed,
-        programmed_lowHalf, lowHalf_programmed _ _]
-      exact Prod.ext rfl (lanes2Equiv.symm_apply_apply w)
-  have h := SampleableType.prEvent_uniformSample_pair_of_bijective hg fun z => p z.1
-  simp only [g] at h
-  rw [h, prEvent_uniform_pair_fst]
 
 /-! ## The change of variables of `fiberSlots` -/
 

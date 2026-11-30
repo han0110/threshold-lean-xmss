@@ -1,6 +1,6 @@
 module
 
-public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedReplayInterface
+public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedReplay
 public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.SourceTrees
 
 /-!
@@ -9,6 +9,7 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.SourceTrees
 A computation of the staged signer that ran is fixed by the cache (`Resolves`). This file has the
 facts on one computation.
 
+- `FindReplay`: each successful `find` of `R` is the search of the bound message that the cache fixes.
 - `sign_of_find`: after a fixed search with a result and a fixed tree with a top signature, `sign`
   gives a signature with that randomizer and with the chain values at the digits of the codeword.
 - `cold_of_resolves`: `sign` from a key with replayed kept trees gives the result of `cold`, the
@@ -21,6 +22,28 @@ facts on one computation.
 set_option autoImplicit false
 
 noncomputable section
+
+namespace ThresholdLeanXmss.Reduction.StagedRun
+
+open OracleComp OracleSpec ENNReal DeterministicSigning
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open EthLib.Cryptography.HashSig (HashSpec)
+open LeanXmssStaged (IdealKey Found)
+open ThresholdLeanXmss.Tprf
+
+variable {C : Committee}
+
+/-- Bottom tree `b` of the staged signer, built from the ideal key. It reads the secret key only at
+`P` and the top tree. -/
+def treeComputation (key : IdealKey) (sk : SecretKey) (b : ℕ) : OracleComp HashSpec CachedTree :=
+  Internal.cacheTreeWith Unforgeability.H (key.prf Unforgeability.H) sk b (hashTrials Unforgeability.H)
+
+/-- Each successful `find` of `R` is the search of the bound message, fixed by the cache. -/
+def FindReplay (w : World C) : Prop :=
+  ∀ e found, w.r.finds e = some (some found) → ∃ m, w.r.bound e = some m ∧ w.signer.bound e = some m ∧
+    Resolves w.cache (LeanXmssStaged.search Unforgeability.H w.signer e m) (some found)
+
+end ThresholdLeanXmss.Reduction.StagedRun
 
 namespace ThresholdLeanXmss.Reduction.ReplayFacts
 

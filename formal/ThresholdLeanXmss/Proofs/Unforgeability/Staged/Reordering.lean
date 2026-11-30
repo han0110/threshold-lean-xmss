@@ -268,42 +268,6 @@ theorem request_step {β : Type} (request : RequestA) (st : StateA)
         exact hrest _ _ _ _ ((h.bind hle hresolves).mono hle' rfl rfl
           (signFrom_publicParam_of_mem _ _ _ _ hmem'))
 
-/-! ## The local reordering -/
-
-/-- A continuation that reads a fixed result of a hash computation erases each read. -/
-theorem erases_reads {δ γ : Type} {known : QueryCache HashSpec}
-    {computation : OracleComp HashSpec δ}
-    {value : δ} (h : Resolves known computation value)
-    (K : OracleComp (OracleWorld + (Unit →ₒ δ)) γ) :
-    Erases (worldKnown known)
-      (simulateQ (QueryImpl.ofLift OracleWorld (OracleComp OracleWorld) +
-        (fun _ => liftM computation : QueryImpl (Unit →ₒ δ) (OracleComp OracleWorld))) K)
-      (simulateQ (QueryImpl.ofLift OracleWorld (OracleComp OracleWorld) +
-        (fun _ => pure value : QueryImpl (Unit →ₒ δ) (OracleComp OracleWorld))) K) := by
-  induction K using OracleComp.inductionOn with
-  | pure value => exact .pure value
-  | query_bind input next ih =>
-      cases input with
-      | inl input =>
-          change Erases _ (liftM (OracleWorld.query input) >>= fun answer => _)
-            (liftM (OracleWorld.query input) >>= fun answer => _)
-          exact .query input _ _ ih
-      | inr input =>
-          change Erases _ ((liftM computation : OracleComp OracleWorld δ) >>= fun answer => _)
-            (pure value >>= fun answer => _)
-          rw [pure_bind]
-          exact (erases_pure_of_resolves h).lift_hash.bind_known _ _ (ih value)
-
-/-- **`SearchPresampling` holds.** -/
-theorem searchPresampling : SearchPresampling := by
-  intro st leafIndex message γ K cache
-  refine (HashSig.evalDist_presample_computation _
-    (liftM (search Unforgeability.H st leafIndex message)) cache).trans ?_
-  refine OracleComp.EvalDistEq.bind_congr_of_support _ fun result hresult => ?_
-  obtain ⟨-, hresolves, -⟩ := run_liftM_hash _ cache result hresult
-  rw [StateT.run'_eq, StateT.run'_eq]
-  exact ((erases_reads hresolves K).evalDist_run result.2 le_rfl).map _
-
 /-! ## The games -/
 
 /-- The run of an adversary with the signer of a scheme. It returns the last state and the log. -/

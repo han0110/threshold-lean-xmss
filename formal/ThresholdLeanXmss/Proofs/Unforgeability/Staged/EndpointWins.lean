@@ -158,34 +158,4 @@ theorem verifyWith_eq_verify (v : View) (pk : PublicKeyA)
         (toSignature s) := by
   rw [← verifyWith_queryH, ofMessage_toMessage, ofSignature_toSignature, ← hpk]
 
-/-- **Each winning signature of the prepared run has the postcondition**, for each start law of
-`Starts`. -/
-theorem winsPrepared_of_starts (j : StartLaw) (hj : Starts j) : WinsPrepared j := by
-  intro a z hz
-  simp only [preparedRun, mem_support_bind_iff, mem_support_pure_iff] at hz
-  obtain ⟨⟨x, v⟩, hxv, r, hr, rfl⟩ := hz
-  rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hr
-  obtain ⟨⟨y, mid⟩, hy, hr⟩ := hr
-  rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hr
-  obtain ⟨⟨won, final⟩, hwon, hr⟩ := hr
-  simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hr
-  subst hr
-  intro s hwin hsig
-  change won = true at hwin
-  change y.1.signature = .signature s at hsig
-  have hs := (hj.2.2 (x, v) hxv).1
-  have hv : v ∈ support trajectoryProgrammedGlobalChainKeygen := by
-    rw [← OracleComp.support_eq_of_evalDistEq hj.2.1, support_map]
-    exact ⟨(x, v), hxv, rfl⟩
-  have hmid : x.2 ≤ mid := xmssRom_cache_le _ x.2 (y, mid) hy
-  simp only [SufCma.checkForgery, hsig, schemeEager, schemeA, verifyA, simulateQ_bind,
-    StateT.run_bind, mem_support_bind_iff] at hwon
-  obtain ⟨⟨verified, final'⟩, hverify, hpure⟩ := hwon
-  simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff, Prod.mk.injEq] at hpure
-  obtain ⟨rfl, rfl⟩ := hpure
-  simp only [Bool.and_eq_true] at hwin
-  rw [hwin.2, QueryImpl.simulateQ_add_liftM_right,
-    verifyWith_eq_verify v x.1.1 hs.1.1] at hverify
-  exact winPost_of_verify v hv mid final (hs.2.1.trans hmid) _ _ _ _ hverify
-
 end LeanXmssStaged.CappedChain

@@ -133,42 +133,4 @@ noncomputable def treeEndIndices (key : TopIndex) : List GlobalChainValueIndex :
   (Finset.univ : Finset (ChainIndex × Fin topLifetime)).toList.map fun index =>
     (index.1, .inl (leafOfTreeKey key index.2), chainEndpointDigit)
 
-/-- An index of a chain end has the end position. -/
-theorem digit_of_mem_endIndices {index : GlobalChainValueIndex}
-    (h : index ∈ topEndIndices ∨ ∃ key, index ∈ treeEndIndices key) :
-    index.2.2 = chainEndpointDigit := by
-  rcases h with h | ⟨key, h⟩
-  · obtain ⟨_, _, rfl⟩ := List.mem_map.mp h
-    rfl
-  · obtain ⟨_, _, rfl⟩ := List.mem_map.mp h
-    rfl
-
-/-- **The reveals of chain ends keep every index below the end as it was.** -/
-theorem revealed_belowEnd_after_endReveals (table : GlobalChainValueIndex → Digest)
-    (keys : List TopIndex) (state : GlobalCausalHashState) (index : GlobalChainValueIndex)
-    (hbelow : BelowEnd index.2.2) :
-    (keys.foldl (fun state key => globalIndicesRevealResult table (treeEndIndices key) state)
-        (globalIndicesRevealResult table topEndIndices state)).revealed index =
-      state.revealed index := by
-  have hnot : ∀ indices, (indices = topEndIndices ∨ ∃ key, indices = treeEndIndices key) →
-      index ∉ indices := by
-    rintro indices hindices hmem
-    apply hbelow.ne_end
-    apply digit_of_mem_endIndices
-    rcases hindices with rfl | ⟨key, rfl⟩
-    · exact Or.inl hmem
-    · exact Or.inr ⟨key, hmem⟩
-  have hstep : ∀ (keys : List TopIndex) (state : GlobalCausalHashState),
-      (keys.foldl (fun state key => globalIndicesRevealResult table (treeEndIndices key) state)
-        state).revealed index = state.revealed index := by
-    intro keys
-    induction keys with
-    | nil => intro state; rfl
-    | cons key keys ih =>
-        intro state
-        rw [List.foldl_cons, ih, globalIndicesRevealResult_revealed_of_not_mem]
-        exact hnot _ (Or.inr ⟨key, rfl⟩)
-  rw [hstep, globalIndicesRevealResult_revealed_of_not_mem]
-  exact hnot _ (Or.inl rfl)
-
 end LeanXmssStaged.CappedChain

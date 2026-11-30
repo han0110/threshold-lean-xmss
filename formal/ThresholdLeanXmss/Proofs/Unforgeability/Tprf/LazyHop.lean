@@ -49,13 +49,4 @@ def LazyValueHop (C : Committee) : Prop := (lazyWorldF C).world.AgreesBeforeStop
 theorem lazyHop_of_parts (hcompletion : CompletionHop C) (hvalue : LazyValueHop C) : LazyHop C :=
   hcompletion.trans hvalue
 
-/-- After each step from a reachable state with no hit, each point that is not completed has a term
-slot with no value. So a read never takes the last free slot of such a point, which is the read case
-of `setsBad` of `ThresholdLeanXmssSecurity/Proof/SigningShareLazy.lean` at `7ddf2f3`. -/
-theorem reachable_free (layout : Layout) (st : LazyState C × Log C) (t : (DistinguisherSpec C).Domain)
-    (hinj : Function.Injective st.1.master.seeds) (hhist : st.1.History st.2)
-    (hhit : ¬∃ T, HitAt st.1.master.seeds st.2.corrupt T t) :
-    ∀ r ∈ support ((lazyWorld C).step st t), ∀ x ∉ r.2.1.completed, ∃ T, r.2.1.cache (T, x) = none :=
-  fun r hr _ hx => (historyStep layout st t hinj hhist hhit r hr).free hx
-
 end ThresholdLeanXmss.Tprf

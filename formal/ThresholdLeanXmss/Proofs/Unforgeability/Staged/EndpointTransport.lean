@@ -58,17 +58,6 @@ theorem publicTransport (j : StartLaw)
     (Xmss.ofFnInOrder topLifetime fun b => schemeEager.sign keys.1.2 (.tree b)) keys.2
   simpa only [StateT.run'_eq] using h
 
-/-- **The win bit of the eager game has the law of the win bit of the prepared run**, for each start
-law of `Starts`. -/
-theorem gameRun_evalDistEq_preparedRun (j : StartLaw) (hj : Starts j)
-    (a : SufCma.Adversary HashSpec RequestA Xmss.Message PublicKeyA AnswerA) :
-    gameRun schemeEager a.main (SufCma.checkForgery schemeEager) =ᵈ
-      ((fun z => z.1.1.2.2) <$> preparedRun j a.main (SufCma.checkForgery schemeEager)) := by
-  rw [← stagedRun_map]
-  have h := EvalDistEq.map (publicTransport j hj.1 a.main (SufCma.checkForgery schemeEager))
-    (fun r => r.2.2)
-  simpa only [Functor.map_map] using h
-
 /-! ## A clean warm cache -/
 
 /-- **A collision against the cache of the view is fresh after a clean preparation.**

@@ -55,21 +55,6 @@ theorem maskHashInput_eq (key : Seed) (x : Point) (message : Message) (J : C.Quo
       tag "thlxmss-mask" ++ key.bytes.toList ++ x.bytes ++ message.bytes.toList ++ quorumBytes J := by
   simp [maskHashInput, maskInput, Point.bytes]
 
-/-- `A_rnd(e)` of the PRF is the address `A_rnd(l, e)` of leanXMSS. -/
-theorem Point.encode_randomizer (layer : Layer) (e : UInt32) :
-    (Point.randomizer layer e).encode = (Address.rnd layer e).encode := rfl
-
-/-- The PRF point of chain `j` at position 0 has the bytes of the address `A_prf(l, e, j)` of
-leanXMSS, which derives chains `2j` and `2j + 1`. The tag block keeps the two hashes apart. -/
-theorem Point.encode_chain_zero (layer : Layer) (e : UInt32) (j : Fin (V / 2)) :
-    (Point.chain layer e ⟨j.val, by have := j.isLt; simp only [V] at *; omega⟩ ⟨0, by decide⟩).encode =
-      (Address.prf layer e j).encode := rfl
-
-/-- The commitment hashes `commitmentLanes`. -/
-theorem commitment_eq (hash : Hash C m) (publicParam : PublicParam) (e : UInt32) (ρ : Digest) :
-    commitment hash publicParam e ρ = (do return halfOf 0 (← hash.lanes (commitmentLanes publicParam e ρ))) :=
-  rfl
-
 /-- `R_0` under `thresholdPrf` hashes `baseLanes` with `ρ = F(A_rnd(e))`. -/
 theorem thresholdPrf_rnd (hash : Hash C m) (seeds : C.Term → Seed) (publicParam : PublicParam)
     (layer : Layer) (e : UInt32) (suffix : Array UInt64) :
@@ -146,13 +131,6 @@ theorem prfHashInput_ne_thInput (seed : Seed) (x : Point) (publicParam : PublicP
     (address : Address) (payload : Array UInt64) :
     prfHashInput seed x ≠ lanesBytes (thInput publicParam address payload) := by
   rw [prfHashInput_eq, List.append_assoc]
-  exact tagged_ne_thInput _ (by decide +kernel) (by decide +kernel) _ _ _ _
-
-/-- An input of a mask is no input of `Th`. -/
-theorem maskHashInput_ne_thInput (key : Seed) (x : Point) (message : Message) (J : C.Quorum)
-    (publicParam : PublicParam) (address : Address) (payload : Array UInt64) :
-    maskHashInput key x message J ≠ lanesBytes (thInput publicParam address payload) := by
-  rw [maskHashInput_eq, List.append_assoc, List.append_assoc, List.append_assoc]
   exact tagged_ne_thInput _ (by decide +kernel) (by decide +kernel) _ _ _ _
 
 /-- An input of the PRF is no input of a mask. -/

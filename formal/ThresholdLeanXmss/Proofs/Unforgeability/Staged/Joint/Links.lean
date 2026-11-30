@@ -171,32 +171,6 @@ theorem globalFirstLaneOracleExecution_of_not_keygenAddressed (r : RightStart) {
     simp [XmssSecurity.FirstLaneOracleSimulation.liftProbComp, globalFirstLaneLiftRevealProbe]
     rfl
 
-/-- **The signer hash of the first lane at an input at no address is a random oracle on its cache.**
--/
-theorem rightSignerImpl_of_not_keygenAddressed (r : RightStart) {x : HashInput}
-    (causal : GlobalCausalHashState)
-    (hx : ¬ KeygenAddressedHashInput r.view.secretKey.parameter x) :
-    (rightSignerImpl r (.inr x)).run causal =
-      (fun z => (z.1, causal.setCache z.2)) <$>
-        XmssSecurity.FirstLaneOracleSimulation.liftProbComp (Index := GlobalChainValueIndex)
-          ((XmssSecurity.HashSpec.randomOracle x).run causal.cache) := by
-  rcases hc : causal.cache x with _ | o
-  · rw [QueryImpl.withCaching_run_none _ hc, rightSignerImpl_fresh r x causal hc
-      (encodingInputLeafIndex?_eq_none_of_not_keygenAddressed hx)]
-    simp [XmssSecurity.uniformHashOutput, XmssSecurity.FirstLaneOracleSimulation.liftProbComp]
-  · rw [QueryImpl.withCaching_run_some _ hc, rightSignerImpl_cached r x causal o hc]
-    simp [XmssSecurity.FirstLaneOracleSimulation.liftProbComp]
-    rfl
-
-/-- **`SeedShapedIsPlain` holds.** -/
-theorem seedShapedIsPlain : SeedShapedIsPlain := fun r _ causal hx =>
-  globalFirstLaneOracleExecution_of_not_keygenAddressed r causal
-    (not_keygenAddressed_of_seedShaped _ hx)
-
-/-- **`SignerBaseIsPlain` holds.** -/
-theorem signerBaseIsPlain : SignerBaseIsPlain := fun r b d causal =>
-  rightSignerImpl_of_not_keygenAddressed r causal (not_keygenAddressed_baseInput _ b d)
-
 end LeanXmssStaged.CappedChain
 
 namespace LeanXmssStaged

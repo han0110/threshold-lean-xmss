@@ -82,16 +82,6 @@ def BaseOrUnif (key : IdealKey) : (OracleWorld + Bridge.TableReq).Domain → Pro
 
 noncomputable instance (key : IdealKey) : DecidablePred (BaseOrUnif key) := Classical.decPred _
 
-/-- The hashed top base is the low half of the answer at the top base input. -/
-theorem baseQuery_eq (key : IdealKey) (pos : Bridge.TopRndPos) :
-    baseQuery key pos.1 pos.2 =
-      truncateHash <$> HashSig.oracleHash (topBaseInput key pos) := by
-  unfold baseQuery topBaseInput
-  congr 1
-  funext output
-  exact (congrArg toRandomness (halfOf_mod_two_ofOutput output 0)).trans
-      (toRandomness_ofRandomizer _)
-
 /-- **Hashed top bases at fresh requests** have the law of fresh tapes, without the top base
 inputs. -/
 theorem evalDist_erase_baseImpl (key : IdealKey) {α : Type}

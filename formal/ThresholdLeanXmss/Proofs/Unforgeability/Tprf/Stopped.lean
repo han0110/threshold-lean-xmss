@@ -124,18 +124,6 @@ def World.AgreesBeforeStop (world world' : World C) : Prop :=
     Pr{let r ← world.run distinguisher}[p r.1 ∧ r.2 = none] =
       Pr{let r ← world'.run distinguisher}[p r.1 ∧ r.2 = none]
 
-/-- The distinguisher that also gives its transcript, namely each query with its answer. -/
-def withTranscript {α : Type} (distinguisher : OracleComp (DistinguisherSpec C) α) :
-    OracleComp (DistinguisherSpec C) (α × QueryLog (DistinguisherSpec C)) :=
-  (simulateQ loggingOracle distinguisher).run
-
-/-- Worlds that agree before the stop give one joint law of the output and the transcript there. -/
-theorem World.AgreesBeforeStop.transcript {world world' : World C} (h : world.AgreesBeforeStop world')
-    {α : Type} (distinguisher : OracleComp (DistinguisherSpec C) α) (z : α × QueryLog (DistinguisherSpec C)) :
-    Pr{let r ← world.run (withTranscript distinguisher)}[r.1 = z ∧ r.2 = none] =
-      Pr{let r ← world'.run (withTranscript distinguisher)}[r.1 = z ∧ r.2 = none] :=
-  h (withTranscript distinguisher) (· = z)
-
 /-- The agreement before the stop is transitive. -/
 theorem World.AgreesBeforeStop.trans {world₁ world₂ world₃ : World C} (h : world₁.AgreesBeforeStop world₂)
     (h' : world₂.AgreesBeforeStop world₃) : world₁.AgreesBeforeStop world₃ :=

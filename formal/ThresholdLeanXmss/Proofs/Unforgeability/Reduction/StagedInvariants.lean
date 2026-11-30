@@ -105,16 +105,6 @@ theorem Triple.mono {α : Type} {pre pre' : World C → Prop} {post post' : α �
     (hpost : ∀ a w, post a w → post' a w) : Triple pre' m post' :=
   fun w hw z hz => hpost _ _ (h w (hpre w hw) z hz)
 
-theorem Triple.and {α : Type} {pre : World C → Prop} {post post' : α → World C → Prop}
-    {m : RM C α} (h : Triple pre m post) (h' : Triple pre m post') :
-    Triple pre m fun a w => post a w ∧ post' a w :=
-  fun w hw z hz => ⟨h w hw z hz, h' w hw z hz⟩
-
-/-- A precondition that each run keeps, for each computation, from the cache order. -/
-theorem Triple.cache_le {α : Type} (m : RM C α) (cache : HashSpec.QueryCache) :
-    Triple (fun w => cache ≤ w.cache) m fun _ w => cache ≤ w.cache :=
-  fun w hw z hz => hw.trans (runW_mono m w z hz).1
-
 theorem Triple.get {post : RState C → World C → Prop} :
     Triple (fun w => post w.r w) (get : RM C (RState C)) post := by
   intro w hw z hz
@@ -194,26 +184,6 @@ theorem runW_probComp {α : Type} (oa : ProbComp α) (w : World C) (z : α × Wo
       rw [hcache] at hy2
       rw [hy2] at hz
       exact ih y.1 z hz
-
-theorem Triple.query {post : (t : (unifSpec + HashSpec).Domain) → (unifSpec + HashSpec).Range t → World C → Prop}
-    (t : (unifSpec + HashSpec).Domain) :
-    Triple (fun w => ∀ a cache, (a, cache) ∈ support ((HashSpec.romImpl t).run w.cache) →
-        post t a { w with cache })
-      (liftM (liftM (StagedSpec.query (.inl t)) : OracleComp StagedSpec _) : RM C _) (post t) := by
-  intro w hw z hz
-  obtain ⟨c, hc, hz2⟩ := (mem_support_runW_query t w z).1 hz
-  rw [hz2]
-  exact hw z.1 c hc
-
-theorem Triple.requestA {post : Option AnswerA → World C → Prop} (request : RequestA) :
-    Triple (fun w => ∀ answer signer cache, ((answer, signer), cache) ∈
-        support ((simulateQ HashSpec.romImpl (schemeA.sign w.signer request)).run w.cache) →
-          post answer { w with signer, log := w.log ++ [⟨request, answer⟩], cache })
-      (requestA request : RM C _) post := by
-  intro w hw z hz
-  obtain ⟨signer, c, hc, hz2⟩ := (mem_support_runW_requestA request w z).1 hz
-  rw [hz2]
-  exact hw z.1 signer c hc
 
 theorem Triple.probComp {α : Type} {post : α → World C → Prop} (oa : ProbComp α) :
     Triple (fun w => ∀ a, post a w) (liftM (liftM oa : OracleComp StagedSpec α) : RM C α) post := by

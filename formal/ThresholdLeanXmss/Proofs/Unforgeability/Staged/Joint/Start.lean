@@ -218,9 +218,6 @@ theorem startCache_eq_merged (r : RightStart) (seeds : SeedTable) (x : HashInput
         subst h1 h2
         exact hpd ⟨rfl, h3⟩
 
-/-- **`JointStartAligned` holds.** It needs no premise on the view. -/
-theorem jointStartAligned : JointStartAligned := fun r seeds _ x => startCache_eq_merged r seeds x
-
 /-! ## The first state -/
 
 /-- The first state of the joint program, with the top ends of the table revealed. -/

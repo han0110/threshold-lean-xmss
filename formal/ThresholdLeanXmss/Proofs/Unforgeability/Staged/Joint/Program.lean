@@ -59,9 +59,7 @@ def onSeedHash (s : JointState) (step : OracleComp (World SI) (HashOutput × Sim
     OracleComp JointWorld (HashOutput × JointState) :=
   (fun z => (z.1, s.withHash z.2)) <$> liftSeed step
 
-/-- An own hash call that names the seed of index `i`.
-
-It is `namedHash` of the seed simulator on the joint state. -/
+/-- An own hash call that names the seed of index `i`, on the joint state. -/
 def jointNamed (x : HashInput) (i : SI) (d : Digest) (known : SimM SimHash HashOutput)
     (s : JointState) : OracleComp JointWorld (HashOutput × JointState) :=
   match s.opened i with
@@ -200,27 +198,6 @@ def jointOpening (r : RightStart) (e : LeafIndex) (m : Message) (s : JointState)
     pure (some (.opening e (ofDigestLanes v)),
       { next with opened := Function.update next.opened (seedIndex .bottom e) (some v) })
 
-/-! ## The bridges to the handlers of the first lane, as named statements -/
-
-/-- **The first lane answers a seed-shaped own hash call as a random oracle on its cache.**
-
-It makes no action of the monitor and changes no other part of its state. -/
-def SeedShapedIsPlain : Prop :=
-  ∀ (r : RightStart) (x : HashInput) (causal : GlobalCausalHashState),
-    (commitmentParts x).isSome ∨ (baseParts x).isSome →
-    globalFirstLaneOracleExecution r.view r.edgeHigh (.inr x) causal =
-      (fun z => (z.1, causal.setCache z.2)) <$>
-        liftProbComp (Index := GlobalChainValueIndex)
-          ((XmssSecurity.HashSpec.randomOracle x).run causal.cache)
-
-/-- **The signer of the first lane answers a base input as a random oracle on its cache.** -/
-def SignerBaseIsPlain : Prop :=
-  ∀ (r : RightStart) (b : BaseKey) (d : Digest) (causal : GlobalCausalHashState),
-    (rightSignerImpl r (.inr (b.input d))).run causal =
-      (fun z => (z.1, causal.setCache z.2)) <$>
-        liftProbComp (Index := GlobalChainValueIndex)
-          ((XmssSecurity.HashSpec.randomOracle (b.input d)).run causal.cache)
-
 /-! ## A win from a coupling, and the guess bound -/
 
 /-- **A win is a hit of the right side or a fresh event of the left side, from one coupling.** -/
@@ -279,19 +256,5 @@ def jointDerivedStart (r : RightStart) : BaseKey → Option HashOutput := fun b 
       (ofDigest (Concrete.bottomRoot r.view.cache r.view.secretKey t)).toArray) then
     some (r.topWords (Classical.choose h))
   else none
-
-/-- **The first cache of the first lane is aligned with the joint start.**
-
-It replaces `KeyGenAligned` of the seed lane, whose start is a fresh key generation. -/
-def JointStartAligned : Prop :=
-  ∀ (r : RightStart) (seeds : SeedTable), r.view ∈ support trajectoryProgrammedGlobalChainKeygen →
-    -- The cache of the view and the side entries at the true seeds are `merged` of three parts.
-    --
-    -- The parts are the cache of the view, the planted words and the private table.
-    ∀ x : HashInput,
-      ((globalFilteredCausalKeygenState r.view).cache x).orElse
-          (fun _ => (r.withSeeds seeds).side x) =
-        merged (r.withSeeds seeds).key r.key.publicParam (some r.commitmentWords)
-          ⟨(globalFilteredCausalKeygenState r.view).cache, jointDerivedStart r⟩ x
 
 end LeanXmssStaged.CappedChain

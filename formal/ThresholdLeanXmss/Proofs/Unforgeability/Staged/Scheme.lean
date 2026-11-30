@@ -299,47 +299,5 @@ def slackTarget : ℕ := 2 ^ 15 + 384
 /-- The target with the joint bound `(2q + 2 slack) / 2^128`, at 127 bits. -/
 def TargetJoint : Prop := StronglyUnforgeableA slackTarget 127
 
-/-- The coarse target, a sum of lanes `(4q + c) / 2^128` with `c <= 4 slack`, at 126 bits. -/
-def TargetCoarse : Prop := StronglyUnforgeableA slackTarget 126
-
-/-- The joint target gives the coarse one. -/
-theorem TargetJoint.coarse (h : TargetJoint) : TargetCoarse := by
-  intro q adversary hhash hrequests
-  refine (h q adversary hhash hrequests).trans (mul_le_mul' le_rfl ?_)
-  exact pow_le_pow_of_le_one zero_le (ENNReal.inv_le_one.2 one_le_two) (by norm_num)
-
-/-! ## `find` with a deterministic hash -/
-
-section Find
-
-variable (H : Array UInt64 → Id Lanes4)
-
-/-- `find` before the binding of its message has no answer and keeps the state. -/
-theorem answerA_find_unbound (st : StateA) (leafIndex : LeafIndex) (message : Message)
-    (h : st.bound leafIndex ≠ some message) :
-    answerA H st (.find leafIndex message) = pure (none, st) := by
-  simp [answerA, h]
-
-/-- `find` never changes the state. -/
-theorem answerA_find_state (st : StateA) (leafIndex : LeafIndex) (message : Message) :
-    (answerA H st (.find leafIndex message)).2 = st := by
-  simp only [answerA]
-  by_cases hb : st.bound leafIndex = some message
-  · simp only [hb, ne_eq, not_true_eq_false, ite_false]; rfl
-  · simp only [hb, ne_eq, not_false_eq_true, ite_true]; rfl
-
-/-- `find` reads only the ideal key and the binding, not the cache of trees.
-
-So a repeated `find` gives the same answer after any request that keeps both. -/
-theorem answerA_find_congr (st st' : StateA) (leafIndex : LeafIndex) (message : Message)
-    (hkey : st.key = st'.key) (hbound : st.bound leafIndex = st'.bound leafIndex) :
-    (answerA H st (.find leafIndex message)).1 = (answerA H st' (.find leafIndex message)).1 := by
-  simp only [answerA, search, hkey, hbound]
-  by_cases hb : st'.bound leafIndex = some message
-  · simp only [hb, ne_eq, not_true_eq_false, ite_false]; rfl
-  · simp only [hb, ne_eq, not_false_eq_true, ite_true]; rfl
-
-end Find
-
 
 end LeanXmssStaged

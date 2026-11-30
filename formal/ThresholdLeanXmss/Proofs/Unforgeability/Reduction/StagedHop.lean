@@ -150,27 +150,11 @@ theorem contracts_of (hbottom : BottomContract (hopInduction C))
     CorruptProof.corruptContract hsim hinner, htree, Round1Proof.round1Contract hsim hinner,
     Round2Proof.round2Contract hbottom hsim hinner, hterminal⟩
 
-/-- **The staged hop** from the bottom tree, the tree query and the terminal check. -/
-theorem stagedHop_of (hbottom : BottomContract (hopInduction C))
-    (htree : ∀ b, QueryContract (hopInduction C) (.inr (.tree b)))
-    (hterminal : TerminalContract (hopInduction C)) : ReadFDefined C → StagedHop C :=
-  StagedCoupling.stagedHop (contracts_of hbottom htree hterminal)
-
-/-- **`IdealLeShadow C`** from the bottom tree, the tree query and the terminal check. -/
-theorem idealLeShadow_of (hbottom : BottomContract (hopInduction C))
-    (htree : ∀ b, QueryContract (hopInduction C) (.inr (.tree b)))
-    (hterminal : TerminalContract (hopInduction C)) : IdealLeShadow C :=
-  idealLeShadow_of_contracts (contracts_of hbottom htree hterminal)
-
 /-- **The contracts of the staged hop.** -/
 theorem contracts : Contracts (hopInduction C) :=
   contracts_of (StagedTreeProof.bottomContract StartProof.fixedKey)
     (StagedTreeProof.treeQuery StartProof.fixedKey InnerProof.innerStep)
     (TerminalProof.terminalContract StartProof.fixedKey)
-
-/-- **The staged hop.** -/
-theorem stagedHop : ReadFDefined C → StagedHop C :=
-  StagedCoupling.stagedHop contracts
 
 /-- **`IdealLeShadow C`.** -/
 theorem idealLeShadow : IdealLeShadow C :=

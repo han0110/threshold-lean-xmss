@@ -1,6 +1,8 @@
 module
 
-public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.EndpointObligation
+public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.EndpointOwnHash
+public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.EndpointSign
+public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.EndpointStart
 public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.SeedLaneFull
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.CappedExactFirstLaneBound
 
@@ -86,10 +88,6 @@ noncomputable def rightStartLaw : ProbComp RightStart := do
     CoupledGlobalChainKeygenView).toProgrammedView parameter, edgeHigh, seeds, topWords,
     commitmentWords⟩
 
-/-- **The view and the edges of the public start have the law of `globalHighDirectKeygen`.** -/
-def RightStartKeygen : Prop :=
-  (fun r : RightStart => (r.view, r.edgeHigh)) <$> rightStartLaw =ᵈ globalHighDirectKeygen
-
 /-- The start of the source matches a public start and a hidden table. -/
 def StartMatches (z : Input × View) (r : RightStart) (table : GlobalChainValueIndex → Digest) :
     Prop :=
@@ -126,11 +124,6 @@ def searchOfKey {m : Type → Type} [Monad m] (H : Array UInt64 → m Hash.Kecca
   let base ← Xmss.randomizerBase key.publicParam (key.prf H) .bottom e message.toArray
   Xmss.Internal.findCodeword H key.publicParam .bottom e message.toArray base 0
     Xmss.Constants.MAX_RANDOMIZER_TRIALS
-
-/-- The search of the signer reads only the ideal key of its state. -/
-theorem search_eq_searchOfKey {m : Type → Type} [Monad m] (H : Array UInt64 → m Hash.Keccak.Lanes4)
-    (st : StateA) (e : Xmss.LeafIndex) (message : Xmss.Message) :
-    search H st e message = searchOfKey H st.key e message := rfl
 
 /-- The draws of a request other than `tree`, from the public state. -/
 noncomputable def rightBindingDraws (r : RightStart) (s : RightState) :
@@ -296,38 +289,10 @@ noncomputable def rightResultProbes (r : RightStart) (z : RightResult × RightSt
     RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex :=
   rightProbes r z.2.causal.cache z.1.1.1 z.1.2
 
-/-- **The right-hand program.** Its only argument is the adversary.
-
-It draws the public start, runs the adversary and the check, then makes the final probes. -/
-noncomputable def rightProgram
-    (a : SufCma.Adversary HashSpec RequestA Xmss.Message PublicKeyA AnswerA) :
-    OracleComp GlobalFirstLaneWorld (RightStart × (RightResult × RightState)) := do
-  let r ← FirstLaneOracleSimulation.liftProbComp rightStartLaw
-  let s ← rightInitial r
-  let x ← (simulateQ (rightImpl r) (a.main (rightPublicKey r s))).run s
-  let z ← rightFinish r (rightPublicKey r s) x.1 x.2
-  let _ ← globalFirstLaneLiftRevealProbe
-    (RevealProbeOracleSimulation.emitObservedTrace (rightResultProbes r z))
-  pure (r, z)
-
 /-! ## The coupling -/
 
 /-- The state of the eager game is the state of the signer, the log and the cache. -/
 abbrev LeftState := (StateE × SLog) × QueryCache HashSpec
-
-/-- The oracles of the adversary in the eager game, as one step on `LeftState`. -/
-noncomputable def leftImpl :
-    QueryImpl (OracleWorld + SufCma.SigningSpec RequestA AnswerA) (StateT LeftState ProbComp)
-  | .inl t => fun s => (fun x => (x.1, (s.1, x.2))) <$> (HashSpec.romImpl t).run s.2
-  | .inr q => fun s => (fun x => (x.1.1, ((x.1.2, s.1.2 ++ [⟨q, x.1.1⟩]), x.2))) <$>
-      (simulateQ HashSpec.romImpl (schemeEager.sign s.1.1 q)).run s.2
-
-/-- The end of the eager game is the check of the forgery on the same random oracle. -/
-noncomputable def leftFinish (pk : PublicKeyA) (y : SufCma.Forgery Xmss.Message AnswerA)
-    (s : LeftState) :
-    ProbComp (((SufCma.Forgery Xmss.Message AnswerA × SLog) × Bool) × LeftState) :=
-  (fun x => (((y, s.1.2), x.1), (s.1, x.2))) <$>
-    (simulateQ HashSpec.romImpl (SufCma.checkForgery schemeEager pk (y, s.1.2))).run s.2
 
 /-- The cost of a query is one for an own hash call, and zero for a coin and for a request. -/
 def stepCost : (OracleWorld + SufCma.SigningSpec RequestA AnswerA).Domain → ℕ
@@ -345,38 +310,6 @@ def RightRel (v : View) (table : GlobalChainValueIndex → Digest) (pk : PublicK
     ⟨right.causal, trace.chainActions⟩ ∧
   left.1.1.bound = right.bound ∧ left.1.1.found = right.found ∧ left.1.2 = right.log ∧
   left.1.1.key.publicParam = r.key.publicParam ∧ left.1.1.key.seed = r.key.seed
-
-/-- **The first state of the right-hand program has the relation of the two states.**
-
-It gives the public key of the source to the adversary, and its reveals cost no hazard. -/
-def RightStartRel (j : StartLaw) : Prop :=
-  Starts j → ∀ z ∈ support j, ∀ (r : RightStart) (table : GlobalChainValueIndex → Digest),
-    StartMatches z r table →
-    ∀ y ∈ support ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-        (rightInitial r)).run),
-      rightPublicKey r y.1 = z.1.1.1 ∧
-      RightRel z.2 table z.1.1.1 z.1.1.2 r ((z.1.1.2, []), z.1.2) y.1 y.2 ∧
-      FirstLaneOracleSimulation.hazardCount y.2 = 0
-
-/-- **One step of the adversary couples**, with equal answers or a hit.
-
-It is the hypothesis `stepCoupling` of `relTriple_simulateQ_bind_bounded_firstLane`. -/
-def RightStepCoupling : Prop :=
-  ∀ (v : View) (table : GlobalChainValueIndex → Digest) (pk : PublicKeyA) (initial : StateE)
-    (r : RightStart) (used : ℕ)
-    (input : (OracleWorld + SufCma.SigningSpec RequestA AnswerA).Domain)
-    (left : LeftState) (right : RightState)
-    (trace : FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex),
-    RightRel v table pk initial r left right trace →
-    FirstLaneOracleSimulation.hazardCount trace ≤ used →
-    RelTriple ((leftImpl input).run left)
-      ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-        ((rightImpl r input).run right)).run)
-      (fun x y =>
-        (x.1 = y.1.1 ∧ RightRel v table pk initial r x.2 y.1.2 (trace ++ y.2) ∧
-          FirstLaneOracleSimulation.hazardCount (trace ++ y.2) ≤ used + stepCost input) ∨
-        (FirstLaneOracleSimulation.CombinedHit table (trace ++ y.2) ∧
-          FirstLaneOracleSimulation.hazardCount (trace ++ y.2) ≤ used + stepCost input))
 
 /-- **The finish relation** on the values that the right-hand program returns.
 
@@ -404,127 +337,7 @@ noncomputable def rightMonitored (y : (GlobalChainValueIndex → Digest) ×
   ⟨y.2.1.2.2.causal, y.2.2.chainActions.take
     (y.2.2.chainActions.length - (rightResultProbes y.2.1.1 y.2.1.2).length)⟩
 
-/-- **The adaptive coupling of the prepared run with the right-hand experiment.**
-
-Each result has the finish relation on the returned values of the right-hand program, or the
-enforced trace has a hit. The observed chain trace is the trace of the state, then the probes. -/
-def RightCoupling (j : StartLaw) : Prop :=
-  ∀ (q : ℕ) (a : SufCma.Adversary HashSpec RequestA Xmss.Message PublicKeyA AnswerA),
-    (∀ pk, IsQueryBoundP (a.main pk) (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) q) →
-    RelTriple (preparedRun j a.main (SufCma.checkForgery schemeEager))
-      (FirstLaneOracleSimulation.eagerExperiment (rightProgram a))
-      fun z y =>
-        FirstLaneOracleSimulation.CombinedHit y.1
-          (FirstLaneOracleSimulation.enforceHazardTrace (q + 172 + forgeryProbeCount) y.2.2) ∨
-        (FinishMatches z.1 z.2 ((y.2.1.1.view, y.1), y.2.1.1.edgeHigh) y.2.1.2.1.1 y.2.1.2.1.2
-            (rightMonitored y) (rightResultProbes y.2.1.1 y.2.1.2) ∧
-          y.2.2.chainActions = (rightMonitored y).trace ++ rightResultProbes y.2.1.1 y.2.1.2 ∧
-          FirstLaneOracleSimulation.hazardCount y.2.2 ≤ q + 172 + forgeryProbeCount)
-
-/-! ## The form of the adaptive induction -/
-
-/-- **The check of the forgery couples**, with an equal result or a hit.
-
-It is the hypothesis `terminalCoupling` of `relTriple_simulateQ_bind_bounded_firstLane`.
-The budget keeps 172 for the hash calls of the check. -/
-def RightTerminalCoupling (countLimit hitLimit : ℕ) : Prop :=
-  ∀ (v : View) (table : GlobalChainValueIndex → Digest) (pk : PublicKeyA) (initial : StateE)
-    (r : RightStart) (y : SufCma.Forgery Xmss.Message AnswerA) (used fuel : ℕ)
-    (left : LeftState) (right : RightState)
-    (trace : FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex),
-    172 ≤ fuel → RightRel v table pk initial r left right trace →
-    FirstLaneOracleSimulation.hazardCount trace ≤ used → used + fuel ≤ countLimit →
-    RelTriple (leftFinish pk y left)
-      ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table) (rightFinish r pk y right)).run)
-      (fun x z =>
-        (x.1 = z.1.1 ∧ RightRel v table pk initial r x.2 z.1.2 (trace ++ z.2) ∧
-          FirstLaneOracleSimulation.hazardCount (trace ++ z.2) ≤ countLimit) ∨
-        FirstLaneOracleSimulation.CombinedHit table
-          (FirstLaneOracleSimulation.enforceHazardTrace hitLimit (trace ++ z.2)))
-
-/-- The budget of a program of the adversary is its own hash calls and 172 for the check. -/
-def RightBudget {α : Type}
-    (computation : OracleComp (OracleWorld + SufCma.SigningSpec RequestA AnswerA) α) (fuel : ℕ)
-    (_ : LeftState) : Prop :=
-  IsQueryBoundP computation (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) (fuel - 172) ∧
-    172 ≤ fuel
-
-/-- **The run of the adversary and the check couples, from the two step statements.**
-
-This is `relTriple_simulateQ_bind_bounded_firstLane` at the oracles of the two programs. -/
-theorem relTriple_rightRun_of (hstep : RightStepCoupling) (countLimit hitLimit : ℕ)
-    (hterminal : RightTerminalCoupling countLimit hitLimit) (hlimits : countLimit ≤ hitLimit)
-    (v : View) (table : GlobalChainValueIndex → Digest) (pk : PublicKeyA) (initial : StateE)
-    (r : RightStart) (q : ℕ)
-    (main : OracleComp (OracleWorld + SufCma.SigningSpec RequestA AnswerA)
-      (SufCma.Forgery Xmss.Message AnswerA))
-    (hmain : IsQueryBoundP main (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) q)
-    (left : LeftState) (right : RightState)
-    (trace : FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
-    (hrel : RightRel v table pk initial r left right trace)
-    (hused : FirstLaneOracleSimulation.hazardCount trace + (q + 172) ≤ countLimit) :
-    RelTriple
-      ((simulateQ leftImpl main).run left >>= fun x => leftFinish pk x.1 x.2)
-      ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table) (do
-        let x ← (simulateQ (rightImpl r) main).run right
-        rightFinish r pk x.1 x.2)).run)
-      (fun x z =>
-        (x.1 = z.1.1 ∧ RightRel v table pk initial r x.2 z.1.2 (trace ++ z.2) ∧
-          FirstLaneOracleSimulation.hazardCount (trace ++ z.2) ≤ countLimit) ∨
-        FirstLaneOracleSimulation.CombinedHit table
-          (FirstLaneOracleSimulation.enforceHazardTrace hitLimit (trace ++ z.2))) := by
-  refine relTriple_simulateQ_bind_bounded_firstLane table leftImpl (rightImpl r) (leftFinish pk)
-    (rightFinish r pk) stepCost (RightRel v table pk initial r) (fun _ _ => True) RightBudget
-    ?_ ?_ countLimit hitLimit ?_ (FirstLaneOracleSimulation.hazardCount trace) (q + 172) main
-    left right ⟨by simpa using hmain, by omega⟩ trace hrel le_rfl trivial hused hlimits
-  · rintro input next fuel leftState result ⟨hbound, hfuel⟩ -
-    rw [isQueryBoundP_query_bind_iff] at hbound
-    rcases input with (n | x) | request
-    · exact ⟨by simp [stepCost], by simpa [stepCost, RightBudget] using ⟨hbound.2 result.1, hfuel⟩⟩
-    · have hhash : SufCma.IsAdversaryHash HashSpec RequestA AnswerA (Sum.inl (Sum.inr x)) := by
-        simp [SignatureAlg.IsHashQuery]
-      have hpos : 0 < fuel - 172 := hbound.1.resolve_left (not_not_intro hhash)
-      refine ⟨by simp only [stepCost]; omega, ?_, by simp only [stepCost]; omega⟩
-      have h := hbound.2 result.1
-      rw [ite_eq_left_of_eq_true _ _ (eq_true hhash)] at h
-      simp only [stepCost]
-      rw [Nat.sub_right_comm]
-      exact h
-    · exact ⟨by simp [stepCost], by simpa [stepCost, RightBudget] using ⟨hbound.2 result.1, hfuel⟩⟩
-  · intro used input leftState rightState trace' hrel' hcount _
-    refine relTriple_post_mono (hstep v table pk initial r used input leftState rightState trace'
-      hrel' hcount) ?_
-    rintro x y (⟨h1, h2, h3⟩ | h)
-    · exact Or.inl ⟨h1, h2, h3, trivial⟩
-    · exact Or.inr h
-  · intro value used fuel leftState rightState trace' hbudget hrel' hcount _ htotal
-    exact hterminal v table pk initial r value used fuel leftState rightState trace' hbudget.2
-      hrel' hcount htotal
-
 /-! ## Bad variants -/
-
-/-- A program that has the hidden table makes one probe that is a hit.
-
-So the right-hand program must take its hidden values from `reveal` only. -/
-theorem combinedHit_of_table_probe (table : GlobalChainValueIndex → Digest)
-    (index : GlobalChainValueIndex) :
-    FirstLaneOracleSimulation.CombinedHit table [.chain (.probe index (table index))] :=
-  Or.inr (globalRunObserved_eq_true_of_probe_mem_of_no_reveal table
-    AdaptiveRevealMonitor.State.empty _ index (table index) rfl (by simp
-      [FirstLaneOracleSimulation.ActionTrace.chainActions]) rfl (by simp
-      [FirstLaneOracleSimulation.ActionTrace.chainActions]))
-
-/-- One probe is one hazard. So a step with an own hash call needs the cost one. -/
-theorem hazardCount_probe (index : GlobalChainValueIndex) (target : Digest) :
-    FirstLaneOracleSimulation.hazardCount
-      [(.chain (.probe index target) : FirstLaneOracleSimulation.ObservedAction _)] = 1 := rfl
-
-/-- The chain values of the reply to `sign` are the reveals, and no value of the view. -/
-theorem rightSignature_chainValue (r : RightStart)
-    (revealed : GlobalChainValueIndex → Option Digest) (e : LeafIndex) (ρ : Randomness)
-    (encoding : Encoding) (i : ChainIndex) :
-    (rightSignature r revealed e ρ encoding).chainValue i =
-      (revealed (i, .inl e, encoding i)).getD 0 := rfl
 
 /-- The right-hand reply to `opening` and to `find` is the reply of the contract.
 

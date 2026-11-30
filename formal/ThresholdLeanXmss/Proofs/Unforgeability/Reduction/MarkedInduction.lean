@@ -202,12 +202,6 @@ theorem ReadInvariant.exposed_chain {pending : Pending C} {next : Log C} {J : Jo
 
 /-! ## The contract -/
 
-/-- **A read under the content of the invariant takes no arm with no value.** -/
-def ReadSafe (C : Committee) : Prop :=
-  ∀ (pending : Pending C) (next : Log C) (J : Joint C) (x : Point),
-    ReadInvariant pending next J → J.usedReadDefault = false → next.Exposed x →
-      ∀ z ∈ support (runFrom (readFMarked x) J), z.2.usedReadDefault = false
-
 /-- **The pending-query induction.** The proof gives an invariant `Inv pk pending next J`
 with the content `ReadInvariant`.
 
