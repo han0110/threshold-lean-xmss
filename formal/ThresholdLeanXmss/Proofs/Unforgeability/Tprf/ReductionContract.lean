@@ -6,8 +6,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.Scheme
 /-!
 # The reduction contract, as statements
 
-`ReductionContract C sim` takes the staged target at 126 bits and the simulation claim for the
-simulator `sim`, and it gives the end claim at 126 bits.
+`ReductionContract C sim` takes the staged target at 127 bits and the simulation claim for the
+simulator `sim`, and it gives the end claim at 127 bits.
 The reduction runs the handlers of `sim` as code and answers each read of `f` from the staged signer.
 The proof uses `ReductionContract C (simulator C)`, and `SimulationClaim C` gives its premise.
 -/
@@ -24,7 +24,7 @@ open OracleComp OracleSpec ENNReal
 open EthLib.Cryptography
 open EthLib.Cryptography.HashSig (HashSpec)
 open EthLib.Cryptography.SufCma (randomOracleModel)
-open LeanXmssStaged (TargetCoarse)
+open LeanXmssStaged (TargetJoint)
 
 variable {C : Committee}
 
@@ -40,17 +40,17 @@ def SimulationPremise (C : Committee) (sim : Simulator C) : Prop :=
 /-- `SimulationClaim` gives the premise of the reduction contract for the simulator `simulator C`. -/
 theorem SimulationClaim.forSigning (h : SimulationClaim C) : SimulationPremise C (simulator C) := fun _ => h
 
-/-- **The reduction contract in the random-oracle model.** The staged target at 126 bits and the
-simulation claim for `sim` give the threshold claim at 126 bits in the random-oracle model on bytes.
+/-- **The reduction contract in the random-oracle model.** The staged target at 127 bits and the
+simulation claim for `sim` give the threshold claim at 127 bits in the random-oracle model on bytes.
 One unit of slack stays for the transfer. -/
 def ReductionContractRom (C : Committee) (sim : Simulator C) : Prop :=
-  TargetCoarse → SimulationPremise C sim → C.n ≤ 32 → ∀ maxRequests ≤ 2 ^ 64,
+  TargetJoint → SimulationPremise C sim → C.n ≤ 32 → ∀ maxRequests ≤ 2 ^ 64,
     Tsig.StronglyUnforgeable (schemeRom C) (randomOracleModel HashSpec) maxRequests
-      (securitySlack C maxRequests - 1) 126
+      (securitySlack C maxRequests - 1) 127
 
-/-- **The reduction contract.** The staged target at 126 bits and the simulation claim for `sim` give
-the end claim at 126 bits in the random-permutation model. -/
+/-- **The reduction contract.** The staged target at 127 bits and the simulation claim for `sim`
+give the end claim at 127 bits in the random-permutation model. -/
 def ReductionContract (C : Committee) (sim : Simulator C) : Prop :=
-  TargetCoarse → SimulationPremise C sim → ThresholdLeanXmssStronglyUnforgeable C
+  TargetJoint → SimulationPremise C sim → ThresholdLeanXmssStronglyUnforgeable C 127
 
 end ThresholdLeanXmss.Tprf

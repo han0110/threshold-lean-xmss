@@ -221,7 +221,7 @@ The claim has two budgets.
 The budget $q$ counts only the own forward and inverse permutation calls of the forger.
 The budget $r \le 2^{64}$ counts its requests to the operators, refusals and repeats included.
 Both counts hold on every path of the forger program and for every answer.
-For $n \le 32$ and $N = \binom{n}{t-1} + n^2$, the bound is $(q + 2^{15} + 384 + r + \lceil N/4 \rceil + 2) / 2^{126}$.
+For $n \le 32$ and $N = \binom{n}{t-1} + n^2$, the bound is $(q + 2^{15} + 384 + r + \lceil N/4 \rceil + 2) / 2^{127}$.
 A forgery wins if it verifies and is fresh.
 It is fresh if fewer than $t$ operators can give chain parts for its message at its key, or if it differs from the canonical honest signature at its key.
 This count holds each corrupt operator and each honest operator that released a part.

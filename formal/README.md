@@ -19,7 +19,7 @@ No theorem relates the earlier `tsigGame` to `Tsig.game`, or the earlier dealer 
 
 | Theorem | File | Model | State |
 | --- | --- | --- | --- |
-| `ThresholdLeanXmss.stronglyUnforgeable` | `ThresholdLeanXmss/Proofs/Unforgeability.lean` | `Tsig.game` with `Tsig.dealerKeyGen`, random-permutation model, adaptive corruption, 126 bits | Proved |
+| `ThresholdLeanXmss.stronglyUnforgeable` | `ThresholdLeanXmss/Proofs/Unforgeability.lean` | `Tsig.game` with `Tsig.dealerKeyGen`, random-permutation model, adaptive corruption, 127 bits | Proved |
 | `ThresholdLeanXmss.signingCorrectness` | `ThresholdLeanXmss/Proofs/Correctness.lean` | Every fixed hash and dealer state, and the random-oracle model on bytes for the failure bound | Proved |
 | `ThresholdLeanXmssSecurity.dkgSecurityPreservation` | `ThresholdLeanXmssDkg/Proofs/SecurityPreservation.lean` | `dkgTsigGame` against the earlier `tsigGame` for `dkgReduction`, fixed `Th`, static coalition | Cost bound proved, win bound from `SharedStep` |
 | `ThresholdLeanXmssSecurity.dkgCorrectness` | `ThresholdLeanXmssDkg/Proofs/Correctness.lean` | The earlier `dkgTreeGame`, fixed `Th`, static coalition | Proved |
@@ -56,7 +56,7 @@ flowchart TB
   classDef remark fill:#ffffff,stroke:#6c757d,stroke-dasharray:5 5,color:#000
 
   subgraph SIG["Full-tree signing with the trusted dealer, on EthLib"]
-    SUF["stronglyUnforgeable<br/>Tsig.game, random-permutation model,<br/>adaptive corruption, 126 bits,<br/>n = 2t - 1 at most 32, at most 2^64 requests"]:::proved
+    SUF["stronglyUnforgeable<br/>Tsig.game, random-permutation model,<br/>adaptive corruption, 127 bits,<br/>n = 2t - 1 at most 32, at most 2^64 requests"]:::proved
     SCOR["signingCorrectness<br/>every fixed hash and dealer state,<br/>failure bound in the random-oracle model"]:::proved
   end
 

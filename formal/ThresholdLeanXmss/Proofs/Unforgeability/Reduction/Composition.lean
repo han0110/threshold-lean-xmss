@@ -8,8 +8,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.IntegrationLedgerCo
 
 The named statements of `Statements.lean` give `ReductionContractRom C (simulator C)` and then
 `ReductionContract C (simulator C)`. `OpenStatements C` holds each statement with no proof.
-`ShadowIsGame C` is proved in `ShadowGame.lean`. With the simulation claim and the unforgeability
-theorem of the staged signer, it gives the end claim.
+`ShadowIsGame C` is proved in `ShadowGame.lean`. With the simulation claim and the staged target
+at 127 bits, it gives the end claim at 127 bits.
 -/
 
 @[expose] public section
@@ -25,7 +25,8 @@ open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Const
 open EthLib.Cryptography.HashSig (HashSpec keccakImpl blockCost)
 open EthLib.Cryptography.SufCma (randomOracleModel randomPermutationModel runIn hashCharge)
 open EthLib.Cryptography.Hash.Keccak (State)
-open LeanXmssStaged (RequestA AnswerA PublicKeyA StateA schemeA maxRequestsA TargetCoarse slackTarget)
+open LeanXmssStaged (RequestA AnswerA PublicKeyA StateA schemeA maxRequestsA TargetJoint
+  slackTarget)
 open ThresholdLeanXmss.Tprf
 open Tsig (OperatorSpec)
 
@@ -93,29 +94,29 @@ theorem hiddenKeys_le (hn : C.n ≤ 32) : hiddenKeys C ≤ 2 ^ 33 := by
   unfold hiddenKeys
   omega
 
-/-- The error of the simulation claim in units of `2^-126`, for at most `2^126` tagged hash
+/-- The error of the simulation claim in units of `2^-127`, for at most `2^127` tagged hash
 calls. -/
-theorem simulationError_le (hn : C.n ≤ 32) {q : ℕ} (hq : q ≤ 2 ^ 126) :
-    simulationError C q ≤ (((hiddenKeys C + 3) / 4 + 1 : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 126 := by
+theorem simulationError_le (hn : C.n ≤ 32) {q : ℕ} (hq : q ≤ 2 ^ 127) :
+    simulationError C q ≤ (((hiddenKeys C + 3) / 4 + 1 : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 127 := by
   have hN := hiddenKeys_le hn
   unfold simulationError
   generalize hiddenKeys C = N at hN ⊢
-  have hnat : N * q + N ^ 2 ≤ ((N + 3) / 4 + 1) * 2 ^ 130 := by
-    have h1 : N * q ≤ N * 2 ^ 126 := Nat.mul_le_mul_left N hq
+  have hnat : N * q + N ^ 2 ≤ ((N + 3) / 4 + 1) * 2 ^ 129 := by
+    have h1 : N * q ≤ N * 2 ^ 127 := Nat.mul_le_mul_left N hq
     have h2 : N ^ 2 ≤ (2 ^ 33) ^ 2 := Nat.pow_le_pow_left hN 2
-    have h3 : N * 2 ^ 126 ≤ ((N + 3) / 4) * 2 ^ 130 := by
-      have : N ≤ (N + 3) / 4 * 16 := by omega
-      calc N * 2 ^ 126 ≤ (N + 3) / 4 * 16 * 2 ^ 126 := Nat.mul_le_mul_right _ this
-        _ = (N + 3) / 4 * 2 ^ 130 := by ring
-    have h4 : (2 ^ 33) ^ 2 ≤ 2 ^ 130 := by norm_num
-    calc N * q + N ^ 2 ≤ (N + 3) / 4 * 2 ^ 130 + 2 ^ 130 := by omega
-      _ = ((N + 3) / 4 + 1) * 2 ^ 130 := by ring
+    have h3 : N * 2 ^ 127 ≤ ((N + 3) / 4) * 2 ^ 129 := by
+      have : N ≤ (N + 3) / 4 * 4 := by omega
+      calc N * 2 ^ 127 ≤ (N + 3) / 4 * 4 * 2 ^ 127 := Nat.mul_le_mul_right _ this
+        _ = (N + 3) / 4 * 2 ^ 129 := by ring
+    have h4 : (2 ^ 33) ^ 2 ≤ 2 ^ 129 := by norm_num
+    calc N * q + N ^ 2 ≤ (N + 3) / 4 * 2 ^ 129 + 2 ^ 129 := by omega
+      _ = ((N + 3) / 4 + 1) * 2 ^ 129 := by ring
   rw [SufCma.mul_inv_two_pow]
-  have hpow : (2 : ℝ≥0∞) ^ 256 = ((2 ^ 126 : ℕ) : ℝ≥0∞) * ((2 ^ 130 : ℕ) : ℝ≥0∞) := by
+  have hpow : (2 : ℝ≥0∞) ^ 256 = ((2 ^ 127 : ℕ) : ℝ≥0∞) * ((2 ^ 129 : ℕ) : ℝ≥0∞) := by
     rw [Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat, ← pow_add]
   calc ((N * q + N ^ 2 : ℕ) : ℝ≥0∞) / 2 ^ 256
-      ≤ ((((N + 3) / 4 + 1) * 2 ^ 130 : ℕ) : ℝ≥0∞) / 2 ^ 256 := by gcongr
-    _ = (((N + 3) / 4 + 1 : ℕ) : ℝ≥0∞) / ((2 ^ 126 : ℕ) : ℝ≥0∞) := by
+      ≤ ((((N + 3) / 4 + 1) * 2 ^ 129 : ℕ) : ℝ≥0∞) / 2 ^ 256 := by gcongr
+    _ = (((N + 3) / 4 + 1 : ℕ) : ℝ≥0∞) / ((2 ^ 127 : ℕ) : ℝ≥0∞) := by
         rw [hpow, Nat.cast_mul]
         exact ENNReal.mul_div_mul_right _ _ (by positivity) (by simp)
 
@@ -126,16 +127,16 @@ theorem securitySlack_sub_one (r : ℕ) :
   unfold securitySlack slackTarget
   omega
 
-/-- A chance is at most `(q + slack) * 2^-126` for more than `2^126` hash calls. -/
-theorem one_le_bound {q : ℕ} (hq : 2 ^ 126 < q) (slack : ℕ) :
-    (1 : ℝ≥0∞) ≤ ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ 126 := by
-  have h2 : ((2 ^ 126 : ℕ) : ℝ≥0∞) ≤ q := by exact_mod_cast hq.le
-  calc (1 : ℝ≥0∞) = (2 : ℝ≥0∞) ^ 126 * (2 : ℝ≥0∞)⁻¹ ^ 126 := by
+/-- A chance is at most `(q + slack) * 2^-127` for more than `2^127` hash calls. -/
+theorem one_le_bound {q : ℕ} (hq : 2 ^ 127 < q) (slack : ℕ) :
+    (1 : ℝ≥0∞) ≤ ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ 127 := by
+  have h2 : ((2 ^ 127 : ℕ) : ℝ≥0∞) ≤ q := by exact_mod_cast hq.le
+  calc (1 : ℝ≥0∞) = (2 : ℝ≥0∞) ^ 127 * (2 : ℝ≥0∞)⁻¹ ^ 127 := by
         rw [← mul_pow, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_pow]
-    _ ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 126 := by
+    _ ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 127 := by
         gcongr
         exact_mod_cast h2
-    _ ≤ ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ 126 := by
+    _ ≤ ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ 127 := by
         gcongr
         exact le_self_add
 
@@ -143,15 +144,15 @@ theorem one_le_bound {q : ℕ} (hq : 2 ^ 126 < q) (slack : ℕ) :
 theorem reductionContractRom (hreal : RealIdentity C) (hbudget : DistinguisherBudget C) (hwin : StagedWin C)
     (hhash : ReductionHashBudget C) (hrequests : ReductionRequestBudget C) : ReductionContractRom C (simulator C) := by
   intro hA hB hn r _ q A hq hr
-  rcases le_or_gt q (2 ^ 126) with hsmall | hlarge
+  rcases le_or_gt q (2 ^ 127) with hsmall | hlarge
   · have hstaged := hA (q + r) (R A) (hhash q r A hq hr) (hrequests A)
     calc Tsig.advantage (schemeRom C) (randomOracleModel HashSpec) A
         = realProb (D A) := hreal A
       _ ≤ idealProb (D A) + simulationError C q := realLeIdeal hB hbudget hn q A hq
-      _ ≤ (((q + r : ℕ) : ℝ≥0∞) + slackTarget) * (2 : ℝ≥0∞)⁻¹ ^ 126 +
-            (((hiddenKeys C + 3) / 4 + 1 : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 126 :=
+      _ ≤ (((q + r : ℕ) : ℝ≥0∞) + slackTarget) * (2 : ℝ≥0∞)⁻¹ ^ 127 +
+            (((hiddenKeys C + 3) / 4 + 1 : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 127 :=
           add_le_add ((hwin A).trans hstaged) (simulationError_le hn hsmall)
-      _ = ((q : ℝ≥0∞) + (securitySlack C r - 1 : ℕ)) * (2 : ℝ≥0∞)⁻¹ ^ 126 := by
+      _ = ((q : ℝ≥0∞) + (securitySlack C r - 1 : ℕ)) * (2 : ℝ≥0∞)⁻¹ ^ 127 := by
           rw [securitySlack_sub_one]
           push_cast
           ring
@@ -181,13 +182,14 @@ theorem transferCost_le (hn : C.n ≤ 32) {r : ℕ} (hr : r ≤ 2 ^ 64) :
 theorem reductionContract (hrom : ReductionContractRom C (simulator C)) (hmapped : SchemeIsMapped C) (htransfer : GameTransfer)
     (hdealer : DealerCost C) (hreply : ReplyCost C) (hcheck : CheckCost C) : ReductionContract C (simulator C) := by
   intro hA hB hn r hr
-  have h := htransfer C _ (schemeRom C) r (securitySlack C r - 1) 126 _ _ _ (by norm_num)
+  have h := htransfer C _ (schemeRom C) r (securitySlack C r - 1) 127 _ _ _ (by norm_num)
     (hrom hA hB hn r hr) (hdealer hn) (hreply hn) (hcheck hn) (transferCost_le hn hr)
   have hslack : securitySlack C r - 1 + 1 = securitySlack C r := by
     unfold securitySlack
     omega
   rw [hslack] at h
-  show Tsig.StronglyUnforgeable (Tsig.schemeRpm C) (randomPermutationModel State) r (securitySlack C r) 126
+  show Tsig.StronglyUnforgeable (Tsig.schemeRpm C) (randomPermutationModel State) r
+    (securitySlack C r) 127
   rw [hmapped]
   exact h
 
@@ -225,9 +227,9 @@ theorem OpenStatements.reductionContract (h : OpenStatements C) : ReductionContr
   Reduction.reductionContract h.reductionContractRom h.schemeIsMapped h.gameTransfer h.dealerCost h.replyCost h.checkCost
 
 /-- **The end claim** from the open statements of the reduction contract, the simulation claim and
-the unforgeability theorem of the staged signer. -/
-theorem OpenStatements.stronglyUnforgeable (h : OpenStatements C) (hB : SimulationClaim C) :
-    ThresholdLeanXmssStronglyUnforgeable C :=
-  h.reductionContract LeanXmssStaged.CappedChain.stronglyUnforgeableA_coarse hB.forSigning
+the staged target at 127 bits. -/
+theorem OpenStatements.stronglyUnforgeable (h : OpenStatements C) (hB : SimulationClaim C)
+    (hA : TargetJoint) : ThresholdLeanXmssStronglyUnforgeable C 127 :=
+  h.reductionContract hA hB.forSigning
 
 end ThresholdLeanXmss.Reduction

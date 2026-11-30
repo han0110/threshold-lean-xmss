@@ -194,7 +194,7 @@ def securitySlack (C : Committee) (maxRequests : ℕ) : ℕ :=
 
 /-- Threshold leanXMSS is strongly unforgeable with adaptive corruption, at `bits` bits.
 
-The default of `bits` is 126, for at most 32 operators and at most `2^64` operator requests.
+The default of `bits` is 127, for at most 32 operators and at most `2^64` operator requests.
 
 The game is PRAWNS, Definition 3.2 and Figure 3, in the form of `SufCma` of EthLib.
 
@@ -224,8 +224,8 @@ The adaptations and their sources:
 * The committee is a parameter, and the bound is a fixed expression of the budgets.
   PRAWNS lets the adversary choose `n` and `t`, and it bounds PPT adversaries.
 * The note gives `n = 2t - 1` for its DKG configuration.
-  The caps of 32 operators and `2^64` requests and the level of 126 bits have no source. -/
-abbrev ThresholdLeanXmssStronglyUnforgeable (C : Committee) (bits : ℕ := 126) : Prop :=
+  The caps of 32 operators and `2^64` requests and the level of 127 bits have no source. -/
+abbrev ThresholdLeanXmssStronglyUnforgeable (C : Committee) (bits : ℕ := 127) : Prop :=
   C.n ≤ 32 → ∀ maxRequests ≤ 2 ^ 64,
     Tsig.StronglyUnforgeable (Tsig.schemeRpm C) (randomPermutationModel State) maxRequests
       (securitySlack C maxRequests) bits

@@ -50,7 +50,7 @@ Let `N = C(n, t - 1) + n^2` bound the hidden keys, which are the seeds of the te
 Then the adversary wins with probability at most
 
 ```text
-(q + 2^15 + 384 + r + ceil(N / 4) + 2) / 2^126
+(q + 2^15 + 384 + r + ceil(N / 4) + 2) / 2^127
 ```
 
 The calls of the dealer, of the operators and of the final verification are not in `q`.

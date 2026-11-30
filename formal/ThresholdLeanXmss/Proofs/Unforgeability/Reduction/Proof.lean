@@ -11,13 +11,15 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.SchemeMapped
 public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.Transfer
 public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.Cost
 public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.Proof
+public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.Joint.WinAnalysis
 
 /-!
 # The end theorem
 
-`openStatements` fills the 16 named statements of the reduction contract with their proofs. With
-`Tprf.simulationClaim` and the unforgeability theorem of the staged signer,
-`OpenStatements.stronglyUnforgeable` gives the end claim `ThresholdLeanXmssStronglyUnforgeable C`.
+`openStatements` fills the 16 named statements of the reduction contract with their proofs.
+With `Tprf.simulationClaim` and the staged target at 127 bits, `OpenStatements.stronglyUnforgeable`
+gives the end claim `ThresholdLeanXmssStronglyUnforgeable C 127`.
+The staged target follows from the aligned coupling `JointProgramAligned`.
 -/
 
 @[expose] public section
@@ -35,9 +37,12 @@ theorem openStatements (C : Committee) : OpenStatements C :=
     StagedRun.alternativeWins, @reductionHashBudget C, @reductionRequestBudget C, schemeIsMapped, gameTransfer,
     dealerCost C, replyCost C, checkCost C⟩
 
-/-- **The end claim** of threshold leanXMSS from the simulation claim, the reduction contract and
-the unforgeability theorem of the staged signer. -/
-theorem stronglyUnforgeable (C : Committee) : ThresholdLeanXmssStronglyUnforgeable C :=
+/-- **The end claim at 127 bits** of threshold leanXMSS from the aligned coupling of the staged
+signer, with the simulation claim and the reduction contract. -/
+theorem stronglyUnforgeable_of_jointProgramAligned (C : Committee)
+    (haligned : LeanXmssStaged.CappedChain.JointProgramAligned) :
+    ThresholdLeanXmssStronglyUnforgeable C 127 :=
   (openStatements C).stronglyUnforgeable (Tprf.simulationClaim C)
+    (LeanXmssStaged.CappedChain.targetJoint_of_jointProgramAligned haligned)
 
 end ThresholdLeanXmss.Reduction

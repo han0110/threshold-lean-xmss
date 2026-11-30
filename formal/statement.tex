@@ -306,7 +306,7 @@ The claim \lean{ThresholdLeanXmssStronglyUnforgeable} is in the random-permutati
 committee with $n\le32$ and an adaptive forger with at most $q$ own permutation calls and at most
 $r\le2^{64}$ requests to the operators. It wins with probability at most
 \[
- \boxed{\ (q+2^{15}+384+r+\lceil N/4\rceil+2)/2^{126}\ }.
+ \boxed{\ (q+2^{15}+384+r+\lceil N/4\rceil+2)/2^{127}\ }.
 \]
 \begin{itemize}
 \item Rejected and repeated requests also count in $r$.
@@ -324,7 +324,7 @@ Model & Random permutation & Random permutation \\
 Budget & Permutation calls of the adversary and at most $2^{32}$ signing requests & Permutation calls
 of the adversary and at most $r\le2^{64}$ operator requests \\
 \rowrule
-Bound & $(q+2^{10})/2^{127}$ & $(q+2^{15}+384+r+\lceil N/4\rceil+2)/2^{126}$, for $n\le32$ \\
+Bound & $(q+2^{10})/2^{127}$ & $(q+2^{15}+384+r+\lceil N/4\rceil+2)/2^{127}$, for $n\le32$ \\
 \rowrule
 Game & Generic game with one signer and a rule of use & Adaptive corruption, operators with
 state, and no rule of use \\
@@ -624,7 +624,7 @@ A5 & PRAWNS, Figure 3, line 8, needs $t>(n+|D|)/2$. & Line 8 fails for $n=2t-1$ 
 operator or more. \lean{stronglyUnforgeable} holds under rule 1 in place of line 8. \\
 \rowrule
 A7 & leanXMSS ends in the random-permutation model at 127 bits. & \lean{stronglyUnforgeable} is in
-the random-permutation model of EthLib, at 126 bits. \\
+the random-permutation model of EthLib, at 127 bits. \\
 \rowrule
 A8 & leanXMSS has one model of Keccak. & The setup fixes $\Th$, and \lean{stronglyUnforgeable} has
 Keccak-256 over a random permutation. Section~\ref{sec:chain} gives the step. \\
