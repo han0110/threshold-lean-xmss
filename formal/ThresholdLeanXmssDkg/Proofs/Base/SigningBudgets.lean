@@ -5,12 +5,7 @@ import ThresholdLeanXmssDkg.Proofs.Reduction
 /-!
 # The budgets of the signing proofs
 
-The forms of the signing claim that the proofs use. No end theorem is in this file, and
-`Statement.lean` does not import it.
-
-* `SigningOwnBudgetStatement` is `ThresholdLeanXmssStronglyUnforgeable` with the count as a predicate
-  (`IsQueryBoundP` of VCVio). `SigningOwnBudget.signingOwnBudget` proves it, and
-  `SigningStronglyUnforgeable.stronglyUnforgeable_iff` proves that the two are equivalent.
+The budgets of the signing that the proofs use.
 -/
 
 set_option autoImplicit false
@@ -46,13 +41,7 @@ path of its program and for every answer. A rejected round-2 request counts too.
 def HasSigningOwnBound (A : TsigAdversary C) (q : ℕ) : Prop :=
   ∀ pk top, IsQueryBoundP (A pk top) SigningOwnCounted q
 
-/-- The slack of `SigningOwnBudgetStatement`, in calls. It is equal to `securitySlack`. -/
+/-- The slack of the budget of the signing, in calls. -/
 def signingSlack : ℕ := 2 ^ 15 + 384
-
-/-- `ThresholdLeanXmssStronglyUnforgeable` with the budget `HasSigningOwnBound` and the bound
-`signingHashError (q + signingSlack)`. -/
-def SigningOwnBudgetStatement (C : Committee) : Prop :=
-  ∀ (A : TsigAdversary C) (q : ℕ), HasSigningOwnBound A q →
-    tsigAdvantage prims A ≤ signingHashError (q + signingSlack) + seedHitError C q + seedCollisionError C
 
 end ThresholdLeanXmss

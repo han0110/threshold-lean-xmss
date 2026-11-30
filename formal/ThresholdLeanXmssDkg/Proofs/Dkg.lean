@@ -1,4 +1,4 @@
-import ThresholdLeanXmssDkg.Proofs.Sign
+import ThresholdLeanXmssDkg.Proofs.Games
 
 /-!
 # The claims of the setup
@@ -23,6 +23,13 @@ variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algeb
 variable (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
 
 /-! ## The error terms of the setup -/
+
+/-- The probability `p` that one uniform digest is a codeword. -/
+def codewordProbability : ℝ :=
+  ((Finset.univ.filter fun x : Encoding => Codeword.sum x = targetSum).card : ℝ) / 2 ^ digestBits
+
+/-- The probability `(1 - p)^L` that `L` fresh random-oracle trials find no codeword. -/
+def searchFailure : ℝ := (1 - codewordProbability) ^ randomizerAttemptLimit
 
 /-- The number `C(n, t - 1)` of terms of a committee. -/
 def termCount (C : Committee) : ℕ := C.n.choose (C.t - 1)

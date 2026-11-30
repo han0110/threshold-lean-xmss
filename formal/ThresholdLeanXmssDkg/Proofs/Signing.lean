@@ -4,8 +4,7 @@ import ThresholdLeanXmssDkg.Proofs.Lemmas
 /-!
 # The signing
 
-`SigningCorrectnessStatement` follows from the honest run of `KeyGen` and of the signing (PRAWNS,
-Section 3.1).
+Lemmas on the honest run of `KeyGen` and of the signing (PRAWNS, Section 3.1).
 -/
 
 open OracleComp OracleSpec HashSig LeanXmss ENNReal Finset
@@ -1751,17 +1750,5 @@ theorem toReal_codewordP : codewordP.toReal = codewordProbability := by
 theorem toReal_failure : ((1 - codewordP) ^ randomizerAttemptLimit).toReal = searchFailure := by
   rw [ENNReal.toReal_pow, ENNReal.toReal_sub_of_le codewordP_le_one ENNReal.one_ne_top, toReal_codewordP,
     ENNReal.toReal_one, searchFailure]
-
-/-- Every signature of an honest quorum verifies, and the quorum fails with probability at most
-`2 · searchFailure`, from the two randomizer searches. -/
-theorem signingCorrectness (prims : Primitives) (C : Committee) : SigningCorrectnessStatement prims C := by
-  intro J e m
-  refine ⟨honestSigning_verifies prims J e m, ?_⟩
-  have hfin : (1 - codewordP) ^ randomizerAttemptLimit ≠ ⊤ :=
-    ENNReal.pow_ne_top (ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self)
-  calc (Pr{let r ← runWorld prims (honestSigning J e m)}[r.1 = none]).toReal
-      ≤ ((1 - codewordP) ^ randomizerAttemptLimit + (1 - codewordP) ^ randomizerAttemptLimit).toReal :=
-        ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hfin, hfin⟩) (honestSigning_fail prims J e m)
-    _ = 2 * searchFailure := by rw [ENNReal.toReal_add hfin hfin, toReal_failure]; ring
 
 end ThresholdLeanXmssSecurity

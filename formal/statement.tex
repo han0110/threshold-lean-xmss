@@ -76,8 +76,8 @@ Both run in \lean{world} with the fixed $\Th$ and AES, for a coalition fixed for
 keys.
 \item \lean{dkgCompleteness} compares the honest outputs with the earlier \lean{dealerDkg}, and
 \lean{dkgCorrectness} is about the earlier \lean{dkgTreeGame}.
-\item The forgery bound of the earlier \lean{tsigGame} in \lean{signingWorld} is no longer an end
-theorem. Its proof stays in \texttt{ThresholdLeanXmssDkg/Proofs/} until the next change removes it.
+\item The forgery bound of the earlier \lean{tsigGame} in \lean{signingWorld} is in commit
+\texttt{7ddf2f3}, and this tree has no forgery bound for that game.
 \item No theorem transports an adversary, its budgets and its success probability from the earlier
 \lean{tsigGame} to \lean{Tsig.game}. No theorem relates the outputs of the earlier dealer to
 \lean{Tsig.dealerKeyGen}, also not up to encoding.
@@ -759,7 +759,7 @@ and of two history or digest cells.
 
 \paragraph{Index of the symbols}
 The table maps each symbol to its Lean text. \lean{searchFailure} and \lean{codewordProbability}
-are definitions of the DKG side, in \texttt{ThresholdLeanXmssDkg/Proofs/Sign.lean}.
+are definitions of the DKG side, in \texttt{ThresholdLeanXmssDkg/Proofs/Dkg.lean}.
 {\footnotesize
 \begin{xltabular}{\textwidth}{@{}lX@{\quad}lX@{}}
 \toprule

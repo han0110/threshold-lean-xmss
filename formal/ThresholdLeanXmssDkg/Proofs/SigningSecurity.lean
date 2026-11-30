@@ -8,8 +8,6 @@ The keys and the game of the signing claim in the random-oracle model.
 
 * `KeyGen'` samples first on the free copy, which costs nothing and leaves the cache, so the game is
   an average over the keys (`tsigGame_eq`, `tsigAdvantage_eq`).
-* Two equal seeds or two equal pair keys cost `seedCollisionError` (`keyCollision_toReal_le`, from
-  `probEvent_keyCollision` of the threshold PRF proof).
 -/
 
 open OracleComp OracleSpec HashSig LeanXmss ENNReal
@@ -142,18 +140,6 @@ theorem collisionCount_le (C : Committee) :
   have hPP : P ^ 2 ≤ (C.n ^ 2) ^ 2 := Nat.pow_le_pow_left hP 2
   have hsq : (T + C.n ^ 2) ^ 2 = T ^ 2 + 2 * T * C.n ^ 2 + (C.n ^ 2) ^ 2 := by ring
   omega
-
-/-- Two equal seeds or two equal pair keys cost `seedCollisionError`. -/
-theorem keyCollision_toReal_le :
-    (Pr{let x : Keys3 C ← keyGen3}[KeyCollision x.2.1 x.2.2]).toReal ≤ seedCollisionError C := by
-  have h := probEvent_keyCollision (C := C)
-  have h' : Pr{let x : Keys3 C ← keyGen3}[KeyCollision x.2.1 x.2.2] ≤
-      (((C.n.choose (C.t - 1)).choose 2 + (C.n.choose 2).choose 2 : ℕ) : ℝ≥0∞) / 2 ^ 256 := by
-    rw [ENNReal.div_eq_inv_mul, mul_comm]
-    exact h
-  refine (toReal_le_div h').trans ?_
-  unfold seedCollisionError
-  exact div_le_div_of_nonneg_right (by exact_mod_cast collisionCount_le C) (by positivity)
 
 /-! ## The stage interface -/
 

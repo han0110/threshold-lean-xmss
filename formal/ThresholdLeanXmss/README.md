@@ -116,8 +116,8 @@ Its cost bound is proved, and its win bound needs `SharedStep`.
 
 ## What is not proved
 
-- The forgery bound for the earlier `tsigGame` in `signingWorld` is no longer an end theorem.
-  Its proof stays in `ThresholdLeanXmssDkg/Proofs/` until the next change removes it.
+- This tree has no forgery bound for the earlier `tsigGame` in `signingWorld`.
+  That bound and its proof are in commit `7ddf2f3`.
 - No theorem transports an adversary, its budgets and its success probability from the earlier `tsigGame` to `Tsig.game`.
 - No theorem relates the outputs of the earlier dealer to `Tsig.dealerKeyGen`, also not up to encoding.
 - The hop `SharedStep` is open, so the win bound of `dkgSecurityPreservation` is conditional.
