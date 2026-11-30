@@ -4,7 +4,7 @@ Lean 4 statements and proofs of the security claims of threshold leanXMSS. Four 
 
 ## The claims
 
-The structure `Theorems` in [Statement.lean](./ThresholdLeanXmss/Statement.lean) has five fields. Each field is a game with a fixed bound. [statement.tex](./statement.tex) is the guide to the claims.
+The structure `Theorems` in [Statement.lean](./ThresholdLeanXmssDkg/Proofs/Statement.lean) has five fields. Each field is a game with a fixed bound. [statement.tex](./statement.tex) is the guide to the claims.
 
 | Field | Claim | Model in the papers | State |
 | --- | --- | --- | --- |
@@ -87,15 +87,15 @@ The dashed box is the end-to-end bound of `dkgTsigGame`.
 
 | File | Content |
 | --- | --- |
-| [ThresholdLeanXmss/Statement.lean](./ThresholdLeanXmss/Statement.lean) | The bundle `Theorems` of the five claims. The entry file. |
-| [ThresholdLeanXmss/Sign.lean](./ThresholdLeanXmss/Sign.lean) | The two signing claims with their adaptations of the papers |
-| [ThresholdLeanXmss/Dkg.lean](./ThresholdLeanXmss/Dkg.lean) | The error terms and the three claims of the setup with their adaptations of the papers |
-| [ThresholdLeanXmss/Games.lean](./ThresholdLeanXmss/Games.lean) | `world`, `signingWorld`, the real execution, `tsigGame`, `dkgTsigGame`, `dkgTreeGame`, `honestDkg` and `dealerDkg` |
-| [ThresholdLeanXmss/Reduction.lean](./ThresholdLeanXmss/Reduction.lean) | `dkgReduction`, the named forger of `dkgSecurityPreservation` |
-| [ThresholdLeanXmss/Scheme.lean](./ThresholdLeanXmss/Scheme.lean) | The protocol, the oracles, the network and the dealer `dealerKeyGen` |
-| [ThresholdLeanXmssSecurity.lean](./ThresholdLeanXmssSecurity.lean) | The root of the proof library. It has `theorems_of_sharedStep`, and it checks the axioms of that theorem and of the four proved field theorems. |
-| [ThresholdLeanXmssSecurity/Proof/](./ThresholdLeanXmssSecurity/Proof/) | The proofs |
-| [ThresholdLeanXmssSecurity/Base/](./ThresholdLeanXmssSecurity/Base/) | The definitions that the proofs use and that the statement layer does not hold, with the functionalities of GS20 in `Functionalities.lean` |
+| [ThresholdLeanXmssDkg/Proofs/Statement.lean](./ThresholdLeanXmssDkg/Proofs/Statement.lean) | The bundle `Theorems` of the five claims. The entry file. |
+| [ThresholdLeanXmssDkg/Proofs/Sign.lean](./ThresholdLeanXmssDkg/Proofs/Sign.lean) | The two signing claims with their adaptations of the papers |
+| [ThresholdLeanXmssDkg/Proofs/Dkg.lean](./ThresholdLeanXmssDkg/Proofs/Dkg.lean) | The error terms and the three claims of the setup with their adaptations of the papers |
+| [ThresholdLeanXmssDkg/Proofs/Games.lean](./ThresholdLeanXmssDkg/Proofs/Games.lean) | `world`, `signingWorld`, the real execution, `tsigGame`, `dkgTsigGame`, `dkgTreeGame`, `honestDkg` and `dealerDkg` |
+| [ThresholdLeanXmssDkg/Proofs/Reduction.lean](./ThresholdLeanXmssDkg/Proofs/Reduction.lean) | `dkgReduction`, the named forger of `dkgSecurityPreservation` |
+| [ThresholdLeanXmssDkg/Scheme.lean](./ThresholdLeanXmssDkg/Scheme.lean) | The protocol, the oracles, the network and the dealer `dealerKeyGen` |
+| [ThresholdLeanXmssDkg/Proofs.lean](./ThresholdLeanXmssDkg/Proofs.lean) | The root of the proof library. It has `theorems_of_sharedStep`. A CI step checks the axioms of that theorem and of the four proved field theorems. |
+| [ThresholdLeanXmssDkg/Proofs/](./ThresholdLeanXmssDkg/Proofs/) | The proofs |
+| [ThresholdLeanXmssDkg/Proofs/Base/](./ThresholdLeanXmssDkg/Proofs/Base/) | The definitions that the proofs use and that the statement layer does not hold, with the functionalities of GS20 in `Functionalities.lean` |
 | [statement.tex](./statement.tex) | The guide to the claims |
 | [doc/model.md](./doc/model.md) | The model of the five claims |
 | [doc/differences.md](./doc/differences.md) | Each difference to GS20, PRAWNS, the note, leanXMSS and Gurkan and others |
@@ -104,7 +104,7 @@ The dashed box is the end-to-end bound of `dkgTsigGame`.
 
 ```sh
 cd formal
-lake build   # build both default targets, ThresholdLeanXmss and ThresholdLeanXmssSecurity
+lake build   # build both default targets, ThresholdLeanXmssDkg and ThresholdLeanXmssDkgProofs
 ```
 
 The root module fails the build unless the four proved field theorems and `theorems_of_sharedStep` depend only on `propext`, `Classical.choice` and `Quot.sound`.

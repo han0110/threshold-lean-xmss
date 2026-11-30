@@ -80,7 +80,7 @@ The next numbers illustrate the bound and are no claim. Take $t=3$, $n=5$ and a 
 
 The theorem `dkgCorrectness` proves the bound `dkgCorrectnessError` plus `streamAdvantage` of `dkgTreeGame` for the whole game. No proof accounts for the whole game for the bound of `dkgSecurityPreservation` on the win probability yet.
 
-The proof of `dkgSecurityPreservation` is a chain of 13 hops (`Proof/DkgSecurity/Shared/Hops.lean`). Twelve hops are theorems. The theorem `DkgSecurityProof.dkgSecurityPreservation_of_leaves` gives the field from the open hop `SharedStep`.
+The proof of `dkgSecurityPreservation` is a chain of 13 hops (`ThresholdLeanXmssDkg/Proofs/SecurityPreservation/Shared/Hops.lean`). Twelve hops are theorems. The theorem `DkgSecurityProof.dkgSecurityPreservation_of_leaves` gives the field from the open hop `SharedStep`.
 
 The theorem `theorems_of_sharedStep` of the root module gives the bundle `Theorems` from the same hop.
 

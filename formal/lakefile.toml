@@ -1,6 +1,6 @@
 name = "threshold-lean-xmss-security"
 version = "0.1.0"
-defaultTargets = ["ThresholdLeanXmss", "ThresholdLeanXmssSecurity"]
+defaultTargets = ["ThresholdLeanXmssDkg", "ThresholdLeanXmssDkgProofs"]
 
 [[require]]
 name = "VCVio"
@@ -19,12 +19,15 @@ name = "EthLib"
 git = "https://github.com/ethereum/EthLib"
 rev = "48a333a413f3337a7e463096c6f38a4fee3be8c1"
 
+# The DKG on the earlier scheme, on the leanXMSS statement of leanVM.
 [[lean_lib]]
-name = "ThresholdLeanXmss"
+name = "ThresholdLeanXmssDkg"
 
+# The games, the claims and the proofs of the DKG. Lake gives a module to the last library whose
+# roots match it, so this library stays after `ThresholdLeanXmssDkg`.
 [[lean_lib]]
-name = "ThresholdLeanXmssSecurity"
-globs = ["ThresholdLeanXmssSecurity.*"]
+name = "ThresholdLeanXmssDkgProofs"
+roots = ["ThresholdLeanXmssDkg.Proofs"]
 # This linter computes the normal form of the type of each bound variable. It gives no warning in the
 # proofs and costs up to half of the build time of a large module. The editor still runs it.
 weakLeanArgs = ["-Dlinter.constructorNameAsVariable=false"]

@@ -23,37 +23,77 @@ jobs:
       - name: Forbid kernel-skipping options in the lakefile
         run: |
           ! grep -nE 'skipKernelTC|debug\.' formal/lakefile.toml
-      # The statement layer imports nothing of the proof library, so a proof cannot change a claim.
-      - name: Keep the statement apart from the proofs
+      # The library code imports no proof, so a proof cannot change a definition.
+      - name: Keep the library code apart from the proofs
         run: |
-          ! grep -rnE '^(public )?(meta )?import ThresholdLeanXmssSecurity' formal/ThresholdLeanXmss formal/ThresholdLeanXmss.lean
+          ! grep -rnE --include='*.lean' --exclude-dir=Proofs --exclude=Proofs.lean '^\s*(public\s+)?(meta\s+)?import\s+(all\s+)?ThresholdLeanXmssDkg\.Proofs' \
+            formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
       # The action installs the toolchain of `formal/lean-toolchain`, fetches the Mathlib cache and runs `lake build`
-      # on the default targets `ThresholdLeanXmss` (the statement layer) and `ThresholdLeanXmssSecurity` (the proof
-      # library). The build elaborates each module and the `#guard_msgs` checks of the root module of the proofs.
-      # It uses the manifest of the repository and does not run `lake update`.
+      # on the default targets, the DKG library `ThresholdLeanXmssDkg` and its proofs `ThresholdLeanXmssDkgProofs`. It
+      # uses the manifest of the repository and does not run `lake update`.
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: formal
+      # Lean parses the header of each file, so an import that spans lines or follows a comment is checked too.
+      # The library code imports no module of a `Proofs` folder, the signing and the DKG import nothing of each
+      # other, and only the tests import the signing.
+      - name: Check the parsed imports against the library roots
+        working-directory: formal
+        run: |
+          python3 -I - <<'PY'
+          import json, pathlib, subprocess
+          roots = ('ThresholdLeanXmss', 'ThresholdLeanXmssDkg', 'ThresholdLeanXmssTest')
+          files = sorted(str(p) for root in roots
+                         for p in [pathlib.Path(root + '.lean'), *pathlib.Path(root).rglob('*.lean')] if p.exists())
+          out = subprocess.run(['lake', 'env', 'lean', '--deps-json', *files], capture_output=True, text=True, check=True)
+          entries = json.loads(out.stdout)['imports']
+          assert len(entries) == len(files)
+
+          def place(module):
+              parts = module.split('.')
+              if parts[0] not in roots:
+                  return None
+              return parts[0], parts[0] != 'ThresholdLeanXmssTest' and parts[1:2] == ['Proofs']
+
+          bad = []
+          for file, entry in zip(files, entries):
+              assert not entry['errors'], (file, entry['errors'])
+              root, proof = place(file[:-len('.lean')].replace('/', '.'))
+              for module in (i['module'] for i in entry['result']['imports']):
+                  other = place(module)
+                  if root != 'ThresholdLeanXmssTest' and not proof and 'Proofs' in module.split('.'):
+                      bad.append(f'{file}: library code imports the proof module {module}')
+                  if other and other[0] != root and (root, other[0]) != ('ThresholdLeanXmssTest', 'ThresholdLeanXmss'):
+                      bad.append(f'{file}: imports {module} across the roots')
+          print('\n'.join(bad))
+          raise SystemExit(1 if bad else 0)
+          PY
       # The scan is the one of leanVM, from the package that Lake fetched at the pinned revision. It finds a `sorry`,
-      # an `axiom` or a `native_decide` in each file of both libraries, also in a file that no proved theorem reaches.
+      # an `axiom` or a `native_decide` in each file of each library, also in a file that no proved theorem reaches.
       - name: Forbid proof escapes
         run: |
-          python3 -I formal/.lake/packages/lean-xmss-security/formal/tools/escape-scan.py formal/ThresholdLeanXmss formal/ThresholdLeanXmss.lean formal/ThresholdLeanXmssSecurity formal/ThresholdLeanXmssSecurity.lean
-      # The root module of the proofs guards the axiom list of each proved theorem with `#guard_msgs`. This step asks
-      # again from outside, against the list of this file.
+          python3 -I formal/.lake/packages/lean-xmss-security/formal/tools/escape-scan.py \
+            formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
+      # Each of the five theorems depends only on `propext`, `Classical.choice` and `Quot.sound`.
       - name: Check the axiom footprint
         working-directory: formal
         run: |
-          theorems="SigningStronglyUnforgeable.stronglyUnforgeable signingCorrectness dkgCompleteness dkgCorrectness theorems_of_sharedStep"
-          { echo 'import ThresholdLeanXmssSecurity'; for t in $theorems; do echo "#print axioms ThresholdLeanXmssSecurity.$t"; done; } \
-            > "$RUNNER_TEMP/axioms.lean"
-          lake env lean "$RUNNER_TEMP/axioms.lean" | tee "$RUNNER_TEMP/axioms.txt"
-          # Lean wraps a long line, so the check reads the output with each run of white space as one space.
-          tr -s '[:space:]' ' ' < "$RUNNER_TEMP/axioms.txt" > "$RUNNER_TEMP/axioms-flat.txt"
-          for t in $theorems; do
-            grep -qF "'ThresholdLeanXmssSecurity.$t' depends on axioms: [propext, Classical.choice, Quot.sound]" \
-              "$RUNNER_TEMP/axioms-flat.txt"
-          done
+          # `check axioms modules theorem...` needs the exact axiom list `axioms` for each theorem.
+          check() {
+            axioms="$1"; modules="$2"; shift 2
+            { for m in $modules; do echo "import $m"; done; for t in "$@"; do echo "#print axioms $t"; done; } \
+              > "$RUNNER_TEMP/axioms.lean"
+            lake env lean "$RUNNER_TEMP/axioms.lean" | tee -a "$RUNNER_TEMP/axioms.txt"
+            # Lean wraps a long line, so the check reads the output with each run of white space as one space.
+            tr -s '[:space:]' ' ' < "$RUNNER_TEMP/axioms.txt" > "$RUNNER_TEMP/axioms-flat.txt"
+            for t in "$@"; do
+              grep -qF "'$t' depends on axioms: [$axioms]" "$RUNNER_TEMP/axioms-flat.txt"
+            done
+          }
+          standard='propext, Classical.choice, Quot.sound'
+          check "$standard" ThresholdLeanXmssDkg.Proofs ThresholdLeanXmssSecurity.SigningStronglyUnforgeable.stronglyUnforgeable \
+            ThresholdLeanXmssSecurity.signingCorrectness ThresholdLeanXmssSecurity.dkgCompleteness \
+            ThresholdLeanXmssSecurity.dkgCorrectness ThresholdLeanXmssSecurity.theorems_of_sharedStep
       - uses: actions/upload-artifact@v7
         with:
           name: threshold-lean-xmss-axioms
