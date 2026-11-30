@@ -13,6 +13,12 @@ git = "https://github.com/leanEthereum/leanVM.git"
 rev = "fdb317982286422300def1519931e090a5a3d32b"
 subDir = "formal/lean_xmss"
 
+# EthLib requires VCVio `v4.36.0`. The VCVio pin above wins, and EthLib builds against it.
+[[require]]
+name = "EthLib"
+git = "https://github.com/ethereum/EthLib"
+rev = "48a333a413f3337a7e463096c6f38a4fee3be8c1"
+
 [[lean_lib]]
 name = "ThresholdLeanXmss"
 
