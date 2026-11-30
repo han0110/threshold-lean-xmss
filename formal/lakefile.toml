@@ -1,6 +1,6 @@
 name = "threshold-lean-xmss-security"
 version = "0.1.0"
-defaultTargets = ["ThresholdLeanXmssDkg", "ThresholdLeanXmssDkgProofs"]
+defaultTargets = ["ThresholdLeanXmssProofs", "ThresholdLeanXmssDkg", "ThresholdLeanXmssDkgProofs"]
 
 [[require]]
 name = "VCVio"
@@ -18,6 +18,16 @@ subDir = "formal/lean_xmss"
 name = "EthLib"
 git = "https://github.com/ethereum/EthLib"
 rev = "48a333a413f3337a7e463096c6f38a4fee3be8c1"
+
+# The proofs of the signing, on leanXMSS of EthLib.
+[[lean_lib]]
+name = "ThresholdLeanXmssProofs"
+roots = ["ThresholdLeanXmss.Proofs"]
+
+# The controls and the test vectors of the signing. They are outside the default targets.
+[[lean_lib]]
+name = "ThresholdLeanXmssTest"
+globs = ["ThresholdLeanXmssTest.+"]
 
 # The DKG on the earlier scheme, on the leanXMSS statement of leanVM.
 [[lean_lib]]

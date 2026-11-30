@@ -23,14 +23,27 @@ jobs:
       - name: Forbid kernel-skipping options in the lakefile
         run: |
           ! grep -nE 'skipKernelTC|debug\.' formal/lakefile.toml
-      # The library code imports no proof, so a proof cannot change a definition.
-      - name: Keep the library code apart from the proofs
+      # The library code imports no proof, so a proof cannot change a definition. The signing and the DKG import
+      # nothing of each other, because one environment cannot hold both schemes. No library imports the tests.
+      - name: Keep the library code apart from the proofs, and the two sides apart
         run: |
-          ! grep -rnE --include='*.lean' --exclude-dir=Proofs --exclude=Proofs.lean '^\s*(public\s+)?(meta\s+)?import\s+(all\s+)?ThresholdLeanXmssDkg\.Proofs' \
+          import='^\s*(public\s+)?(meta\s+)?import\s+(all\s+)?'
+          if grep -rnE --include='*.lean' --exclude-dir=Proofs --exclude=Proofs.lean "${import}ThresholdLeanXmss(Dkg)?\.Proofs" \
+            formal/ThresholdLeanXmss formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
+          then exit 1; fi
+          if grep -rnE --include='*.lean' "${import}ThresholdLeanXmssDkg" \
+            formal/ThresholdLeanXmss formal/ThresholdLeanXmssTest
+          then exit 1; fi
+          if grep -rnE --include='*.lean' "${import}ThresholdLeanXmss(Test)?(\.|\s*$)" \
             formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
+          then exit 1; fi
+          if grep -rnE --include='*.lean' "${import}ThresholdLeanXmssTest" \
+            formal/ThresholdLeanXmss formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
+          then exit 1; fi
       # The action installs the toolchain of `formal/lean-toolchain`, fetches the Mathlib cache and runs `lake build`
-      # on the default targets, the DKG library `ThresholdLeanXmssDkg` and its proofs `ThresholdLeanXmssDkgProofs`. It
-      # uses the manifest of the repository and does not run `lake update`.
+      # on the default targets: the signing proofs `ThresholdLeanXmssProofs`, and the DKG library `ThresholdLeanXmssDkg`
+      # with its proofs `ThresholdLeanXmssDkgProofs`. It uses the manifest of the repository and does not run
+      # `lake update`.
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: formal
@@ -68,13 +81,19 @@ jobs:
           print('\n'.join(bad))
           raise SystemExit(1 if bad else 0)
           PY
+      # The controls and the test vectors are outside the default targets.
+      - name: Build the controls and the test vectors
+        working-directory: formal
+        run: lake build ThresholdLeanXmssTest
       # The scan is the one of leanVM, from the package that Lake fetched at the pinned revision. It finds a `sorry`,
       # an `axiom` or a `native_decide` in each file of each library, also in a file that no proved theorem reaches.
       - name: Forbid proof escapes
         run: |
           python3 -I formal/.lake/packages/lean-xmss-security/formal/tools/escape-scan.py \
+            formal/ThresholdLeanXmss formal/ThresholdLeanXmssTest \
             formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
-      # Each of the five theorems depends only on `propext`, `Classical.choice` and `Quot.sound`.
+      # Each of the five theorems depends only on `propext`, `Classical.choice` and `Quot.sound`, and each lemma of the
+      # tests on its own list. Each side runs in its own Lean process, because one environment cannot import both.
       - name: Check the axiom footprint
         working-directory: formal
         run: |
@@ -94,6 +113,10 @@ jobs:
           check "$standard" ThresholdLeanXmssDkg.Proofs ThresholdLeanXmssSecurity.SigningStronglyUnforgeable.stronglyUnforgeable \
             ThresholdLeanXmssSecurity.signingCorrectness ThresholdLeanXmssSecurity.dkgCompleteness \
             ThresholdLeanXmssSecurity.dkgCorrectness ThresholdLeanXmssSecurity.theorems_of_sharedStep
+          check "$standard" "ThresholdLeanXmssTest.Staged.EndpointClassifyTest \
+              ThresholdLeanXmssTest.Staged.EndpointMutants" \
+            LeanXmssStaged.CappedChain.not_signedSource_lowered \
+            LeanXmssStaged.CappedChain.treeStep_at_start
       - uses: actions/upload-artifact@v7
         with:
           name: threshold-lean-xmss-axioms
