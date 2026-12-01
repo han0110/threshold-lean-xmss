@@ -810,7 +810,7 @@ A batch of 128 chains has $L = 72$ AND layers and $m = 24$ halvings. Its check c
 
 A commitment batch has 24 AND layers and 76 (peer) or 100 (collector) rounds, also with the top randomizer value. The PRSS setup adds 3 rounds and $32 (s + 3) + 16$ bytes from $P_i$ to each $P_j$ per ceremony, for $s$ shared terms. So a bottom tree pays it twice, once for its tree and once for the signature of its root.
 
-The seed generation, the top tree and each bottom tree end with one vote round, as 3.3 describes. A vote is 40 bytes from $P_i$ to each $P_j$, and the two frame headers of its channel add 32 bytes. So the seed generation takes 4 rounds in the place of 3. The hash of the public result of a bottom tree, about 186 MB, takes about 0.2 s on the CPU of the benchmark, against about 1,100 s for the tree at 2-of-3.
+The seed generation, the top tree and each bottom tree end with one vote round, as 3.3 describes. A vote is 40 bytes from $P_i$ to each $P_j$, and the two frame headers of its channel add 32 bytes. So the seed generation takes 4 rounds in the place of 3. The hash of the public result of a bottom tree, about 184 MB, takes about 0.2 s on the CPU of the benchmark, against about 1,100 s for the tree at 2-of-3.
 
 The AND layers dominate the bandwidth.
 
@@ -880,14 +880,15 @@ The seed generation and each whole run of a tree end with one vote on an assumed
 1. $P_i$ broadcasts $`h_i = H(\texttt{"thlxmss-vote"} \,\Vert\, \mathrm{kind} \,\Vert\, \mathrm{result}_i)`$, or the empty vote if its ceremony fails or passes `--time-limit`.
 2. $P_i$ writes its output files only if each $h_j$ equals $h_i$. An empty vote stops the ceremony of each operator.
 
-| ceremony        | public result in the vote                     |
-| --------------- | --------------------------------------------- |
-| seed generation | $P$                                           |
-| top tree        | the leaves of the top tree and the public key |
-| bottom tree $b$ | $b$ and the tree file                         |
+| ceremony        | public result in the vote                                               |
+| --------------- | ----------------------------------------------------------------------- |
+| seed generation | $P$                                                                     |
+| top tree        | the leaves of the top tree and the root                                 |
+| bottom tree $b$ | $b$, the rows of `cpk`, the commitments, the root and the top signature |
 
 - The vote adapts [GL05, Section 1.5](https://eprint.iacr.org/2002/040), with a hash in the place of a bit, and the abort message of [GS20, Prot. 6](https://eprint.iacr.org/2020/134).
 - With the broadcast channel, all honest operators commit the same result or all abort, unless $H$ collides.
+- All operators of a ceremony must run the same version of the code. Two versions with different vote contents give different votes, so the ceremony aborts at the vote.
 - The proof of concept has no broadcast channel and no clock for its rounds, and no proof covers that.
 - The Lean claims have the vote, with the differences of rows B24 to B30 of [`formal/doc/differences.md`](../formal/doc/differences.md).
 
