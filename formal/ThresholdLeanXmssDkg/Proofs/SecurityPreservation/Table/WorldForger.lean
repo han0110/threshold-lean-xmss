@@ -1,23 +1,25 @@
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Table.SetupFrame
+module
+
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Table.SetupFrame
 
 /-!
 # The forger of the setup in the world
 
-`forgerWorldGame` is `tsigGame (dkgReduction …)` with the table of the forger moved into the world.
-
-* A call of `A` goes to the counted copy, and a call of `H` of `A` in a setup domain also goes into
-  the log of the setup calls.
-* A call of an emulated operator goes to the free copy, where `streamWorld` answers a stream under a
-  hidden key with a random function.
-* A write of the forger is a programming query.
-* A query to `tsigGame` is a step of `tsigOracles` on the state of the signing game.
-
-`bodyR` is the body of `dkgReduction` on its table, and `bodyW` is the same code in the world.
+`forgerWorldGame` is the signing game of `reductionIn` with the tables of the forger moved into the
+world. A call of `A` goes to the counted copy and a call of an emulated operator to the free copy.
+A write of the forger is a programming query. `bodyR` is the body of `reductionIn` on its tables,
+and `bodyW` is the same code in the world.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open ThresholdLeanXmss.Reduction.MapMonad (mapHash)
+open ThresholdLeanXmssSecurity.DkgCorrectnessProof
+open ThresholdLeanXmssSecurity.DkgCorrectnessProof.GameCount (Only onlyVal)
 
 noncomputable section
 
@@ -25,116 +27,120 @@ namespace ThresholdLeanXmssSecurity.DkgSecurityProof
 
 attribute [local instance] Classical.propDecidable
 
-variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} (prims : Primitives hs C)
 
 /-! ## The operations in the world -/
 
 /-- The world of the forger. The state is the log of the setup calls of `A` and the state of the
-signing game. -/
-abbrev WorldM (C : Committee) := StateT (CallLog C) (StateT (TsigState C) (OracleComp (WorldSpec C)))
+signing phase. -/
+abbrev WorldM (hs : OracleSpec ι) (C : Committee) :=
+  StateT (CallLog hs) (StateT (TsigState C) (OracleComp (WorldSpec (RoSpec hs C))))
 
 /-- A computation of the world in the world of the forger. -/
-def toWorld {α : Type} (oa : OracleComp (WorldSpec C) α) : WorldM C α := StateT.lift (StateT.lift oa)
+def toWorld {α : Type} (oa : OracleComp (WorldSpec (RoSpec hs C)) α) : WorldM hs C α :=
+  StateT.lift (StateT.lift oa)
 
-/-- A call of `A` in the world, as `adversaryCall`. -/
-def worldAdversaryCall : QueryImpl (LocalSpec C) (WorldM C) := fun t =>
+/-- A call of `A` in the world, as `streamCall true`. -/
+def worldAdversaryCall : QueryImpl (LocalSpec hs C) (WorldM hs C) := fun t =>
   match t with
   | .inr (.inl q) =>
-      if isSetupQuery q then do
-        let y : HashOutput ← toWorld (worldRoles.adversary (liftComp (hashQuery q) (LocalSpec C)))
-        modify fun log : CallLog C => log ++ [(q, y)]
+      if isSetupCell prims q then do
+        let y : hs.Range q ← toWorld (worldRoles.adversary (OracleComp.lift
+          (OracleSpec.query (spec := LocalSpec hs C) (.inr (.inl q)))))
+        modify fun log : CallLog hs => log ++ [⟨q, y⟩]
         pure y
-      else toWorld (worldRoles.adversary (liftComp (hashQuery q) (LocalSpec C)))
+      else toWorld (worldRoles.adversary (OracleComp.lift
+        (OracleSpec.query (spec := LocalSpec hs C) (.inr (.inl q)))))
   | t => toWorld (worldRoles.adversary (OracleComp.lift (OracleSpec.query t)))
 
-/-- A call of an emulated operator in the world, as `honestCall`. -/
-def worldHonestCall : QueryImpl (LocalSpec C) (WorldM C) := fun t =>
+/-- A call of an emulated operator in the world, as `streamCall false`. -/
+def worldHonestCall : QueryImpl (LocalSpec hs C) (WorldM hs C) := fun t =>
   toWorld (worldRoles.honest (OracleComp.lift (OracleSpec.query t)))
 
-/-- `A` and the emulated operators in the world, as `reductionRoles`. -/
-def forgerWorldRoles : Roles C (WorldM C) :=
-  ⟨fun oa => simulateQ worldAdversaryCall oa, fun oa => simulateQ worldHonestCall oa⟩
+/-- `A` and the emulated operators in the world, as `ForgerWorld.roles`. -/
+def forgerWorldRoles : Roles (RoSpec hs C) (WorldM hs C) :=
+  ⟨fun oa => simulateQ (worldAdversaryCall prims) oa, fun oa => simulateQ worldHonestCall oa⟩
 
-/-- A write in the world, as `writeTable`. -/
-def worldWrite (q : Query C) (value : HashOutput) : WorldM C Unit := do
-  let _ ← toWorld (program q value)
+/-- A write of a derived key in the world, as `writeDerived`. -/
+def worldWrite (q : SetupQuery C) (value : Seed) : WorldM hs C Unit := do
+  let _ ← toWorld (programSeed prims q value)
   pure ()
 
-/-- A query to the signing oracles in the world, as `tsigCall`. -/
-def worldTsig (dealt : Dealt C (OracleComp (WorldSpec C))) (q : TsigQuery C) : WorldM C (TsigSpec C q) :=
-  StateT.lift (tsigOracles (fun oa => SigningCoreProof.honestLift oa) dealt q)
+/-- The hash of the signing game, on the free copy. -/
+def worldHash : Tsig.Hash C (OracleComp (WorldSpec (RoSpec hs C))) :=
+  mapHash free prims.hash.toHash
+
+/-- A request to the signing oracles in the world, as `operatorCall`. -/
+def worldTsig (dealt : Dealt C (OracleComp (WorldSpec (RoSpec hs C)))) (request : Tsig.Request C) :
+    WorldM hs C (Tsig.OperatorSpec C request) :=
+  StateT.lift (tsigOracles (worldHash prims) dealt request)
 
 /-! ## The forger in the world -/
 
-variable (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ) (aes : Aes)
-  (D : C.Coalition)
+variable {E : Type} [Field E] [Algebra Bit E] (K : Constants C E) (circuits : Circuits)
+  (settings : Settings) (runLimit : ℕ) (D : C.Coalition)
 
-/-- `seedGenEmulation` in the world. -/
-def seedGenWorld (parameter : PublicParameter) (corrupt : C.Party → Option (Keys C))
-    (net : Adversary C E Unit PEmpty PEmpty) : WorldM C (net.State × (C.Party → Option (Keys C))) := do
-  let Ro := forgerWorldRoles (C := C)
-  let state ← Ro.adversary (net.start (corruptInputs D fun _ => ()) [])
-  let parts ← Ro.honest (liftComp (OverPermutation.sequenceFin fun (_ : C.Party) => (sampleParts : ProbComp (Parts C))) _)
-  let steps ← startSteps Ro D fun i => (seedGenWith i (parts i) : PartyM C E RealSpec (Keys C))
-  let (state, steps, sent) ← stepRound Ro D net noFunctionality state steps
-  let log ← get
-  let firstHonest := fun (S : Finset C.Party) => (C.parties.find? fun i => i ∈ S ∧ i ∉ D.1).getD (firstParty C)
-  let view := fun (i j : C.Party) =>
-    if j ∈ D.1 then readReveal .seedGen (extractReveal .seedGen log sent j i) i j else parts j
-  let high ← Ro.honest (liftComp ($ᵗ HashOutput) _)
-  worldWrite (.derive .seedGen .parameter (C.parties.map fun j => (view (firstHonest Finset.univ) j).parameter))
-    (high >>> digestBits <<< digestBits ||| parameter.setWidth 256)
+/-- `programKeys` in the world. -/
+def programKeysW (publicParam : PublicParam) (corrupt : C.Party → Option (Tsig.Keys C))
+    (high : Seed) (view : C.Party → C.Party → Parts C) : WorldM hs C Unit := do
+  let firstHonest := fun (S : Finset C.Party) => (C.parties.find? fun i => i ∈ S ∧ i ∉ D.1).getD
+      (firstParty C)
+  worldWrite prims (.derive .seedGen .parameter
+    (C.parties.map fun j => (view (firstHonest Finset.univ) j).parameter))
+    ⟨publicParam.lo, publicParam.hi, high.w2, high.w3⟩
   for T in C.terms do
     match C.parties.find? fun j => j ∈ D.1 ∧ j ∈ C.holders T with
     | some j =>
-        worldWrite (.derive .seedGen .term ((C.parties.filter (· ∈ C.holders T)).map fun k =>
-          (view (firstHonest (C.holders T)) k).term T)) (((corrupt j).map (·.seed T)).getD 0)
+        worldWrite prims (.derive .seedGen .term ((C.parties.filter (· ∈ C.holders T)).map fun k =>
+          (view (firstHonest (C.holders T)) k).term T)) (((corrupt j).map (·.seed T)).getD zeroSeed)
     | none => pure ()
   for j in C.parties do
     for i in C.parties do
       if h : j ∈ D.1 ∧ i ∉ D.1 then
         let p := C.pairOf i j (fun e => h.2 (e ▸ h.1))
-        worldWrite (.derive .seedGen .pair [(view i p.1.1).pair p.1.2, (view i p.1.2).pair p.1.1])
-          (((corrupt j).map (·.pairKey i)).getD 0)
-  executeRounds Ro D net noFunctionality (setupRounds - 1) state steps
+        worldWrite prims (.derive .seedGen .pair [(view i p.1.1).pair p.1.2,
+          (view i p.1.2).pair p.1.1]) (((corrupt j).map (·.pairKey i)).getD zeroSeed)
 
-/-- The monad of the forger in the world after the seed generation. -/
-abbrev RedW (C : Committee) (σ : Type) := StateT (RealState C σ) (WorldM C)
+/-- `seedGenEmulation` in the world. -/
+def seedGenWorld (publicParam : PublicParam) (corrupt : C.Party → Option (Tsig.Keys C))
+    (A : NetAdversary (RoSpec hs C) C E) (state : A.State) :
+    WorldM hs C (A.State × (C.Party → Option (Tsig.Keys C))) := do
+  let Ro := forgerWorldRoles prims
+  let parts ← Ro.honest (liftComp (OverPermutation.sequenceFin fun (_ : C.Party) =>
+    (sampleParts : ProbComp (Parts C))) _)
+  let steps ← startSteps Ro D fun i =>
+    (seedGenWith (hiddenHash prims.real D) i (parts i) : PartyM (RoSpec hs C) C E RealSpec
+        (Tsig.Keys C))
+  let (state, steps, sent) ← stepRound Ro D A state steps
+  let log ← get
+  let view := fun (i j : C.Party) =>
+    if j ∈ D.1 then readReveal .seedGen (extractReveal prims .seedGen log sent j i) i j
+    else parts j
+  let high ← Ro.honest (liftM ($ᵗ BitVec 256 : ProbComp _))
+  programKeysW prims D publicParam corrupt (Tsig.lanes4 high) view
+  executeRounds Ro D A (setupRounds - 1) state steps
 
-/-- `emulatedRun` in the world. -/
-def emulatedRunW (net : Adversary C E Unit PEmpty PEmpty) (openings : List (List (List Bit)))
-    (randomizer : Randomizer) (tree : Tree) : RedW C net.State Unit := do
-  let s ← get
-  let keys := fun i => (s.operators i).keys
-  let buildingBlocks := shiftedBuildingBlocks K circuits settings D (gameParameter D keys) (gameSeeds D keys) openings
-  let (state, outputs) ← StateT.lift (executePhase (forgerWorldRoles (C := C)) D net noFunctionality
-    (treeFuel circuits settings) s.adversary fun i =>
-      emulatedProgram K circuits settings buildingBlocks randomizer i (s.operators i) tree)
-  let (state, ok) ← StateT.lift (voteRound (forgerWorldRoles (C := C)) D net state fun i =>
-    (outputs i).map (treeVote tree))
-  let operators := fun i => (s.operators i).keep (committed ok outputs i) tree
-  let runs := Function.update s.runs tree (s.runs tree + 1)
-  set (⟨state, operators, runs, s.closed, s.flag⟩ : RealState C net.State)
+/-- `setupPhase` in the world. -/
+def setupWorld (A : NetAdversary (RoSpec hs C) C E) (out : Tsig.PublicOutput)
+    (corrupt : C.Party → Option (Tsig.Keys C)) : WorldM hs C (RealState C A.State) := do
+  let state ← (forgerWorldRoles prims).adversary A.start
+  let (state, keys) ← seedGenWorld prims D out.publicKey.publicParam corrupt A state
+  let (state, ok) ← voteRound (forgerWorldRoles prims) D A state fun i =>
+    (keys i).map fun _ => (hiddenHash prims.real D).voteSeed out.publicKey.publicParam
+  let start : RealState C A.State := { seedState D state keys ok with flag := false }
+  Prod.snd <$> (emulatedRuns (hiddenHash prims.real D) K circuits settings D
+    (forgerWorldRoles prims) runLimit A (topLeak settings out.top) ⟨0, 0⟩ .top runLimit).run start
 
-/-- `emulatedRuns` in the world. -/
-def emulatedRunsW (net : Adversary C E Unit PEmpty PEmpty) (openings : List (List (List Bit)))
-    (randomizer : Randomizer) (tree : Tree) : ℕ → RedW C net.State Unit
-  | 0 => pure ()
-  | count + 1 => do
-    if mayRun runLimit D (← get) tree then
-      emulatedRunW K circuits settings D net openings randomizer tree
-      emulatedRunsW net openings randomizer tree count
-
-variable (dealt : Dealt C (OracleComp (WorldSpec C)))
+variable (dealt : Dealt C (OracleComp (WorldSpec (RoSpec hs C))))
 
 /-- `emulatedTreeRequest` in the world. -/
-def emulatedTreeRequestW (net : Adversary C E Unit PEmpty PEmpty) (b : Fin (2 ^ layerHeight)) :
-    RedW C net.State (Option (BottomTree × Digest)) := do
-  let answer : Option (BottomTree × Digest) ← StateT.lift (worldTsig dealt (.tree b))
+def emulatedTreeRequestW (A : NetAdversary (RoSpec hs C) C E) (b : Fin (2 ^ LAYER_HEIGHT)) :
+    RealM C A.State (WorldM hs C) (Option (Tsig.BottomTree × Digest)) := do
+  let answer ← StateT.lift (worldTsig prims dealt (.tree b))
   match answer with
   | some (tree, ρ) =>
-      emulatedRunsW K circuits settings runLimit D net (bottomLeak settings b tree ρ) tree.topSignature.randomizer
-        (.bottom b) 1
+      emulatedRuns (hiddenHash prims.real D) K circuits settings D (forgerWorldRoles prims)
+        runLimit A (bottomLeak settings b tree ρ) tree.topSignature.randomizer (.bottom b) 1
   | none => pure ()
   let s ← get
   match heldBottom D s.operators b, answer with
@@ -142,67 +148,69 @@ def emulatedTreeRequestW (net : Adversary C E Unit PEmpty PEmpty) (b : Fin (2 ^ 
   | _, _ => pure none
 
 /-- `emulatedSignRequest` in the world. -/
-def emulatedSignRequestW {σ : Type} (i : C.Party) (e : KeyIndex) (q : TsigQuery C) : RedW C σ (TsigSpec C q) := do
-  modify fun s : RealState C σ => { s with closed := Function.update s.closed (treeOf e) true }
+def emulatedSignRequestW {σ : Type} (i : C.Party) (leafIndex : LeafIndex)
+    (request : Tsig.Request C) : RealM C σ (WorldM hs C) (Tsig.OperatorSpec C request) := do
+  modify fun s => { s with closed := Function.update s.closed (Tsig.treeOf leafIndex) true }
   let s ← get
-  match (s.operators i).keys, (s.operators i).top, (s.operators i).bottom (treeOf e) with
-  | some _, some _, some _ => StateT.lift (worldTsig dealt q)
-  | _, _, _ => pure (noAnswer q)
+  match (s.operators i).keys, (s.operators i).top, (s.operators i).bottom
+      (Tsig.treeOf leafIndex) with
+  | some _, some _, some _ => StateT.lift (worldTsig prims dealt request)
+  | _, _, _ => pure (noAnswer request)
 
 /-- `forgeOracles` in the world. -/
-def forgeOraclesW (net : Adversary C E Unit PEmpty PEmpty) :
-    QueryImpl (LocalSpec C + (TsigSpec C + StateSpec net.State)) (RedW C net.State) := fun t =>
+def forgeOraclesW (A : NetAdversary (RoSpec hs C) C E) :
+    QueryImpl ((unifSpec + hs) + (Tsig.OperatorSpec C + StateSpec A.State))
+      (RealM C A.State (WorldM hs C)) := fun t =>
   match t with
-  | .inl t => StateT.lift (worldAdversaryCall t)
+  | .inl (.inl n) => StateT.lift (worldAdversaryCall prims (.inl n))
+  | .inl (.inr q) => StateT.lift (worldAdversaryCall prims (.inr (.inl q)))
   | .inr (.inl (.corrupt i)) => pure (noAnswer (.corrupt i))
-  | .inr (.inl (.tree b)) => emulatedTreeRequestW K circuits settings runLimit D dealt net b
-  | .inr (.inl (.round1 i J e message)) => emulatedSignRequestW dealt i e (.round1 i J e message)
-  | .inr (.inl (.round2 i J e message parts)) => emulatedSignRequestW dealt i e (.round2 i J e message parts)
-  | .inr (.inr .read) => (·.adversary) <$> (get : RedW C net.State _)
-  | .inr (.inr (.write state)) => modify fun s : RealState C net.State => { s with adversary := state }
+  | .inr (.inl (.tree b)) => emulatedTreeRequestW prims K circuits settings runLimit D dealt A b
+  | .inr (.inl (.round1 i J leafIndex message)) =>
+      emulatedSignRequestW prims dealt i leafIndex (.round1 i J leafIndex message)
+  | .inr (.inl (.round2 i J leafIndex message parts)) =>
+      emulatedSignRequestW prims dealt i leafIndex (.round2 i J leafIndex message parts)
+  | .inr (.inr .read) => (·.adversary) <$> get
+  | .inr (.inr (.write state)) => modify fun s => { s with adversary := state }
 
-/-- The body of `dkgReduction` in the world. -/
-def bodyW (A : DkgTsigAdversary C E) (pk : PublicKey) (top : TopTree) : WorldM C Forgery := do
-  let corrupt ← OverPermutation.sequenceFin fun i =>
-    if i ∈ D.1 then worldTsig dealt (.corrupt i) else (pure none : WorldM C (Option (Keys C)))
-  let (state, keys) ← seedGenWorld D pk.parameter corrupt A.net
-  let (state, ok) ← voteRound (forgerWorldRoles (C := C)) D A.net state fun i =>
-    (keys i).map fun _ => (.vote 0 0 [bitsOfDigest pk.parameter] : Query C)
-  let start : RealState C A.net.State :=
-    ⟨state, fun i => ⟨committed ok keys i, none, fun _ => none⟩, fun _ => 0, fun _ => false, false⟩
-  (do
-    emulatedRunsW K circuits settings runLimit D A.net (topLeak settings top) 0 .top runLimit
-    match topHolder D (← get).operators with
-    | none => pure idleForgery
-    | some _ => simulateQ (forgeOraclesW K circuits settings runLimit D dealt A.net) (A.forge pk top)).run' start
+/-- The body of `reductionIn` in the world. -/
+def bodyW (A : Adversary hs C E) (out : Tsig.PublicOutput) : WorldM hs C Tsig.Forgery := do
+  let keys ← C.parties.mapM fun i =>
+    if i ∈ D.1 then worldTsig prims dealt (.corrupt i) else pure none
+  let s ← setupWorld prims K circuits settings runLimit D A.liftStreams.net out
+    fun i => keys.getD i.val none
+  match topHolder D s with
+  | none => pure idleForgery
+  | some _ =>
+      (simulateQ (forgeOraclesW prims K circuits settings runLimit D dealt A.liftStreams.net)
+        (A.forge out)).run' s
 
-/-- `tsigGame (dkgReduction …)` with the table of the forger in the world. -/
-def forgerWorldGame (A : DkgTsigAdversary C E) : OracleComp (WorldSpec C) Bool := do
-  let some dealt ← dealerKeyGen | pure false
-  let ((forgery, _), st) ← ((bodyW K circuits settings runLimit D dealt A ⟨dealt.top.root, dealt.parameter⟩
-    dealt.top).run []).run SigningCoreProof.tsigInit
-  forgeryWins (fun oa => SigningCoreProof.honestLift oa) dealt st forgery
+omit dealt in
+/-- The signing game of `reductionIn` with the tables of the forger in the world. -/
+def forgerWorldGame (A : Adversary hs C E) : OracleComp (WorldSpec (RoSpec hs C)) Bool := do
+  let dealer ← free (Tsig.dealerKeyGen prims.hash.toHash)
+  let dealt := dealtOf (worldHash prims) dealer
+  let ((forgery, _), st) ← ((bodyW prims K circuits settings runLimit D dealt A
+    ⟨⟨dealer.top.root, dealer.publicParam⟩, dealer.top⟩).run []).run (tsigStart ∅)
+  forgeryWins (worldHash prims) dealt st forgery
 
-/-! ## The body of `dkgReduction` -/
+/-! ## The body of `reductionIn` -/
 
-/-- The body of `dkgReduction` on the table of the forger. -/
-def bodyR (A : DkgTsigAdversary C E) (pk : PublicKey) (top : TopTree) : TableM C Forgery := do
-  let corrupt ← OverPermutation.sequenceFin fun i =>
-    if i ∈ D.1 then tsigCall (.corrupt i) else (pure none : TableM C (Option (Keys C)))
-  let (state, keys) ← seedGenEmulation aes D pk.parameter corrupt A.net
-  let (state, ok) ← voteRound (reductionRoles aes D) D A.net state fun i =>
-    (keys i).map fun _ => (.vote 0 0 [bitsOfDigest pk.parameter] : Query C)
-  let start : RealState C A.net.State :=
-    ⟨state, fun i => ⟨committed ok keys i, none, fun _ => none⟩, fun _ => 0, fun _ => false, false⟩
-  (do
-    emulatedRuns K circuits settings runLimit aes D A.net (topLeak settings top) 0 .top runLimit
-    match topHolder D (← get).operators with
-    | none => pure idleForgery
-    | some _ => simulateQ (forgeOracles K circuits settings runLimit aes D A.net) (A.forge pk top)).run' start
+omit prims dealt in
+/-- The body of `reductionIn` on the tables of the forger. -/
+def bodyR (w : ForgerWorld hs C) (A : Adversary hs C E) (out : Tsig.PublicOutput) :
+    TableM C Tsig.Forgery := do
+  let corrupt ← corruptPhase D
+  let s ← liftSetup (setupPhase w D K circuits settings runLimit A.liftStreams.net out corrupt)
+  match topHolder D s with
+  | none => pure idleForgery
+  | some _ =>
+      (simulateQ (forgeOracles w D K circuits settings runLimit A.liftStreams.net)
+        (A.forge out)).run' s
 
-omit [Fintype E] [DecidableEq E] in
-theorem dkgReduction_eq (A : DkgTsigAdversary C E) (pk : PublicKey) (top : TopTree) :
-    dkgReduction K circuits settings runLimit aes D A pk top =
-      (bodyR K circuits settings runLimit aes D A pk top).run' ⟨∅, ∅, []⟩ := rfl
+omit prims dealt in
+theorem reductionIn_eq (w : ForgerWorld hs C) (A : Adversary hs C E) (out : Tsig.PublicOutput) :
+    (reductionIn w D K circuits settings runLimit A).main out =
+      (bodyR K circuits settings runLimit D w A out).run' ⟨∅, ∅, ∅, [], []⟩ := rfl
 
 end ThresholdLeanXmssSecurity.DkgSecurityProof

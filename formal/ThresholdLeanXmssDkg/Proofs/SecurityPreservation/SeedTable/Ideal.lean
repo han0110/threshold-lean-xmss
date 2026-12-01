@@ -1,16 +1,21 @@
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.SeedTable.Real
+module
+
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.SeedTable.Real
 
 /-!
 # The ideal end of the seed generation claim
 
-`idealExecution_worldSeedGen` writes `FseedGen` with `seedGenSimulator D A` as `worldSeedGen D A`
-with the outputs of the dealer at the receivers, for each adversary `A`.
+`idealExecution_worldSeedGen` writes `FseedGen` with `seedGenSimulator prims D A` as
+`worldSeedGen D A` with the outputs of the dealer at the receivers, for each adversary `A`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
-open ThresholdLeanXmssSecurity.DkgCorrectnessProof
+open OracleComp OracleSpec ThresholdLeanXmss ThresholdLeanXmss.Dkg
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open ENNReal
 
 noncomputable section
 
@@ -20,24 +25,32 @@ open SeedPartition SeedEmulation
 
 attribute [local instance] Classical.propDecidable
 
-variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
+        (prims : Primitives hs C)
 
 attribute [local instance] inhabitedField
 
+/-- The keys of the dealer of the signer and of the seed generation are the same keys. -/
+theorem dealtKeys_signer :
+    ThresholdLeanXmss.Dkg.dealtKeys (C := C) = ThresholdLeanXmssSecurity.dealtKeys := rfl
+
 /-- The outputs of `FseedGen` at the receivers, from a result of `worldSeedGen`. -/
 def receivedKeys {σ : Type} (D : C.Coalition)
-    (r : σ × PublicParameter × (C.Term → HashOutput) × (C.Party → Keys C) × (C.Party → Option (Keys C))) :
-    σ × (C.Party → Option (Keys C)) :=
+    (r : σ × PublicParam × (C.Term → Seed) × (C.Party → Tsig.Keys C) × (C.Party → Option
+        (Tsig.Keys C))) :
+    σ × (C.Party → Option (Tsig.Keys C)) :=
   (r.1, fun i => if i ∉ D.1 ∧ (r.2.2.2.2 i).isSome then some (r.2.2.2.1 i) else none)
 
 omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
-/-- `FseedGen` with the simulator of `A` is `worldSeedGen D A` with the keys of the dealer at the
-receivers. -/
-theorem idealExecution_worldSeedGen (D : C.Coalition) (A : Adversary C E Unit PEmpty PEmpty) :
-    idealExecution (fun oa => oa) D FseedGen (seedGenSimulator D A) (fun _ => ()) [] =
-      receivedKeys D <$> worldSeedGen D A := by
+/-- `FseedGen` with the simulator of `A` is `worldSeedGen prims D A` with the keys of the dealer at
+the receivers. -/
+theorem idealExecution_worldSeedGen (D : C.Coalition) (A : NetAdversary (RoSpec hs C) C E) :
+    idealExecution (fun oa => oa) D FseedGen (seedGenSimulator prims D A) (fun _ => ()) =
+      receivedKeys D <$> worldSeedGen prims D A := by
   rw [idealExecution_FseedGen]
   unfold worldSeedGen prawnsKeyGen
+  rw [dealtKeys_signer]
   simp only [seedGenSimulator, setupSimulator, ite_true, Option.map_map, map_bind, map_pure,
     liftComp_bind, liftComp_pure, free_bind, free_pure, bind_assoc]
   apply bind_congr; intro a
@@ -78,21 +91,28 @@ theorem idealExecution_worldSeedGen (D : C.Coalition) (A : Adversary C E Unit PE
 
 /-! ## The keys of the corrupt operators -/
 
-omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
-theorem startSteps_corrupt {α : Type} (D : C.Coalition) (program : C.Party → PartyM C E RealSpec α)
-    (steps : C.Party → Step C E RealSpec α) (h : steps ∈ support (startSteps worldRoles D program)) :
+omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] in
+theorem startSteps_corrupt {α : Type} (D : C.Coalition) (program : C.Party → PartyM
+    (RoSpec hs C) C E RealSpec α)
+    (steps : C.Party → Step (RoSpec hs C) C E RealSpec α) (h : steps ∈ support
+        (startSteps worldRoles D program)) :
     ∀ i ∈ D.1, steps i = .done none := by
   intro i hi
   have := mem_support_sequenceFin_oc _ steps h i
   simp only [hi, ite_true, support_pure, Set.mem_singleton_iff] at this
   exact this
 
-omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
-theorem stepRound_corrupt {α : Type} (D : C.Coalition) (A : Adversary C E Unit PEmpty PEmpty) (st : A.State)
-    (steps : C.Party → Step C E RealSpec α) (hsteps : ∀ i ∈ D.1, steps i = .done none)
-    (z : A.State × (C.Party → Step C E RealSpec α) × (C.Party → C.Party → Option (Msg E)))
-    (hz : z ∈ support (stepRound worldRoles D A noFunctionality st steps)) : ∀ i ∈ D.1, z.2.1 i = .done none := by
-  rw [UsedHit.stepRound_real, mem_support_bind_iff] at hz
+omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] in
+theorem stepRound_corrupt {α : Type} (D : C.Coalition) (A : NetAdversary (RoSpec hs C) C E)
+    (st : A.State)
+    (steps : C.Party → Step (RoSpec hs C) C E RealSpec α) (hsteps : ∀ i ∈ D.1, steps i = .done none)
+    (z : A.State × (C.Party → Step (RoSpec hs C) C E RealSpec α) × (C.Party → C.Party → Option
+        (Msg E)))
+    (hz : z ∈ support (stepRound worldRoles D A st steps)) : ∀ i ∈ D.1,
+        z.2.1 i = .done none := by
+  rw [DkgCorrectnessProof.UsedHit.stepRound_real, mem_support_bind_iff] at hz
   obtain ⟨r, -, hz⟩ := hz
   rw [mem_support_bind_iff] at hz
   obtain ⟨steps', hsteps', hz⟩ := hz
@@ -103,10 +123,13 @@ theorem stepRound_corrupt {α : Type} (D : C.Coalition) (A : Adversary C E Unit 
   rw [hsteps i hi] at this
   simpa using this
 
-omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
-theorem executeRounds_corrupt {α : Type} (D : C.Coalition) (A : Adversary C E Unit PEmpty PEmpty) :
-    ∀ (fuel : ℕ) (st : A.State) (steps : C.Party → Step C E RealSpec α), (∀ i ∈ D.1, steps i = .done none) →
-      ∀ z ∈ support (executeRounds worldRoles D A noFunctionality fuel st steps), ∀ i ∈ D.1, z.2 i = none
+omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] in
+theorem executeRounds_corrupt {α : Type} (D : C.Coalition) (A : NetAdversary (RoSpec hs C) C E) :
+    ∀ (fuel : ℕ) (st : A.State) (steps : C.Party → Step (RoSpec hs C) C E RealSpec α),
+        (∀ i ∈ D.1, steps i = .done none) →
+      ∀ z ∈ support (executeRounds worldRoles D A fuel st steps), ∀ i ∈
+          D.1, z.2 i = none
   | 0, st, steps, hsteps, z, hz, i, hi => by
     simp only [executeRounds, support_pure, Set.mem_singleton_iff] at hz
     subst hz
@@ -119,14 +142,17 @@ theorem executeRounds_corrupt {α : Type} (D : C.Coalition) (A : Adversary C E U
       simp [hsteps i hi, Step.output]
     · rw [mem_support_bind_iff] at hz
       obtain ⟨r, hr, hz⟩ := hz
-      exact executeRounds_corrupt D A fuel r.1 r.2.1 (stepRound_corrupt D A st steps hsteps r hr) z hz i hi
+      exact executeRounds_corrupt D A fuel r.1 r.2.1 (stepRound_corrupt D A st steps hsteps r hr) z
+          hz i hi
 
 omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
 /-- An emulated corrupt operator ends with no keys. -/
-theorem worldSeedGen_corrupt (D : C.Coalition) (A : Adversary C E Unit PEmpty PEmpty)
-    (r : A.State × PublicParameter × (C.Term → HashOutput) × (C.Party → Keys C) × (C.Party → Option (Keys C)))
-    (hr : r ∈ support (worldSeedGen D A)) : ∀ i ∈ D.1, r.2.2.2.2 i = none := by
-  have erase : ∀ {α : Type} (p : WriterT (CallLog C) (OracleComp (WorldSpec C)) α) (z : α × CallLog C),
+theorem worldSeedGen_corrupt (D : C.Coalition) (A : NetAdversary (RoSpec hs C) C E)
+    (r : A.State × PublicParam × (C.Term → Seed) × (C.Party → Tsig.Keys C) × (C.Party → Option
+        (Tsig.Keys C)))
+    (hr : r ∈ support (worldSeedGen prims D A)) : ∀ i ∈ D.1, r.2.2.2.2 i = none := by
+  have erase : ∀ {α : Type} (p : WriterT (CallLog hs) (OracleComp (WorldSpec (RoSpec hs C))) α)
+      (z : α × CallLog hs),
       z ∈ support p.run → z.1 ∈ support (seedGenEraseLog p) := fun p z hz => by
     rw [seedGenEraseLog, support_map]
     exact ⟨z, hz, rfl⟩
@@ -143,16 +169,20 @@ theorem worldSeedGen_corrupt (D : C.Coalition) (A : Adversary C E Unit PEmpty PE
 
 /-! ## The ideal end from the coupling of `worldSeedGen` -/
 
-/-- The seed generation of the simulator with `net` in `streamWorld` from the merged cache is the one
-with `tableNet net` over the world from the outer cache, with the table merged into the cache. -/
-def WorldSeedGenCoupling (prims : Primitives) : Prop :=
-  ∀ (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpty) (S : HashCache C) (H : HiddenCache C),
-    (simulateQ (streamWorld prims D) (worldSeedGen D net)).run (merge seedGenOutside S ∅, H) =
-      (fun w => ((w.1.1.1, w.1.2), (merge seedGenOutside w.2 w.1.1.2, H))) <$>
-        (simulateQ (worldAnswer prims) (worldSeedGen D (tableNet prims net))).run S
+/-- The seed generation of the simulator with `net` in `streamWorld` from the merged cache is the
+one with `tableNet net` over the world from the outer cache, with the table merged into the
+cache. -/
+def WorldSeedGenCoupling (prims : Primitives hs C) : Prop :=
+  ∀ (D : C.Coalition) (net : NetAdversary (RoSpec hs C) C E) (S : hs.QueryCache)
+      (H : HiddenCache C),
+    (simulateQ (streamWorld prims D) (worldSeedGen prims D net)).run (merge
+        (seedGenOutside prims) S ∅, H) =
+      (fun w => ((w.1.1.1, w.1.2), (merge (seedGenOutside prims) w.2 w.1.1.2, H))) <$>
+        (simulateQ (prims.worldAnswer) (worldSeedGen prims D (tableNet prims net))).run S
 
 omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
-theorem seedIdealGeneral_of_coupling (prims : Primitives) (coupling : WorldSeedGenCoupling (C := C) (E := E) prims) :
+theorem seedIdealGeneral_of_coupling (prims : Primitives hs C) (coupling : WorldSeedGenCoupling
+    (C := C) (E := E) prims) :
     SeedIdealGeneral (C := C) (E := E) prims := by
   intro D net β rest hrest
   rw [idealExecution_worldSeedGen]
@@ -163,12 +193,14 @@ theorem seedIdealGeneral_of_coupling (prims : Primitives) (coupling : WorldSeedG
   refine EvalDistEq.of_forall_prEvent_eq fun p => ?_
   congr 2
   refine bind_congr_of_forall_mem_support _ fun w hw => ?_
-  have hsupp : w.1 ∈ support (worldSeedGen D (tableNet prims net)) :=
-    support_simulateQ_run'_subset (worldAnswer prims) _ ∅ (by rw [StateT.run'_eq, support_map]; exact ⟨w, hw, rfl⟩)
+  have hsupp : w.1 ∈ support (worldSeedGen prims D (tableNet prims net)) :=
+    support_simulateQ_run'_subset (prims.worldAnswer) _ ∅ (by
+      rw [StateT.run'_eq, support_map]
+      exact ⟨w, hw, rfl⟩)
   have hkeys : (fun i => (w.1.2.2.2.2 i).map fun _ => w.1.2.2.2.1 i) = (receivedKeys D w.1).2 := by
     funext i
     by_cases hi : i ∈ D.1
-    · simp [receivedKeys, hi, worldSeedGen_corrupt D _ w.1 hsupp i hi]
+    · simp [receivedKeys, hi, worldSeedGen_corrupt prims D _ w.1 hsupp i hi]
     · cases h : w.1.2.2.2.2 i <;> simp [receivedKeys, hi, h]
   rw [hkeys, rest_split prims D _ (hrest _ _) w.2 w.1.1.2 ∅]
   simp only [Functor.map_map, adversary_map, simulateQ_map, StateT.run_map, receivedKeys]

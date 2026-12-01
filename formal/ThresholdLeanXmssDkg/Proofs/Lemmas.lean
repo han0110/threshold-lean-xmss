@@ -15,28 +15,21 @@ public import VCVio.OracleComp.EvalDist.Sum
 /-!
 # The steps of the proofs
 
-The intermediate results of the cited papers, each named after its source. The proofs of
-the claims of the setup combine them as follows.
-
-* The key generation follows GS20, Theorem 2.
-* Its building-block steps are `F_rand` from PRSS (CDI05), the reshare (GS20, Lemma 4) and the coin (GS20,
-  Lemma 3).
-* Its check steps are the digests (CGH+18, Protocol 3.3), the check (GS20, Lemmas 8 to 11), the word
-  weights of `src/dkg/check.rs`, and the slice steps (Gruen 2024). The challenges come from
-  `E \ {0, 1}`, so a step with at most two bad challenges fails with probability at most
-  `2 / (|E| - 2)`.
-* The outputs open as in MPClan, App. B. The seed generation adds the extraction and programming of CDG+18.
-* The signing follows the proof of leanVM, with the hidden keys in place of its seed (the signing
-  plan in the module docstring of `ThresholdLeanXmssDkg/Proofs.lean`).
+The intermediate results of the cited papers, each named after its source.
+The key generation follows GS20, Theorem 2, with `F_rand` of CDI05 and GS20, Lemmas 3 and 4.
+The check follows CGH+18, Protocol 3.3, GS20, Lemmas 8 to 11, and Gruen 2024.
+The challenges come from `E \ {0, 1}`, so a step with at most two bad challenges fails with
+probability at most `2 / (|E| - 2)`.
 -/
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal Finset
+open OracleComp OracleSpec ENNReal Finset
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
 
 noncomputable section
 
 namespace ThresholdLeanXmssSecurity
 
-open ThresholdLeanXmss
+open ThresholdLeanXmss ThresholdLeanXmss.Dkg
 
 variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
 
@@ -47,25 +40,7 @@ attribute [local instance] sampleableField
 
 /-! ## Terms and quorums -/
 
-theorem quorum_sdiff_term_nonempty (J : C.Quorum) (T : C.Term) : (J.1 \ T.1).Nonempty := by
-  rw [← Finset.card_pos]
-  have h := Finset.le_card_sdiff T.1 J.1
-  have := C.one_le_t
-  rw [J.2, T.2] at h
-  omega
-
-/-- A coalition lacks a term (PRAWNS, Section 5, second key fact, and CDI05, Section 3). -/
-theorem prawns_coalition_lacks_term (D : C.Coalition) : ∃ T : C.Term, ∀ j ∈ D.1, j ∉ C.holders T := by
-  obtain ⟨T, hDT, hT⟩ := Finset.exists_superset_card_eq D.2
-    (by simp [Committee.n]; omega)
-  exact ⟨⟨T, hT⟩, fun j hj => by simpa [Committee.holders] using hDT hj⟩
-
 theorem mem_terms (T : C.Term) : T ∈ C.terms := Finset.mem_toList.2 (Finset.mem_univ T)
-
-/-- A fixed term, the first `t - 1` operators. -/
-def someTerm (C : Committee) : C.Term :=
-  ⟨Finset.univ.filter fun l : C.Party => l.val < C.t - 1, by
-    rw [Fin.card_filter_val_lt]; simp only [Committee.n]; omega⟩
 
 theorem lackedTerm_empty : ∃ T, lackedTerm (C := C) ∅ = some T := by
   have ht := C.one_le_t
@@ -305,10 +280,9 @@ theorem coinProductExponent_injective (d : ℕ) {a a' : ℕ} (ha : a < 2 ^ d) (h
 
 omit [Algebra Bit E] in
 /-- The de-linearization keeps a wrong tuple, except with probability `s / (|E| - 1) + (d - s) / |E|`
-over its coins. The weight `τ^a` of word `a < 2^d` is multilinear in the `d` coins. The first `s`
-coins are the slice coins, which are nonzero because the check aborts on a zero slice coin, and the
-expansion draws the other coins from all of `E` (GS20, Lemma 8, with the multilinear weights of the
-prototype and Schwartz and Zippel). -/
+over its coins (GS20, Lemma 8, with Schwartz and Zippel). The weight `τ^a` of word `a < 2^d` is
+multilinear in the `d` coins. The first `s` coins are nonzero slice coins, and the other coins
+come from all of `E`. -/
 theorem gs20_lemma8_delinearization (s d : ℕ) (hs : s ≤ d) (δ : ℕ → E) (hδ : ∃ a < 2 ^ d, δ a ≠ 0) :
     ((univ.filter fun τ : (Fin s → {c : E // c ≠ 0}) × (Fin (d - s) → E) =>
         ∑ a ∈ range (2 ^ d), coinProduct (List.ofFn (fun b => (τ.1 b).1) ++ List.ofFn τ.2) 0 d a * δ a = 0).card : ℝ) /
@@ -422,22 +396,5 @@ theorem gs20_lemma8_delinearization (s d : ℕ) (hs : s ≤ d) (δ : ℕ → E) 
   exact hfinal
 
 end Weights
-
-/-! ## Signing -/
-
-/-! ## Lists -/
-
-/-- `sequenceFin` and the protocol's list traversal use the same draw order. -/
-theorem treeSim_sequenceFin_mapM {m : Type → Type} [Monad m] [LawfulMonad m] {α : Type}
-    {n : ℕ} (f : Fin n → m α) :
-    List.ofFn <$> OverPermutation.sequenceFin f = (List.finRange n).mapM f := by
-  induction n with
-  | zero => simp [OverPermutation.sequenceFin, List.finRange]
-  | succ n ih =>
-    simp only [OverPermutation.sequenceFin, List.finRange_succ, List.mapM_cons, List.mapM_map,
-      map_bind, map_pure, List.ofFn_succ]
-    rw [← ih]
-    simp only [bind_map_left]
-    rfl
 
 end ThresholdLeanXmssSecurity

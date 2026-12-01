@@ -1,7 +1,9 @@
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.Whole
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.Count
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.Step
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.Program
+module
+
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.Whole
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.Count
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.Step
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.Program
 
 /-!
 # The part `HitSalt` of the first hit
@@ -11,19 +13,25 @@ import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.Program
 (`saltProvCount`).
 -/
 
+@[expose] public section
+
 set_option autoImplicit false
 
-open ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
 
 namespace ThresholdLeanXmssSecurity.DkgSecurityProof
 
-variable {C : Committee} {E : Type} [Field E] [Algebra Bit E]
-  (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι]
+  [∀ t, SampleableType (hs.Range t)] {E : Type} [Field E]
+  [Algebra Bit E] (prims : Primitives hs C) (K : Constants C E) (circuits : Circuits)
+  (settings : Settings) (runLimit : ℕ)
 
 /-- The part `HitSalt` of the first hit. -/
 theorem hitSalt : HitSalt prims K circuits settings runLimit :=
-  hitSalt_of_prov prims K circuits settings runLimit (saltFullLogged prims K circuits settings runLimit)
-    (saltProv K circuits settings runLimit) (saltProvStep prims)
+  hitSalt_of_prov prims K circuits settings runLimit
+    (saltFullLogged (prims := prims) (K := K) (circuits := circuits) (settings := settings)
+      (runLimit := runLimit))
+    (saltProv prims K circuits settings runLimit) (saltProvStep prims)
     (saltProvCount prims K circuits settings runLimit)
 
 end ThresholdLeanXmssSecurity.DkgSecurityProof

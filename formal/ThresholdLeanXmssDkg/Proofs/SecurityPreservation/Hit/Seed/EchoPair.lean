@@ -1,26 +1,27 @@
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Seed.Echo
+module
+
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Seed.Echo
 
 /-!
 # `EchoPair` from the block of round 2
 
-`seedPre` is a head and then the block of the local steps of round 2 (`revealBlock`), by
-`seedPre_split`. The head ends after the counted call of round 2.
-
-* `CacheInv s` states that each shared key cell of the seed generation in the cache of `s` is in the
-  log of `s`.
-* `PreInv` states that the state at the end of the head of `preRun` has `CacheInv`.
-* `BlockBound` states the bound for the pairs in the block, from each state with `CacheInv`. The
-  bound is pointwise from each such state.
-* `echoPair_of_block` gives `EchoPair` from `PreInv` and `BlockBound`.
+`seedPre` is a head and then the block of the local steps of round 2 (`revealBlock`).
+`CacheInv s` states that each shared key cell of the seed generation in the cache of `s` is in
+the log of `s`.
+`PreInv` states `CacheInv` at the end of the head, and `BlockBound` bounds the pairs in the block.
+Together they give `EchoPair`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ENNReal ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
 open OracleComp.ProgramLogic
 open ThresholdLeanXmssSecurity.DkgCorrectnessProof
 open ThresholdLeanXmssSecurity.DkgSecurityProof.SeedCompare
 open ThresholdLeanXmssSecurity.DkgSecurityProof.SeedNormal
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
 
 noncomputable section
 
@@ -30,13 +31,15 @@ attribute [local instance] Classical.propDecidable
 
 attribute [local irreducible] MonadAttach.support
 
-variable {C : Committee}
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)]
 
 /-! ## The head and the block -/
 
 section Head
 
-variable {E : Type} (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpty)
+variable {E : Type} (prims : Primitives hs C) (D : C.Coalition) (net : NetAdversary
+    (RoSpec hs C) C E)
 
 /-- The input of the block of round 2, namely the fuel for round 3, the state of the adversary, the
 inboxes of round 1 and the mail of the corrupt operators in round 2. -/
@@ -45,38 +48,49 @@ abbrev BlockIn (C : Committee) (E σ : Type) :=
 
 /-- The local steps of round 2 of the honest operators with the inboxes `committed` of round 1, the
 abort pattern `d` and the mail `sent` of the corrupt operators. -/
-def revealBlock (parts : C.Party → Parts C) (committed : C.Party → Mail C E) (d : C.Party → Option Unit)
-    (sent : C.Party → C.Party → Option (Msg E)) : OracleComp (WorldSpec C) (C.Party → Option (SeedGenEchoData C)) :=
+def revealBlock (parts : C.Party → Parts C) (committed : C.Party → Mail C E)
+    (d : C.Party → Option Unit)
+    (sent : C.Party → C.Party → Option (Msg E)) : OracleComp (WorldSpec (RoSpec hs C))
+        (C.Party → Option (SeedGenEchoData C)) :=
   OverPermutation.sequenceFin (fun j => if j ∈ D.1 then pure none else
     match d j with
     | none => pure none
-    | some _ => if anyAbort (levelInbox D d (fun i _ => revealOutbox .seedGen i (parts i)) sent j) then pure none else
-        free (revealNext D parts committed j (levelInbox D d (fun i _ => revealOutbox .seedGen i (parts i)) sent j)))
+    | some _ => if anyAbort (levelInbox D d (fun i _ =>
+        revealOutbox .seedGen i (parts i)) sent j) then pure none else
+        free (revealNext prims D parts committed j (levelInbox D d
+            (fun i _ => revealOutbox .seedGen i (parts i)) sent j)))
 
 /-- The seed generation of the normal form to the counted call of round 2. -/
-def seedHead (state : net.State) (early : CallLog C) (parameter : PublicParameter) (dealt : C.Party → Keys C)
+def seedHead (state : net.State) (early : CallLog hs) (publicParam : PublicParam)
+    (dealt : C.Party → Tsig.Keys C)
     (parts : C.Party → Parts C) :
-    OracleComp (WorldSpec C) ((net.State × (C.Party → Option (Keys C))) ⊕ BlockIn C E net.State) :=
-  commitDraws D parts >>= fun commitments =>
+    OracleComp (WorldSpec (RoSpec hs C)) ((net.State × (C.Party → Option
+        (Tsig.Keys C))) ⊕ BlockIn C E net.State) :=
+  commitDraws prims D parts >>= fun commitments =>
   observe (net.round state (commitMail D commitments)) >>= fun r =>
-  programBlock D (early ++ r.2) r.1.2 parameter dealt parts >>= fun _ =>
-  if ∀ i, i ∉ D.1 → revealReady (commitInbox D commitments r.1.2) i = none then pure (.inl (r.1.1, fun _ => none))
+  programBlock prims D (early ++ r.2) r.1.2 publicParam dealt parts >>= fun _ =>
+  if ∀ i, i ∉ D.1 → revealReady (commitInbox D commitments r.1.2) i = none then pure (.inl
+      (r.1.1, fun _ => none))
   else
-  counted (liftComp (net.round r.1.1 (levelMail D (revealReady (commitInbox D commitments r.1.2))
-    (fun i _ => revealOutbox .seedGen i (parts i)))) _) >>= fun r2 =>
-  if ∃ i, i ∉ D.1 ∧ revealReady (commitInbox D commitments r.1.2) i = none then pure (.inl (r2.1, fun _ => none))
+  counted (ofLocal (net.round r.1.1 (levelMail D (revealReady (commitInbox D commitments r.1.2))
+    (fun i _ => revealOutbox .seedGen i (parts i))))) >>= fun r2 =>
+  if ∃ i, i ∉ D.1 ∧ revealReady (commitInbox D commitments r.1.2) i = none then pure (.inl
+      (r2.1, fun _ => none))
   else pure (.inr (setupRounds - 2, r2.1, commitInbox D commitments r.1.2, r2.2))
 
 /-- The rest of `seedPre` after the head. -/
-def blockStep (parts : C.Party → Parts C) : (net.State × (C.Party → Option (Keys C))) ⊕ BlockIn C E net.State →
-    OracleComp (WorldSpec C) (EchoPoint C net.State)
+def blockStep (parts : C.Party → Parts C) : (net.State × (C.Party → Option
+    (Tsig.Keys C))) ⊕ BlockIn C E net.State →
+    OracleComp (WorldSpec (RoSpec hs C)) (EchoPoint C net.State)
   | .inl e => pure (.inl e)
-  | .inr b => revealBlock D parts b.2.2.1 (revealReady b.2.2.1) b.2.2.2 >>= fun d' => pure (.inr (b.1, b.2.1, d'))
+  | .inr b => revealBlock prims D parts b.2.2.1 (revealReady b.2.2.1) b.2.2.2 >>= fun d' =>
+      pure (.inr (b.1, b.2.1, d'))
 
-theorem seedPre_split (state : net.State) (early : CallLog C) (parameter : PublicParameter)
-    (dealt : C.Party → Keys C) (parts : C.Party → Parts C) :
-    seedPre D net state early parameter dealt parts =
-      seedHead D net state early parameter dealt parts >>= blockStep D net parts := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem seedPre_split (state : net.State) (early : CallLog hs) (publicParam : PublicParam)
+    (dealt : C.Party → Tsig.Keys C) (parts : C.Party → Parts C) :
+    seedPre prims D net state early publicParam dealt parts =
+      seedHead prims D net state early publicParam dealt parts >>= blockStep prims D net parts := by
   unfold seedPre seedHead
   simp only [bind_assoc]
   refine bind_congr fun commitments => bind_congr fun r => bind_congr fun _ => ?_
@@ -110,37 +124,42 @@ variable {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
 
 attribute [local instance] inhabitedField
 
-variable (prims : Primitives)
+variable (prims : Primitives hs C)
 
 /-- Each shared key cell of the seed generation in the cache is in the log. -/
-def CacheInv (s : LogState C) : Prop :=
-  ∀ L : List HashOutput, s.1.1 (.sharedKeys .seedGen L) ≠ none → Query.sharedKeys .seedGen L ∈ s.2
+def CacheInv (s : LogState hs C) : Prop :=
+  ∀ L : List Seed, s.1.1 (prims.setupCell (.sharedKeys .seedGen L)) ≠ none →
+    prims.setupCell (.sharedKeys .seedGen L) ∈ s.2
 
 /-- `preRun` to the end of the head. -/
-def headRun (D : C.Coalition) (A : DkgTsigAdversary C E) :
-    ProbComp ((PrefixOut C A.net.State × LogState C) × (C.Term → HashOutput) ×
-      (((A.net.State × (C.Party → Option (Keys C))) ⊕ BlockIn C E A.net.State) × LogState C)) := do
-  let x ← (simulateQ (loggedWorld prims D) (dealtPrefix D A)).run ((∅, ∅), [])
-  let seed ← $ᵗ (C.Term → HashOutput)
+def headRun (D : C.Coalition) (A : Adversary (RoSpec hs C) C E) :
+    ProbComp ((PrefixOut hs C A.net.State × LogState hs C) × (C.Term → Seed) ×
+      (((A.net.State × (C.Party → Option (Tsig.Keys C))) ⊕ BlockIn C E A.net.State) × LogState hs
+          C)) := do
+  let x ← (simulateQ (loggedWorld prims D) (dealtPrefix A)).run ((∅, ∅), [])
+  let seed ← $ᵗ (C.Term → Seed)
   let e ← (simulateQ (compWorld prims D x.1.2.2 seed)
-    (seedHead D A.net x.1.1.1 x.1.1.2 x.1.2.1.1 x.1.2.1.2.2 x.1.2.2)).run x.2
+    (seedHead prims D A.net x.1.1.1 x.1.1.2 x.1.2.1.1 x.1.2.1.2.2 x.1.2.2)).run x.2
   pure (x, seed, e)
 
-/-- The state at the end of the head of `preRun` has `CacheInv`. No free call and no programming call
-before the block asks a shared key cell, and each counted call is in the log. -/
+/-- The state at the end of the head of `preRun` has `CacheInv`.
+No free call and no programming call before the block asks a shared key cell, and each counted
+call is in the log. -/
 def PreInv : Prop :=
-  ∀ (D : C.Coalition) (A : DkgTsigAdversary C E), ∀ z ∈ support (headRun prims D A), CacheInv z.2.2.2
+  ∀ (D : C.Coalition) (A : Adversary (RoSpec hs C) C E), ∀ z ∈ support
+      (headRun prims D A), CacheInv prims z.2.2.2
 
-/-- The bound for the pairs in the block of round 2, from each state with `CacheInv`, for each parts,
-seeds, inboxes of round 1, abort pattern and mail of the corrupt operators. Two honest operators that
-share a hidden term have values for which the test on the hashes and the test on the lists differ, and
-no counted call asked the list of an honest pair, with probability at most `C(n,2) / 2^256`. The bound is
-pointwise from each such state. -/
+/-- Pointwise from each state with `CacheInv` and each parts, seeds, round-1 inboxes, abort pattern
+and corrupt mail, the probability is at most `C(n,2) / 2^256` that the hash test and the list test
+of an honest pair with a hidden term differ and no counted call asked the list of such a pair. -/
 def BlockBound : Prop :=
-  ∀ (D : C.Coalition) (parts : C.Party → Parts C) (seed : C.Term → HashOutput) (committed : C.Party → Mail C E)
-    (d : C.Party → Option Unit) (sent : C.Party → C.Party → Option (Msg E)) (s : LogState C), CacheInv s →
-    Pr{let z ← (simulateQ (compWorld prims D parts seed) (revealBlock D parts committed d sent)).run s}[
-      EchoBad D (.inr ((0 : ℕ), (), z.1) : EchoPoint C Unit) ∧ ¬ EchoPrior D parts seed z.2] ≤
+  ∀ (D : C.Coalition) (parts : C.Party → Parts C) (seed : C.Term → Seed)
+      (committed : C.Party → Mail C E)
+    (d : C.Party → Option Unit) (sent : C.Party → C.Party → Option (Msg E))
+        (s : LogState hs C), CacheInv prims s →
+    Pr{let z ← (simulateQ (compWorld prims D parts seed)
+      (revealBlock prims D parts committed d sent)).run s}[
+      EchoBad D (.inr ((0 : ℕ), (), z.1) : EchoPoint C Unit) ∧ ¬ EchoPrior prims D parts seed z.2] ≤
       (C.n.choose 2 : ℝ≥0∞) / 2 ^ 256
 
 end Statements
@@ -153,12 +172,13 @@ variable {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
 
 attribute [local instance] inhabitedField
 
-variable (prims : Primitives)
+variable (prims : Primitives hs C)
 
 omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
-theorem preRun_split (D : C.Coalition) (A : DkgTsigAdversary C E) :
+theorem preRun_split (D : C.Coalition) (A : Adversary (RoSpec hs C) C E) :
     preRun prims D A = headRun prims D A >>= fun z =>
-      (simulateQ (compWorld prims D z.1.1.2.2 z.2.1) (blockStep D A.net z.1.1.2.2 z.2.2.1)).run z.2.2.2 >>= fun e =>
+      (simulateQ (compWorld prims D z.1.1.2.2 z.2.1) (blockStep prims D A.net z.1.1.2.2
+          z.2.2.1)).run z.2.2.2 >>= fun e =>
         pure (z.1, z.2.1, e) := by
   unfold preRun headRun
   simp only [bind_assoc, pure_bind]
@@ -167,8 +187,8 @@ theorem preRun_split (D : C.Coalition) (A : DkgTsigAdversary C E) :
 
 omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
 /-- `PreInv` and `BlockBound` give `EchoPair`. -/
-theorem echoPair_of_block (inv : PreInv (C := C) (E := E) prims) (block : BlockBound (C := C) (E := E) prims) :
-    EchoPair (C := C) (E := E) prims := by
+theorem echoPair_of_block (inv : PreInv (E := E) prims) (block : BlockBound (E := E) prims) :
+    EchoPair (E := E) prims := by
   intro D A
   rw [preRun_split, prEvent_bind_wp]
   refine (wp_mono_of_support _ fun z hz => ?_).trans_eq (wp_const _ _)
@@ -178,7 +198,8 @@ theorem echoPair_of_block (inv : PreInv (C := C) (E := E) prims) (block : BlockB
     simp only [support_pure, Set.mem_singleton_iff] at hr'
     subst hr'
     exact hr.1
-  · simp only [blockStep, simulateQ_bind, StateT.run_bind, simulateQ_pure, StateT.run_pure, bind_assoc, pure_bind]
+  · simp only [blockStep, simulateQ_bind, StateT.run_bind, simulateQ_pure, StateT.run_pure,
+      bind_assoc, pure_bind]
     rw [bind_pure_comp, prEvent_map]
     exact block D x.1.2.2 seed b.2.2.1 (revealReady b.2.2.1) b.2.2.2 s (inv D A _ hz)
 

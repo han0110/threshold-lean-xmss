@@ -1,194 +1,69 @@
-import ThresholdLeanXmssDkg.Proofs.Dkg
-import ThresholdLeanXmssDkg.Proofs.Reduction
-import ThresholdLeanXmssDkg.Proofs.Tree
-import ThresholdLeanXmssDkg.Proofs.Completeness.SeedGen
-import ThresholdLeanXmssDkg.Proofs.Completeness.BottomRuns
+module
+
+public import ThresholdLeanXmssDkg.Proofs.Bounds
+public import VCVio.EvalDist.MeasureTVDist.Basic
 
 /-!
-# The completeness of the DKG
+# Proofs: completeness of the DKG
 
-Each operator gets an output of the honest real DKG, except with probability `dkgAbortError`.
-
-Its outputs are at distance at most `dkgCompletenessError` from the outputs of the dealer.
-
-`dkgCompleteness_of_abortOrCorrect` joins the four hops of `Hops.lean` with one premise.
-
-That premise is `RealTreeAbortOrCorrect`, and `realTreeAbortOrCorrect` proves it.
+The honest run with no corrupt operator, against the dealer of the signing side.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
-
 noncomputable section
 
-namespace ThresholdLeanXmssSecurity.DkgCompletenessProof
+namespace ThresholdLeanXmss.Dkg
 
-section Fixed
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open EthLib.Cryptography.SufCma (runIn)
+open EthLib.Cryptography.HashSig (HashSpec HashInput HashOutput)
+open OracleComp OracleSpec ENNReal
 
-variable {C : Committee} (prims : Primitives)
-
-/-- Under a good `h` that agrees with the cache, an answer of `H` is one of the random oracle. -/
-theorem hashAnswer_mem (h : Query C → HashOutput) (hg : Good prims h) (q : Query C) (s : HashCache C)
-    (ha : Agrees h s) : ∃ s', (h q, s') ∈ support ((hashAnswer prims q).run s) ∧ s ≤ s' ∧ Agrees h s' := by
-  by_cases hq : IsFixed q
-  · obtain ⟨input, rfl, hm⟩ := hq
-    refine ⟨s, ?_, le_rfl, ha⟩
-    rw [hashAnswer_of_isFixed prims hm, hg input hm]
-    simp
-  · rw [hashAnswer_of_not_isFixed prims hq]
-    rcases hs : s q with _ | v
-    · refine ⟨s.cacheQuery q (h q), ?_, QueryCache.le_cacheQuery _ hs, fun q' v' hq' => ?_⟩
-      · rw [OracleSpec.randomOracle, QueryImpl.withCaching_run_none _ hs]
-        erw [support_map, Set.mem_image]
-        exact ⟨h q, by simp, rfl⟩
-      · by_cases e : q' = q
-        · subst e; simp at hq'; exact hq'
-        · rw [QueryCache.cacheQuery_of_ne _ _ e] at hq'
-          exact ha q' v' hq'
-    · refine ⟨s, ?_, le_rfl, ha⟩
-      rw [OracleSpec.randomOracle, QueryImpl.withCaching_run_some _ hs, ha q v hs]
-      simp
-
-/-- Under a good `h` that agrees with the cache, each local answer is one of `localAnswer`. -/
-theorem localAnswer_mem (h : Query C → HashOutput) (hg : Good prims h) (t : (LocalSpec C).Domain)
-    (s : HashCache C) (ha : Agrees h s) (u : (LocalSpec C).Range t) (hu : u ∈ support (fixedLocal prims h t)) :
-    ∃ s', (u, s') ∈ support ((localAnswer prims t).run s) ∧ s ≤ s' ∧ Agrees h s' := by
-  rcases t with n | q | x
-  · refine ⟨s, ?_, le_rfl, ha⟩
-    change (u, s) ∈ support ((unifFwdImpl (Query C →ₒ HashOutput) n).run s)
-    simp [unifFwdImpl]
-  · change u ∈ support (pure (h q) : ProbComp _) at hu
-    have hu' : u = h q := by simpa using hu
-    subst hu'
-    exact hashAnswer_mem prims h hg q s ha
-  · change u ∈ support (pure (prims.aes.eval (truncateHash (h (.streamKey x.2.1))) x.2.2) : ProbComp _) at hu
-    have hu' : u = prims.aes.eval (truncateHash (h (.streamKey x.2.1))) x.2.2 := by simpa using hu
-    subst hu'
-    obtain ⟨s', hs', hle, ha'⟩ := hashAnswer_mem prims h hg (.streamKey x.2.1) s ha
-    refine ⟨s', ?_, hle, ha'⟩
-    change _ ∈ support ((prgAnswer prims x).run s)
-    unfold prgAnswer
-    rw [StateT.run_bind]
-    simp only [support_bind, Set.mem_iUnion]
-    exact ⟨_, hs', by simp⟩
-
-/-- With `H` fixed to a good `h`, every run is a run of the random oracle.
-
-This holds from each cache that agrees with `h`, and the end cache also agrees with `h`. -/
-theorem fixedLocal_support_run (h : Query C → HashOutput) (hg : Good prims h) {α : Type}
-    (oa : OracleComp (LocalSpec C) α) :
-    ∀ s, Agrees h s → ∀ a ∈ support (simulateQ (fixedLocal prims h) oa),
-      ∃ s', (a, s') ∈ support ((simulateQ (localAnswer prims) oa).run s) ∧ s ≤ s' ∧ Agrees h s' := by
-  induction oa using OracleComp.inductionOn with
-  | pure x =>
-    intro s ha a hx
-    simp only [simulateQ_pure, support_pure, Set.mem_singleton_iff] at hx
-    subst hx
-    exact ⟨s, by simp, le_rfl, ha⟩
-  | query_bind t k ih =>
-    intro s ha a hx
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query, id_map,
-      support_bind, Set.mem_iUnion] at hx
-    obtain ⟨u, hu, hx⟩ := hx
-    obtain ⟨s₁, h₁, hle₁, ha₁⟩ := localAnswer_mem prims h hg t s ha u hu
-    obtain ⟨s₂, h₂, hle₂, ha₂⟩ := ih u s₁ ha₁ a hx
-    refine ⟨s₂, ?_, hle₁.trans hle₂, ha₂⟩
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query, id_map,
-      StateT.run_bind, support_bind, Set.mem_iUnion]
-    exact ⟨(u, s₁), h₁, h₂⟩
-
-
-end Fixed
-
-section Assembly
-
-attribute [local instance] Classical.propDecidable
+variable {ι : Type} {hs : OracleSpec ι} [DecidableEq ι] [∀ t, SampleableType (hs.Range t)]
 
 variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
 
-attribute [local instance] inhabitedField
+variable (aes : Aes) (Th : HashInput → HashOutput) (K : Constants C E) (circuits : Circuits)
+  (settings : Settings) (runLimit : ℕ)
 
-variable (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
+/-- The outputs of the honest run of bottom tree `b` with the hash oracles lazy from `cache`. -/
+def honestOutputs (hash : Hash C (OracleComp (unifSpec + hs))) (cache : hs.QueryCache) (b : Fin
+    (2 ^ LAYER_HEIGHT)) :
+    ProbComp (SetupOutputs C) :=
+  runIn (lazyFrom cache) (honestDkg (E := E) hash circuits settings runLimit K b)
 
-/-- `DkgCompleteness` from `RealTreeAbortOrCorrect`. -/
-theorem dkgCompleteness_of_abortOrCorrect
-    (correct : ∀ prims, RealTreeAbortOrCorrect K circuits settings prims)
-    (batch : 0 < settings.batchSize) (runs : 0 < runLimit)
-    (prims : Primitives) (compute : CircuitsCompute circuits prims.Th) (b : Fin (2 ^ layerHeight)) :
-    (Pr{let r ← runWorld prims (honestDkg K circuits settings runLimit b)}[∃ i,
-        (r.1 i).1 = none ∨ (r.1 i).2.1 = none ∨ (r.1 i).2.2 = none]).toReal ≤
-        dkgAbortError (E := E) circuits settings C b ∧
-      letI : MeasurableSpace (SetupOutputs C) := ⊤
-      measureTVDist (Prod.fst <$> runWorld prims (honestDkg K circuits settings runLimit b))
-          (Prod.fst <$> runWorld prims (dealerDkg b)) ≤
-        dkgCompletenessError (E := E) circuits settings C b :=
-  dkgCompleteness_of_hops K circuits settings runLimit (topRunsHop K circuits settings runLimit)
-    (bottomRunsHop_of_abortOrCorrect K circuits settings runLimit correct) seedGenHop dealerAbort
-    batch runs prims compute b
+/-- The outputs of the dealer and its bottom tree `b` with the hash oracles lazy from `cache`. -/
+def dealerOutputs (hash : Hash C (OracleComp (unifSpec + hs))) (cache : hs.QueryCache) (b : Fin
+    (2 ^ LAYER_HEIGHT)) :
+    ProbComp (SetupOutputs C) :=
+  runIn (lazyFrom cache) (dealerDkg hash.toHash b)
 
-/-- An honest run of a tree starts from a cache with no MPC entry and no coin entry.
+/-- Completeness of the DKG for at most 32 operators.
+In the honest run, an operator lacks its keys, the top tree or bottom tree `b` with probability at
+most `dkgAbortError`.
+The outputs are within `dkgCompletenessError` of the dealer outputs in statistical distance. -/
+def Completeness (hash : Hash C (OracleComp (unifSpec + hs))) (cache : hs.QueryCache) : Prop :=
+  C.n ≤ 32 → 0 < settings.batchSize → 0 < runLimit →
+    ∀ b : Fin (2 ^ LAYER_HEIGHT),
+      (Pr{let r ← honestOutputs (E := E) K circuits settings runLimit hash cache b}[∃ i,
+          (r i).1 = none ∨ (r i).2.1 = none ∨ (r i).2.2 = none]).toReal ≤
+          dkgAbortError (E := E) circuits settings C b ∧
+        letI : MeasurableSpace (SetupOutputs C) := ⊤
+        measureTVDist (honestOutputs (E := E) K circuits settings runLimit hash cache b)
+            (dealerOutputs hash cache b) ≤
+          dkgCompletenessError (E := E) circuits settings C b
 
-With probability one, it gives each operator the output of the dealer, or no operator an output. -/
-def RealTreeAbortBound (prims : Primitives) : Prop :=
-  0 < settings.batchSize → ∀ (top : TopTree) (tree : Tree) (parameter : PublicParameter)
-    (seeds : C.Term → HashOutput) (pairKeys : C.Pair → HashOutput) (o₀ : Option TreeOutput) (s : HashCache C),
-    NoMpc s → CacheOK ∅ 0 s →
-    (∀ h s', Good prims h → s ≤ s' → Agrees h s' → o₀ = ceremonyAt prims circuits parameter seeds h top tree) →
-    Pr{let z ← (simulateQ (localAnswer prims)
-      (realTree K circuits settings top tree parameter seeds pairKeys)).run' s}[z ≠ (fun _ => o₀) ∧ z ≠ fun _ => none] ≤ 0
+/-- The statement of `dkgCompleteness`, on the byte oracle of EthLib from the table of `Th`. -/
+def DkgCompletenessStatement : Prop :=
+  CircuitsCompute C circuits Th → Completeness (E := E) K circuits settings runLimit
+      (romHash C aes) (thCache Th)
 
-omit [Fintype E] [DecidableEq E] in
-theorem realTreeAbortOrCorrect_of_bound (prims : Primitives)
-    (hbound : RealTreeAbortBound K circuits settings prims) : RealTreeAbortOrCorrect K circuits settings prims := by
-  intro hsize top tree parameter seeds pairKeys h hg o ho i
-  set a := D prims h ((fun r (_ : C.Party) => r.1) <$> dealerCeremony circuits settings parameter seeds top tree)
-  have ha : a ∈ support (simulateQ (fixedLocal prims h) (idealTree circuits settings parameter seeds top tree)) := by
-    rw [idealTree, simulateQ_fixedLocal_liftComp]
-    simp [a]
-  obtain ⟨s₀, hs₀, -, ha₀⟩ := fixedLocal_support_run prims h hg _ ∅ (fun _ _ hq => by cases hq) a ha
-  obtain ⟨hn₀, hc₀, o₀, -, ho₀⟩ := idealTree_value prims circuits settings parameter seeds top tree hsize ∅ noMpc_empty cacheOK_empty _ hs₀
-  obtain ⟨s₁, hs₁, -, -⟩ := fixedLocal_support_run prims h hg _ s₀ ha₀ o ho
-  have hzero := hbound hsize top tree parameter seeds pairKeys o₀ s₀ hn₀ hc₀ ho₀
-  have hnot : ¬ (o ≠ (fun _ => o₀) ∧ o ≠ fun _ => none) := by
-    intro hev
-    refine (lt_of_lt_of_le ((OracleComp.prEvent_pos_iff _ _).2 ⟨o, ?_, hev⟩) hzero).false
-    rw [StateT.run'_eq, support_map]
-    exact ⟨(o, s₁), hs₁, rfl⟩
-  have hceq : o₀ = ceremonyAt prims circuits parameter seeds h top tree := ho₀ h s₀ hg le_rfl ha₀
-  by_cases e : o = fun _ => none
-  · exact Or.inl (congrFun e i)
-  · have : o = fun _ => o₀ := by by_contra e'; exact hnot ⟨e', e⟩
-    exact Or.inr (by rw [this, hceq])
+/-- The same claim with the setup hashes on the typed oracle. -/
+def TypedCompletenessStatement : Prop :=
+  CircuitsCompute C circuits Th → Completeness (E := E) K circuits settings runLimit
+      (typedHash C aes) (typedCache Th)
 
-/-- `realTree_bound` with the weight `0`.
-
-The event is false when no operator has an output, so a failed coin costs nothing. -/
-theorem realTreeAbortBound (prims : Primitives) : RealTreeAbortBound K circuits settings prims := by
-  intro hsize top tree parameter seeds pairKeys o₀ s hn hs ho
-  let : Nonempty C.Party := ⟨⟨0, by have := C.one_le_t; simp only [Committee.n]; omega⟩⟩
-  simpa using realTree_bound prims K circuits settings parameter seeds pairKeys top tree o₀ s hn hs ho
-    (fun z => z ≠ (fun _ => o₀) ∧ z ≠ fun _ => none) (by simp) 0 (by simp) hsize
-
-/-- This is an honest run of a tree with `H` fixed to a good function.
-
-Each operator ends with no output or with the output of the ceremony. -/
-theorem realTreeAbortOrCorrect (prims : Primitives) : RealTreeAbortOrCorrect K circuits settings prims :=
-  realTreeAbortOrCorrect_of_bound K circuits settings prims (realTreeAbortBound K circuits settings prims)
-
-end Assembly
-
-end ThresholdLeanXmssSecurity.DkgCompletenessProof
-
-namespace ThresholdLeanXmssSecurity
-
-variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
-  (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
-
-/-- The completeness of the DKG. -/
-theorem dkgCompleteness (compute : CircuitsCompute circuits prims.Th) :
-    DkgCompleteness prims K circuits settings runLimit := fun batch runs b =>
-  DkgCompletenessProof.dkgCompleteness_of_abortOrCorrect K circuits settings runLimit
-    (DkgCompletenessProof.realTreeAbortOrCorrect K circuits settings) batch runs prims compute b
-
-end ThresholdLeanXmssSecurity
+end ThresholdLeanXmss.Dkg

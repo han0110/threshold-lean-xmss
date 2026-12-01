@@ -1,27 +1,25 @@
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Seed.PartsStepDerive
+module
+
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Seed.PartsStepDerive
 
 /-!
 # Designated reads in a private cache
 
-A designated cell is a random-oracle cell whose free reads the world can move to a private cache.
-`desWorld Des P` is `loggedWorld` with a flag that records each call with `P`, where a free call of `H`
-at a designated cell takes its answer from the private cache. With no designated cell it is the shared
-world.
-
-* `wp_dropWrite` is the abstract lazy-sampling fact. A write of a fresh uniform value into an empty
-  cell that no later call programs does not change the law of a function of the run that ignores the
-  cell.
-* `writeWorld Des P` is `desWorld Des P` where a free call at a designated cell also does the write of
-  the shared world. `wp_writeWorld` states that the two worlds give one law of the result and of the
-  flag (hop A).
+`desWorld Des P` is `loggedWorld` with a flag that records each call with `P`, where a free call
+of `H` at a designated cell takes its answer from a private cache.
+`writeWorld Des P` also does the write of the shared world at such a call.
+A fresh uniform write into an empty cell that no later call programs does not change the law, so
+the two worlds give one law of the result and of the flag.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ENNReal ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
 open OracleComp.ProgramLogic
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
 open ThresholdLeanXmssSecurity.DkgCorrectnessProof
-open ThresholdLeanXmssSecurity.SigningSelectionProof (NoCall noCall_iff noCall_mono)
 open ThresholdLeanXmssSecurity.DkgSecurityProof (mainCell loggedWorld_freeHash loggedWorld_countedHash)
 
 noncomputable section
@@ -31,8 +29,6 @@ namespace ThresholdLeanXmssSecurity.DkgSecurityProof.SeedSteps
 attribute [local instance] Classical.propDecidable
 
 attribute [local irreducible] MonadAttach.support
-
-variable {C : Committee}
 
 /-! ## A fresh write that nobody reads first -/
 
@@ -72,20 +68,23 @@ theorem wp_dropWrite {ι σ V α : Type} {spec : OracleSpec ι} [SampleableType 
 
 end Drop
 
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι]
+  [∀ t, SampleableType (hs.Range t)]
+
 /-! ## The worlds with designated cells -/
 
 section Worlds
 
-variable (prims : Primitives) (D : C.Coalition)
+variable (prims : Primitives hs C) (D : C.Coalition)
 
 /-- `loggedWorld` with a flag that records each call with `P`, where a free call of `H` at a cell with
 `Des` takes its answer from the private cache and leaves the world as it is. -/
-def desWorld (Des : Query C → Prop) (P : (WorldSpec C).Domain → Prop) :
-    QueryImpl (WorldSpec C) (StateT (PairState C) ProbComp) := fun t =>
+def desWorld (Des : ι → Prop) (P : (WorldSpec (RoSpec hs C)).Domain → Prop) :
+    QueryImpl (WorldSpec (RoSpec hs C)) (StateT (PairState hs C) ProbComp) := fun t =>
   match t with
   | .inr (.inr (.inl q)) =>
       if Des q then StateT.mk fun s =>
-        (fun r => (r.1, (s.1, r.2, s.2.2))) <$> ((Query C →ₒ HashOutput).randomOracle q).run s.2.1
+        (fun r => (r.1, (s.1, r.2, s.2.2))) <$> (hs.randomOracle q).run s.2.1
       else StateT.mk fun s => (fun r => (r.1, (r.2, s.2))) <$>
         (loggedWorld prims D (.inr (.inr (.inl q)))).run s.1
   | t => StateT.mk fun s =>
@@ -93,52 +92,54 @@ def desWorld (Des : Query C → Prop) (P : (WorldSpec C).Domain → Prop) :
 
 /-- `desWorld` where a free call of `H` at a cell with `Des` also writes the shared cache as the shared
 world does, and then takes its answer from the private cache. -/
-def writeWorld (Des : Query C → Prop) (P : (WorldSpec C).Domain → Prop) :
-    QueryImpl (WorldSpec C) (StateT (PairState C) ProbComp) := fun t =>
+def writeWorld (Des : ι → Prop) (P : (WorldSpec (RoSpec hs C)).Domain → Prop) :
+    QueryImpl (WorldSpec (RoSpec hs C)) (StateT (PairState hs C) ProbComp) := fun t =>
   match t with
   | .inr (.inr (.inl q)) =>
       if Des q then StateT.mk fun s => do
-        let a ← ((Query C →ₒ HashOutput).randomOracle q).run s.1.1.1
-        let r ← ((Query C →ₒ HashOutput).randomOracle q).run s.2.1
+        let a ← (hs.randomOracle q).run s.1.1.1
+        let r ← (hs.randomOracle q).run s.2.1
         pure (r.1, (((a.2, s.1.1.2), s.1.2), r.2, s.2.2))
       else desWorld prims D Des P (.inr (.inr (.inl q)))
   | t => desWorld prims D Des P t
 
-theorem pairWorld_eq_desWorld (X : Query C) : pairWorld prims D X = desWorld prims D (PairCell D) (TouchAt X) := by
+theorem pairWorld_eq_desWorld (X : ι) :
+    pairWorld prims D X = desWorld prims D (PairCell prims D) (TouchAt X) := by
   funext t
-  rcases t with ((u | q | x) | p) | (u | q | x) <;> rfl
+  rcases t with ((u | q | x) | ⟨q | x, v⟩) | (u | q | x) <;> rfl
 
-theorem desWorld_des (Des : Query C → Prop) (P : (WorldSpec C).Domain → Prop) {q : Query C} (hq : Des q)
-    (s : PairState C) :
+theorem desWorld_des (Des : ι → Prop) (P : (WorldSpec (RoSpec hs C)).Domain → Prop) {q : ι} (hq : Des q)
+    (s : PairState hs C) :
     (desWorld prims D Des P (.inr (.inr (.inl q)))).run s =
-      (fun r => (r.1, (s.1, r.2, s.2.2))) <$> ((Query C →ₒ HashOutput).randomOracle q).run s.2.1 := by
+      (fun r => (r.1, (s.1, r.2, s.2.2))) <$> (hs.randomOracle q).run s.2.1 := by
   simp only [desWorld, hq, ite_true, StateT.run_mk]
 
-theorem desWorld_free (Des : Query C → Prop) (P : (WorldSpec C).Domain → Prop) {q : Query C} (hq : ¬ Des q)
-    (s : PairState C) :
+theorem desWorld_free (Des : ι → Prop) (P : (WorldSpec (RoSpec hs C)).Domain → Prop) {q : ι} (hq : ¬ Des q)
+    (s : PairState hs C) :
     (desWorld prims D Des P (.inr (.inr (.inl q)))).run s =
       (fun r => (r.1, (r.2, s.2))) <$> (loggedWorld prims D (.inr (.inr (.inl q)))).run s.1 := by
   simp only [desWorld, hq, ite_false, StateT.run_mk]
 
-theorem desWorld_other (Des : Query C → Prop) (P : (WorldSpec C).Domain → Prop) (t : (WorldSpec C).Domain)
-    (h : ∀ q, t ≠ .inr (.inr (.inl q))) (s : PairState C) :
+theorem desWorld_other (Des : ι → Prop) (P : (WorldSpec (RoSpec hs C)).Domain → Prop)
+    (t : (WorldSpec (RoSpec hs C)).Domain) (h : ∀ q, t ≠ .inr (.inr (.inl q))) (s : PairState hs C) :
     (desWorld prims D Des P t).run s =
       (fun r => (r.1, (r.2, s.2.1, s.2.2 || decide (P t)))) <$> (loggedWorld prims D t).run s.1 := by
-  rcases t with ((u | q | x) | p) | (u | q | x)
+  rcases t with ((u | q | x) | ⟨q | x, v⟩) | (u | q | x)
   any_goals rfl
   exact absurd rfl (h q)
 
-theorem writeWorld_des (Des : Query C → Prop) (P : (WorldSpec C).Domain → Prop) {q : Query C} (hq : Des q)
-    (s : PairState C) :
+theorem writeWorld_des (Des : ι → Prop) (P : (WorldSpec (RoSpec hs C)).Domain → Prop) {q : ι} (hq : Des q)
+    (s : PairState hs C) :
     (writeWorld prims D Des P (.inr (.inr (.inl q)))).run s = (do
-      let a ← ((Query C →ₒ HashOutput).randomOracle q).run s.1.1.1
-      let r ← ((Query C →ₒ HashOutput).randomOracle q).run s.2.1
+      let a ← (hs.randomOracle q).run s.1.1.1
+      let r ← (hs.randomOracle q).run s.2.1
       pure (r.1, (((a.2, s.1.1.2), s.1.2), r.2, s.2.2))) := by
   simp only [writeWorld, hq, ite_true, StateT.run_mk]
 
-theorem writeWorld_of_not (Des : Query C → Prop) (P : (WorldSpec C).Domain → Prop) (t : (WorldSpec C).Domain)
-    (h : ∀ q, t = .inr (.inr (.inl q)) → ¬ Des q) : writeWorld prims D Des P t = desWorld prims D Des P t := by
-  rcases t with ((u | q | x) | p) | (u | q | x)
+theorem writeWorld_of_not (Des : ι → Prop) (P : (WorldSpec (RoSpec hs C)).Domain → Prop)
+    (t : (WorldSpec (RoSpec hs C)).Domain) (h : ∀ q, t = .inr (.inr (.inl q)) → ¬ Des q) :
+    writeWorld prims D Des P t = desWorld prims D Des P t := by
+  rcases t with ((u | q | x) | ⟨q | x, v⟩) | (u | q | x)
   any_goals rfl
   simp only [writeWorld, h q rfl, ite_false]
 
@@ -148,107 +149,125 @@ end Worlds
 
 section HopA
 
-variable (prims : Primitives) (D : C.Coalition) (Des : Query C → Prop) (P : (WorldSpec C).Domain → Prop)
+variable (prims : Primitives hs C) (D : C.Coalition) (Des : ι → Prop)
+  (P : (WorldSpec (RoSpec hs C)).Domain → Prop)
 
 /-- A programming call at a designated cell. -/
-def ProgDes (Des : Query C → Prop) : (WorldSpec C).Domain → Prop := fun t => ∃ p, t = .inl (.inr p) ∧ Des p.1
+def ProgDes (Des : ι → Prop) : (WorldSpec (RoSpec hs C)).Domain → Prop := fun t =>
+  ∃ q v, t = .inl (.inr ⟨.inl q, v⟩) ∧ Des q
 
-/-- The facts on the designated cells that the hops use. -/
-structure DesFacts (Des : Query C → Prop) : Prop where
-  not_fixed : ∀ q, Des q → ¬ IsFixed q
-  not_stream : ∀ q, Des q → ∀ k, q ≠ .streamKey k
+/-- The facts on the designated cells that the hops use. Each designated cell is the cell of a setup
+query that is no stream key. -/
+structure DesFacts (Des : ι → Prop) : Prop where
+  setup : ∀ q, Des q → ∃ X : SetupQuery C, q = prims.setupCell X
+  not_stream : ∀ X : SetupQuery C, Des (prims.setupCell X) → ∀ k, X ≠ .streamKey k
 
-/-- The world state with the entry `o` at the cell `c`, and the same private cache and flag. -/
-def putState (c : Query C) (o : Option HashOutput) (s : PairState C) : PairState C := (putLog c o s.1, s.2)
+/-- The world state with the seed `o` at the cell of `X`, and the same private cache and flag. -/
+def putState (X : SetupQuery C) (o : Option Seed) (s : PairState hs C) : PairState hs C :=
+  (putLog prims X o s.1, s.2)
 
-theorem cacheQuery_eq_putAt {c : Query C} {cache : HashCache C} (h : cache c = none) (u : HashOutput) :
-    cache.cacheQuery c u = putAt c (some u) cache := by
-  rw [← putAt_none_cacheQuery, putAt_of_none c h]
+omit [∀ t, SampleableType (hs.Range t)] in
+theorem cacheQuery_eq_putAt {X : SetupQuery C} {cache : hs.QueryCache} (h : cache (prims.setupCell X) = none)
+    (u : hs.Range (prims.setupCell X)) :
+    cache.cacheQuery (prims.setupCell X) u = putAt prims X (some (prims.setupEquiv X u)) cache := by
+  rw [← putAt_none_cacheQuery, putAt_of_none prims X h]
 
-/-- A call that asks no `c` commutes with the entry `o` at `c` in `writeWorld`. -/
-theorem writeWorld_putState (hD : DesFacts Des) {c : Query C} (hc : Des c) (o : Option HashOutput)
-    (t : (WorldSpec C).Domain) (h : ∀ q, mainCell t = some q → q ≠ c) (s : PairState C) :
-    (writeWorld prims D Des P t).run (putState c o s) =
-      (fun z => (z.1, putState c o z.2)) <$> (writeWorld prims D Des P t).run s := by
-  have hX : ∀ k, c ≠ .streamKey k := hD.not_stream c hc
+/-- A call that asks no cell of `X` commutes with the entry `o` at the cell of `X` in `writeWorld`. -/
+theorem writeWorld_putState (hD : DesFacts prims Des) {X : SetupQuery C} (hc : Des (prims.setupCell X))
+    (o : Option Seed) (t : (WorldSpec (RoSpec hs C)).Domain)
+    (h : ∀ q, mainCell t = some q → q ≠ prims.setupCell X) (s : PairState hs C) :
+    (writeWorld prims D Des P t).run (putState prims X o s) =
+      (fun z => (z.1, putState prims X o z.2)) <$> (writeWorld prims D Des P t).run s := by
+  have hX : ∀ k, X ≠ .streamKey k := hD.not_stream X hc
   by_cases hfree : ∃ q, t = .inr (.inr (.inl q))
   · obtain ⟨q, rfl⟩ := hfree
-    have hq : q ≠ c := h q rfl
+    have hq : q ≠ prims.setupCell X := h q rfl
     by_cases hd : Des q
     · rw [writeWorld_des prims D Des P hd, writeWorld_des prims D Des P hd]
       simp only [putState, putLog]
-      rw [randomOracle_putAt c hq]
+      rw [randomOracle_putAt prims X hq]
       simp only [bind_map_left, map_bind, map_pure]
     · rw [writeWorld_of_not prims D Des P _ (fun q' e => by cases e; exact hd),
         desWorld_free prims D Des P hd, desWorld_free prims D Des P hd]
       simp only [putState]
-      rw [loggedWorld_putLog c prims D hX o _ h, Functor.map_map, Functor.map_map]
+      rw [loggedWorld_putLog prims X D hX o _ h, Functor.map_map, Functor.map_map]
   · push Not at hfree
     rw [writeWorld_of_not prims D Des P _ (fun q e => absurd e (hfree q)),
       desWorld_other prims D Des P t hfree, desWorld_other prims D Des P t hfree]
     simp only [putState]
-    rw [loggedWorld_putLog c prims D hX o _ h, Functor.map_map, Functor.map_map]
+    rw [loggedWorld_putLog prims X D hX o _ h, Functor.map_map, Functor.map_map]
 
-/-- A read of `c` from an empty `c` samples the value of `c` first. -/
-theorem writeWorld_read (hD : DesFacts Des) {c : Query C} (hc : Des c) (t : (WorldSpec C).Domain)
-    (ht : t = .inl (.inl (.inr (.inl c))) ∨ t = .inr (.inr (.inl c))) (s : PairState C) (hs : s.1.1.1 c = none) :
+/-- A read of the cell of `X` from an empty cell samples the value of the cell first. -/
+theorem writeWorld_read {X : SetupQuery C} (hc : Des (prims.setupCell X)) (t : (WorldSpec (RoSpec hs C)).Domain)
+    (ht : t = .inl (.inl (.inr (.inl (prims.setupCell X)))) ∨ t = .inr (.inr (.inl (prims.setupCell X))))
+    (s : PairState hs C) (hs0 : s.1.1.1 (prims.setupCell X) = none) :
     (writeWorld prims D Des P t).run s =
-      ($ᵗ HashOutput) >>= fun u => (writeWorld prims D Des P t).run (putState c (some u) s) := by
-  have hfix := hD.not_fixed c hc
-  have e : ∀ (u : HashOutput) (cache : HashCache C),
-      ((Query C →ₒ HashOutput).randomOracle c).run (putAt c (some u) cache) = pure (u, putAt c (some u) cache) := by
+      ($ᵗ hs.Range (prims.setupCell X)) >>= fun u =>
+        (writeWorld prims D Des P t).run (putState prims X (some (prims.setupEquiv X u)) s) := by
+  have e : ∀ (u : hs.Range (prims.setupCell X)) (cache : hs.QueryCache),
+      (hs.randomOracle (prims.setupCell X)).run (putAt prims X (some (prims.setupEquiv X u)) cache) =
+        pure (u, putAt prims X (some (prims.setupEquiv X u)) cache) := by
     intro u cache
     rw [randomOracle.run_eq, putAt_self]
+    simp
   rcases ht with rfl | rfl
-  · rw [writeWorld_of_not prims D Des P _ (fun q e => by cases e),
-      desWorld_other prims D Des P (.inl (.inl (.inr (.inl c)))) (fun q e => by cases e)]
-    simp only [desWorld_other prims D Des P (.inl (.inl (.inr (.inl c)))) (fun q e => by cases e),
-      loggedWorld_countedHash, hashAnswer_of_not_isFixed prims hfix, putState, putLog, e]
-    rw [randomOracle.run_eq, hs]
-    simp only [map_bind, map_pure, cacheQuery_eq_putAt hs]
+  · rw [writeWorld_of_not prims D Des P _ (fun q e => by cases e)]
+    simp only [desWorld_other prims D Des P (.inl (.inl (.inr (.inl (prims.setupCell X))))) (fun q e => by cases e),
+      loggedWorld_countedHash, prims.hashAnswer_setupCell, putState, putLog, e]
+    rw [randomOracle.run_eq, hs0]
+    simp only [map_bind, map_pure, cacheQuery_eq_putAt prims hs0]
   · simp only [writeWorld_des prims D Des P hc, putState, putLog, e, pure_bind]
-    rw [randomOracle.run_eq _ s.1.1.1, hs]
-    simp only [bind_assoc, pure_bind, cacheQuery_eq_putAt hs]
+    rw [randomOracle.run_eq _ s.1.1.1, hs0]
+    simp only [bind_assoc, pure_bind, cacheQuery_eq_putAt prims hs0]
 
-theorem putState_of_none {c : Query C} {s : PairState C} (h : s.1.1.1 c = none) : putState c none s = s := by
+omit [∀ t, SampleableType (hs.Range t)] in
+theorem putState_of_none {X : SetupQuery C} {s : PairState hs C} (h : s.1.1.1 (prims.setupCell X) = none) :
+    putState prims X none s = s := by
   obtain ⟨⟨⟨cache, hidden⟩, log⟩, rest⟩ := s
   simp only [putState, putLog]
-  rw [putAt_of_none c h]
+  rw [putAt_of_none prims X h]
 
-theorem mainCell_ne_of {c : Query C} (t : (WorldSpec C).Domain)
-    (hr : ¬ (t = .inl (.inl (.inr (.inl c))) ∨ t = .inr (.inr (.inl c)))) (hp : ¬ ∃ p, t = .inl (.inr p) ∧ p.1 = c) :
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem mainCell_ne_of {c : ι} (t : (WorldSpec (RoSpec hs C)).Domain)
+    (hr : ¬ (t = .inl (.inl (.inr (.inl c))) ∨ t = .inr (.inr (.inl c))))
+    (hp : ¬ ∃ v, t = .inl (.inr ⟨.inl c, v⟩)) :
     ∀ q, mainCell t = some q → q ≠ c := by
   intro q hq e
   subst e
-  rcases t with ((u | q' | x) | p) | (u | q' | x)
+  rcases t with ((u | q' | x) | ⟨q' | x, v⟩) | (u | q' | x)
   all_goals simp only [mainCell, reduceCtorEq, Option.some.injEq] at hq
   · subst hq
     exact hr (Or.inl rfl)
-  · exact hp ⟨p, rfl, hq⟩
+  · subst hq
+    exact hp ⟨v, rfl⟩
   · subst hq
     exact hr (Or.inr rfl)
 
 /-- Dropping one fresh write of a designated cell in `writeWorld` keeps the law of the result and the
 flag. -/
-theorem wp_writeWorld_drop (hD : DesFacts Des) {c : Query C} (hc : Des c) {α : Type} (G : α → Bool → ℝ≥0∞)
-    (oa : OracleComp (WorldSpec C) α) (hoa : NoCall (ProgDes Des) oa) (s : PairState C) (hs : s.1.1.1 c = none) :
-    wp ($ᵗ HashOutput) (fun u => wp ((simulateQ (writeWorld prims D Des P) oa).run (putState c (some u) s))
-      (fun z => G z.1 z.2.2.2)) =
+theorem wp_writeWorld_drop (hD : DesFacts prims Des) {X : SetupQuery C} (hc : Des (prims.setupCell X)) {α : Type}
+    (G : α → Bool → ℝ≥0∞) (oa : OracleComp (WorldSpec (RoSpec hs C)) α) (hoa : NoCall (ProgDes Des) oa)
+    (s : PairState hs C) (hs0 : s.1.1.1 (prims.setupCell X) = none) :
+    wp ($ᵗ hs.Range (prims.setupCell X)) (fun u =>
+      wp ((simulateQ (writeWorld prims D Des P) oa).run (putState prims X (some (prims.setupEquiv X u)) s))
+        (fun z => G z.1 z.2.2.2)) =
       wp ((simulateQ (writeWorld prims D Des P) oa).run s) (fun z => G z.1 z.2.2.2) := by
-  refine wp_dropWrite (writeWorld prims D Des P) (fun s u => putState c (some u) s) (fun s => s.1.1.1 c = none)
-    (fun t => t = .inl (.inl (.inr (.inl c))) ∨ t = .inr (.inr (.inl c))) (fun t => ∃ p, t = .inl (.inr p) ∧ p.1 = c)
+  refine wp_dropWrite (writeWorld prims D Des P) (fun s u => putState prims X (some (prims.setupEquiv X u)) s)
+    (fun s => s.1.1.1 (prims.setupCell X) = none)
+    (fun t => t = .inl (.inl (.inr (.inl (prims.setupCell X)))) ∨ t = .inr (.inr (.inl (prims.setupCell X))))
+    (fun t => ∃ v, t = .inl (.inr ⟨.inl (prims.setupCell X), v⟩))
     (fun t hr hp s u _ => writeWorld_putState prims D Des P hD hc _ t (mainCell_ne_of t hr hp) s)
-    (fun t hr hp s hs z hz => ?_) (fun t hr s hs => writeWorld_read prims D Des P hD hc t hr s hs) _
-    (fun _ _ _ _ => rfl) oa (noCall_mono _ (fun t ⟨p, e, hp⟩ => ⟨p, e, hp ▸ hc⟩) hoa) s hs
-  rw [← putState_of_none hs, writeWorld_putState prims D Des P hD hc none t (mainCell_ne_of t hr hp)] at hz
+    (fun t hr hp s hs z hz => ?_) (fun t hr s hs => writeWorld_read prims D Des P hc t hr s hs) _
+    (fun _ _ _ _ => rfl) oa (noCall_mono _ (fun t ⟨v, e⟩ => ⟨_, v, e, hc⟩) hoa) s hs0
+  rw [← putState_of_none prims hs, writeWorld_putState prims D Des P hD hc none t (mainCell_ne_of t hr hp)] at hz
   simp only [support_map, Set.mem_image] at hz
   obtain ⟨z', _, rfl⟩ := hz
   simp [putState, putLog, putAt_self]
 
 /-- The first hop. `writeWorld` and `desWorld` give one law of the result and the flag, from each state, for a
 program with no programming call at a designated cell. -/
-theorem wp_writeWorld (hD : DesFacts Des) {α : Type} (G : α → Bool → ℝ≥0∞) (oa : OracleComp (WorldSpec C) α)
-    (hoa : NoCall (ProgDes Des) oa) : ∀ s : PairState C,
+theorem wp_writeWorld (hD : DesFacts prims Des) {α : Type} (G : α → Bool → ℝ≥0∞)
+    (oa : OracleComp (WorldSpec (RoSpec hs C)) α) (hoa : NoCall (ProgDes Des) oa) : ∀ s : PairState hs C,
     wp ((simulateQ (writeWorld prims D Des P) oa).run s) (fun z => G z.1 z.2.2.2) =
       wp ((simulateQ (desWorld prims D Des P) oa).run s) (fun z => G z.1 z.2.2.2) := by
   induction oa using OracleComp.inductionOn with
@@ -264,20 +283,21 @@ theorem wp_writeWorld (hD : DesFacts Des) {α : Type} (G : α → Bool → ℝ�
       monadLift_self, wp_bind]
     by_cases hdes : ∃ q, t = .inr (.inr (.inl q)) ∧ Des q
     · obtain ⟨q, rfl, hq⟩ := hdes
+      obtain ⟨X, rfl⟩ := hD.setup q hq
       rw [writeWorld_des prims D Des P hq, desWorld_des prims D Des P hq, randomOracle.run_eq _ s.1.1.1]
-      cases hc : s.1.1.1 q with
+      cases hc : s.1.1.1 (prims.setupCell X) with
       | some v =>
         simp only [pure_bind, wp_bind, wp_pure, wp_map, Function.comp_def, id, Prod.mk.eta]
-        exact congrArg _ (funext fun (r : HashOutput × HashCache C) => ih r.1 (hk' r.1) _)
+        exact congrArg _ (funext fun (r : hs.Range (prims.setupCell X) × hs.QueryCache) => ih r.1 (hk' r.1) _)
       | none =>
         simp only [bind_assoc, pure_bind, wp_bind, wp_pure, wp_map, Function.comp_def, id]
         rw [DkgSecurityProof.wp_swap]
-        refine congrArg _ (funext fun (r : HashOutput × HashCache C) => ?_)
+        refine congrArg _ (funext fun (r : hs.Range (prims.setupCell X) × hs.QueryCache) => ?_)
         have hdrop := wp_writeWorld_drop prims D Des P hD hq G (k r.1) (hk' r.1) (s.1, r.2, s.2.2) hc
         simp only [putState, putLog] at hdrop
         rw [← ih r.1 (hk' r.1), ← hdrop]
         refine congrArg _ (funext fun u => ?_)
-        rw [cacheQuery_eq_putAt hc]
+        rw [cacheQuery_eq_putAt prims hc]
     · have e : writeWorld prims D Des P t = desWorld prims D Des P t :=
         writeWorld_of_not prims D Des P t fun q e hq => hdes ⟨q, e, hq⟩
       rw [e]

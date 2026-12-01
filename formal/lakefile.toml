@@ -9,6 +9,8 @@ name = "VCVio"
 git = "https://github.com/Verified-zkEVM/VCVio.git"
 rev = "f1e63c780de398fb62206dd5890f27e1ad64e0e6"
 
+# No module imports leanVM.
+# The requirement stays for the escape scan of the CI and as the revision that the comparison cites.
 [[require]]
 name = "lean-xmss-security"
 git = "https://github.com/leanEthereum/leanVM.git"
@@ -31,12 +33,13 @@ name = "ThresholdLeanXmss"
 name = "ThresholdLeanXmssProofs"
 roots = ["ThresholdLeanXmss.Proofs"]
 
-# The controls and the test vectors of the signing. They are outside the default targets.
+# The controls and the test vectors of the signing and of the DKG.
+# They are outside the default targets.
 [[lean_lib]]
 name = "ThresholdLeanXmssTest"
 globs = ["ThresholdLeanXmssTest.+"]
 
-# The DKG on the earlier scheme, on the leanXMSS statement of leanVM.
+# The DKG of threshold leanXMSS, on the types and the algorithms of leanXMSS in EthLib.
 [[lean_lib]]
 name = "ThresholdLeanXmssDkg"
 

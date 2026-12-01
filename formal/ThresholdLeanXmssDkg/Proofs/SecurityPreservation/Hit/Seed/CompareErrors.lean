@@ -1,26 +1,22 @@
-import ThresholdLeanXmssDkg.Proofs.Dkg
-import ThresholdLeanXmssDkg.Proofs.Reduction
+module
+
+public import ThresholdLeanXmssDkg.Proofs.Bounds
 
 /-!
 # The two errors of the comparison game
 
 `compCloseError C q` is the error of the step from the game with the keys of the dealer to the
-comparison game. It counts the counted calls that name the derive input of a hidden term, `q` tests
-of `termCount C` vectors of `t` parts, and the aliases of a hidden derive input against another
-hidden input, a programming input or a derivation of a known term at one of the `n` operators.
-
-`compHitError C q` is the error of the hit in the comparison game. It counts the counted calls that
-name the independent seed of a hidden term, and the comparison of the echo hashes of each pair of
-honest holders.
-
-`errors_le` states that the two errors fit in `hitSeedError C q` for `q ≥ 1` when that bound is below
-one. The case `t = 1` has one operator, one hidden term and no known term. For `t ≥ 2` the middle
-binomial `termCount C` is at least `n`.
+comparison game. It counts the calls that name a hidden derive input, and the aliases of a hidden
+derive input.
+`compHitError C q` is the error of the hit in the comparison game.
+For `q ≥ 1` the two errors fit in `hitSeedError C q` when that bound is below one.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open ThresholdLeanXmss
+open ThresholdLeanXmss ThresholdLeanXmss.Dkg
 
 noncomputable section
 
@@ -76,8 +72,6 @@ private theorem hit_numerator_le {q n m : ℕ} (hq : 1 ≤ q) (hn : 1 ≤ n) (hn
     _ = q * ((n - 1) + 1) * m := by ring
     _ = _ := by rw [Nat.sub_add_cancel hn]
 
--- Keep elaboration of the hash-space bound from reducing real comparison on powers of two.
-attribute [local irreducible] Real.instLT in
 theorem errors_le (C : Committee) (q : ℕ) (hq : 1 ≤ q)
     (hsmall : ((2 * q * (C.n * termCount C) : ℕ) : ℝ) / 2 ^ 256 < 1) :
     compCloseError C q + compHitError C q ≤ ((2 * q * (C.n * termCount C) : ℕ) : ℝ) / 2 ^ 256 := by

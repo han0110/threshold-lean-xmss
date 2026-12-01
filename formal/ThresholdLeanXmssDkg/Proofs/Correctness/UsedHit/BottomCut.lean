@@ -1,20 +1,27 @@
-import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.Bottom
-import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.TopLaws
+module
+
+public import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.Bottom
+public import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.TopLaws
 
 /-!
 # The cut of a bottom run at its second setup
 
-`slotProgram_bottom_cut` proves `BottomSlotProgramCut`. The counter of `slotCeremony` is `0` in the first
-ceremony and `1` in the second, so the first ceremony reads `fresh 0` and the second reads `fresh 1`.
+`slotProgram_bottom_cut` proves `BottomSlotProgramCut`.
+The counter of `slotCeremony` is `0` in the first ceremony and `1` in the second, so the first
+ceremony reads `fresh 0` and the second reads `fresh 1`.
 `BottomHeadSplit` states the split of a bottom run at the end of its head.
 -/
 
-section
-open ThresholdLeanXmss
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ThresholdLeanXmss ThresholdLeanXmss.Dkg
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open ENNReal
+open ThresholdLeanXmss.Reduction.MapMonad (mapHash treeRoot_map_monad)
+
+section
 
 noncomputable section
 
@@ -36,7 +43,8 @@ def Pins {α : Type} (n n' : ℕ) (x : StateT σ (StateT ℕ P) α) (y : StateT 
 def ErasesAt {α : Type} (n : ℕ) (x : StateT σ (StateT ℕ P) α) (y : StateT σ P α) : Prop :=
   ∀ s, Prod.fst <$> (x.run s).run n = y.run s
 
-theorem pins_pure {α : Type} (n : ℕ) (a : α) : Pins n n (pure a : StateT σ (StateT ℕ P) α) (pure a) := by
+theorem pins_pure {α : Type} (n : ℕ) (a : α) : Pins n n (pure a : StateT σ (StateT ℕ P) α)
+    (pure a) := by
   intro s
   simp
 
@@ -67,6 +75,11 @@ theorem pins_mapM {α β : Type} (n : ℕ) {f : α → StateT σ (StateT ℕ P) 
     simp only [List.mapM_cons]
     exact pins_bind (hf a) fun b => pins_bind (pins_mapM n hf l) fun bs => pins_pure n _
 
+theorem pins_counterLift {α : Type} (n : ℕ) (y : StateT σ P α) :
+    Pins n n (counterLift y) y := by
+  intro s
+  simp [counterLift]
+
 theorem erasesAt_of_pins {α β : Type} {n n' : ℕ} {x : StateT σ (StateT ℕ P) α} {y : StateT σ P α}
     {f : α → StateT σ (StateT ℕ P) β} {g : α → StateT σ P β} (hx : Pins n n' x y)
     (hf : ∀ a, ErasesAt n' (f a) (g a)) : ErasesAt n (x >>= f) (y >>= g) := by
@@ -74,55 +87,63 @@ theorem erasesAt_of_pins {α β : Type} {n n' : ℕ} {x : StateT σ (StateT ℕ 
   rw [StateT.run_bind, StateT.run_bind, StateT.run_bind, hx s, bind_map_left, map_bind]
   exact bind_congr fun p => hf p.1 p.2
 
-theorem erasesAt_pure {α : Type} (n : ℕ) (a : α) : ErasesAt n (pure a : StateT σ (StateT ℕ P) α) (pure a) := by
+theorem erasesAt_pure {α : Type} (n : ℕ) (a : α) : ErasesAt n (pure a : StateT σ (StateT ℕ P) α)
+    (pure a) := by
   intro s
   simp
 
 end Pin
 
-variable {C : Committee} {E : Type} [Field E] [Algebra Bit E]
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type} [Field E] [Algebra Bit E]
 
 attribute [local instance] inhabitedField
 
-variable (K : Constants C E) (circuits : Circuits) (settings : Settings)
+variable (prims : Primitives hs C) (K : Constants C E) (circuits : Circuits) (settings : Settings)
 
-/-- The tail of a bottom run in the hybrid. It is the second setup with the fresh keys `fresh` and the
-signature ceremony, as `CheckTiming.bottomTail` with the overlay. -/
-def tailWith (D : C.Coalition) (fresh : Option (FreshKeys C)) (i : C.Party) (operator : OperatorState C)
-    (b : Fin (2 ^ layerHeight)) (x : HeadOut) : PartyM C E RealSpec TreeOutput :=
+/-- The tail of a bottom run in the hybrid.
+It is the second setup with the fresh keys `fresh` and the signature ceremony, as
+`CheckTiming.bottomTail` with the overlay. -/
+def tailWith (D : C.Coalition) (fresh : Option (FreshKeys C)) (i : C.Party)
+    (operator : OperatorState C)
+    (b : Fin (2 ^ LAYER_HEIGHT)) (x : HeadOut) : PartyM (RoSpec hs C) C E RealSpec TreeOutput :=
   match operator.keys, operator.top with
-  | some keys, some top => prssSetup i >>= fun prss =>
-      (secondAfter K circuits settings i keys top b x.1 (withFresh D i fresh prss)).run x.2 >>= fun p =>
-        p.1.elim failure pure
+  | some keys, some held => prssSetup prims.hash i >>= fun prss =>
+      (secondAfter prims K circuits settings i keys held b x.1 (withFresh D i fresh prss)).run x.2
+        >>= fun p => p.1.elim failure pure
   | _, _ => failure
 
-/-- The cut of the program of a bottom run at its second setup, in the hybrid. It follows
-`CheckTiming.treeProgram_bottom` and the erasure of `HybridStartProof`. -/
+/-- The cut of the program of a bottom run at its second setup, in the hybrid.
+It follows `CheckTiming.treeProgram_bottom` and the erasure of `HybridStartProof`. -/
 def BottomSlotProgramCut : Prop :=
   ∀ (D : C.Coalition) (fresh : ℕ → Option (FreshKeys C)) (i : C.Party) (operator : OperatorState C)
-    (b : Fin (2 ^ layerHeight)),
-    slotProgram K circuits settings D fresh i operator (.bottom b) =
-      headWith K circuits settings D (fresh 0) i operator b >>= tailWith K circuits settings D (fresh 1) i operator b
+    (b : Fin (2 ^ LAYER_HEIGHT)),
+    slotProgram prims K circuits settings D fresh i operator (.bottom b) =
+      headWith prims K circuits settings D (fresh 0) i operator b >>=
+        tailWith prims K circuits settings D (fresh 1) i operator b
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- One ceremony of a slot from counter `n` reads `fresh n` and ends at counter `n + 1`. -/
-theorem slotCeremony_pins (D : C.Coalition) (fresh : ℕ → Option (FreshKeys C)) (i : C.Party) (keys : Keys C)
-    (jobs : List Job) (n : ℕ) :
-    Pins n (n + 1) (slotCeremony K circuits settings D fresh i keys jobs)
-      (StateT.lift (prssSetup i) >>= fun prss =>
-        batchesWith K circuits settings i keys (withFresh D i (fresh n) prss) jobs) := by
+theorem slotCeremony_pins (D : C.Coalition) (fresh : ℕ → Option (FreshKeys C)) (i : C.Party)
+    (keys : Tsig.Keys C) (jobs : List Job) (n : ℕ) :
+    Pins n (n + 1) (slotCeremony prims K circuits settings D fresh i keys jobs)
+      (StateT.lift (prssSetup prims.hash i) >>= fun prss =>
+        batchesWith prims K circuits settings i keys (withFresh D i (fresh n) prss) jobs) := by
   have hrest : Pins (n + 1) (n + 1)
-      ((StateT.lift (StateT.lift (prssSetup i)) : StateT (ℕ × ℕ) (StateT ℕ (PartyM C E RealSpec)) _) >>= fun prss =>
+      ((StateT.lift (StateT.lift (prssSetup prims.hash i)) : StateT (ℕ × ℕ) (StateT ℕ (PartyM
+          (RoSpec hs C) C E RealSpec)) _) >>= fun prss =>
         batched settings.batchSize (fun jobs => do
           let (label, k) ← get
           let inputs ← StateT.lift (StateT.lift (jobs.mapM
-            (inputShares ⟨i, keys, ((fresh n).map (prssOverlay D i prss)).getD prss⟩)))
-          let (outputs, state) ← StateT.lift (StateT.lift ((runJobs K (realRunBuildingBlocks K
-            ⟨i, keys, ((fresh n).map (prssOverlay D i prss)).getD prss⟩ settings.mode)
-            (jobs.map (circuits keys.parameter ·.kind)) inputs).run ⟨fun _ => [], label, k⟩))
+            (inputShares prims.hash ⟨i, keys, ((fresh n).map (prssOverlay D i prss)).getD prss⟩)))
+          let (outputs, state) ← StateT.lift (StateT.lift ((runJobs K
+            (realRunBuildingBlocks prims.hash K
+              ⟨i, keys, ((fresh n).map (prssOverlay D i prss)).getD prss⟩ settings.mode)
+            (jobs.map (circuits keys.publicParam ·.kind)) inputs).run ⟨fun _ => [], label, k⟩))
           set (state.label, k + 1)
           pure (some outputs)) jobs)
-      (StateT.lift (prssSetup i) >>= fun prss =>
-        batchesWith K circuits settings i keys (withFresh D i (fresh n) prss) jobs) := by
+      (StateT.lift (prssSetup prims.hash i) >>= fun prss =>
+        batchesWith prims K circuits settings i keys (withFresh D i (fresh n) prss) jobs) := by
     refine pins_bind (pins_lift _ _) fun prss => ?_
     unfold batched batchesWith
     refine pins_bind (pins_mapM _ (fun batch => ?_) _) fun _ => pins_pure _ _
@@ -134,103 +155,134 @@ theorem slotCeremony_pins (D : C.Coalition) (fresh : ℕ → Option (FreshKeys C
   intro s
   have h := hrest s
   unfold slotCeremony
-  simp only [StateT.run_bind, StateT.run_lift, StateT.run_get, StateT.run_set, bind_assoc, pure_bind] at h ⊢
+  simp only [StateT.run_bind, StateT.run_lift, StateT.run_get, StateT.run_set, bind_assoc,
+      pure_bind] at h ⊢
   exact h
 
 /-- `ceremonyOutput` of a bottom tree with the run `run₁` for the first ceremony and `run₂` for the
 second. -/
-def bottomOutputTwo (parameter : PublicParameter) (run₁ run₂ : List Job → StateT (ℕ × ℕ) (PartyM C E RealSpec)
-    (Option (List (List Bit)))) (top : TopTree) (b : Fin (2 ^ layerHeight)) :
-    StateT (ℕ × ℕ) (PartyM C E RealSpec) (Option TreeOutput) := do
-  let keys := (List.finRange (2 ^ layerHeight)).flatMap fun k =>
-    (List.finRange chainCount).map fun l => (bottomKey b k, l)
+def bottomOutputTwo {m : Type → Type} [Monad m] (hash : Tsig.Hash C m) (publicParam : PublicParam)
+    (run₁ run₂ : List Job → m (Option (List (List Bit)))) (held : HeldTop)
+    (b : Fin (2 ^ LAYER_HEIGHT)) : m (Option TreeOutput) := do
   let some outputs ← run₁ (bottomJobs b) | pure none
-  let cpk := fun (e : KeyIndex) (l : ChainIndex) =>
-    let bits := outputs.getD (keys.idxOf (e, l)) []
-    (digestAt bits 0, digestAt bits 1, digestAt bits 2)
-  let commitment := fun (e : KeyIndex) => digestAt (outputs.getD (keys.length + e.val % 2 ^ layerHeight) []) 0
-  let ρ := digestAt (outputs.getD (keys.length + 2 ^ layerHeight) []) 0
-  let root ← StateT.lift (oracleStep (tweakable
-    (merkleNode parameter bottomLayer (fun e l => (cpk e l).2.2) layerHeight b.val)))
-  let message := littleEndianBytes 16 root
-  let base ← StateT.lift (oracleStep (tweakable
-    (truncateHash <$> Verification.oracleHashWithHash (randomizerInput parameter topLayer (topKey b) ρ message))))
-  let some (randomness, encoding) ← StateT.lift (oracleStep (tweakable (grind parameter topLayer (topKey b) message
-      base randomizerAttemptLimit 0))) | pure none
-  let some values ← run₂ (signJobs b encoding) | pure none
-  let path ← StateT.lift (oracleStep (tweakable (merklePath parameter topLayer top.chainEnd (topKey b))))
-  let signature : LayerSignature := ⟨randomness, fun l => digestAt (values.getD l.val []) 0, path⟩
-  let topRoot ← StateT.lift (oracleStep (tweakable
-    (Verification.layerRootWithHash parameter topLayer (topKey b) message signature)))
-  if topRoot ≠ some top.root then pure none else
-  pure (some (.bottom ⟨cpk, commitment, root, signature⟩))
+  let (cpk, commitments, ρ) := bottomOpened outputs
+  let unsigned : Tsig.BottomTree :=
+    ⟨cpk, commitments, ⟨0, 0⟩, ⟨⟨0, 0⟩, Vector.replicate V ⟨0, 0⟩, Vector.replicate
+        LAYER_HEIGHT ⟨0, 0⟩⟩⟩
+  let root ← Tsig.treeRoot hash publicParam .bottom unsigned.ends b.val
+  let base := halfOf 0 (← hash.lanes (thInput publicParam (.rnd .top (topKey b))
+      (ρ.toArray ++ root.toArray)))
+  let some (randomizer, x) ← Internal.findCodeword hash.lanes publicParam .top
+      (topKey b) root.toArray base 0
+      MAX_RANDOMIZER_TRIALS | pure none
+  let some values ← run₂ (signJobs b x) | pure none
+  let path ← heldPath hash publicParam held b
+  let signature : LayerSignature := ⟨randomizer, Vector.ofFn fun l => digestAt
+      (values.getD l.val []) 0, path⟩
+  let topRoot ← layerRoot hash.lanes publicParam .top b.val root.toArray signature
+  if topRoot ≠ some held.root then pure none else
+  pure (some (.bottom ⟨cpk, commitments, root, signature⟩))
 
-/-- The ceremonies of a bottom tree with the counter dropped. The first reads `fresh 0` and the second
-reads `fresh 1`. -/
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+/-- The ceremonies of a bottom tree with the counter dropped.
+The first reads `fresh 0` and the second reads `fresh 1`. -/
 theorem slotTree_bottom_erasesAt (D : C.Coalition) (fresh : ℕ → Option (FreshKeys C)) (i : C.Party)
-    (keys : Keys C) (top : TopTree) (b : Fin (2 ^ layerHeight)) :
-    ErasesAt 0 (ceremonyOutput (m := StateT (ℕ × ℕ) (StateT ℕ (PartyM C E RealSpec)))
-        (fun oa => StateT.lift (StateT.lift (oracleStep (tweakable oa)))) keys.parameter
-        (slotCeremony K circuits settings D fresh i keys) top (.bottom b))
-      (bottomOutputTwo keys.parameter
-        (fun jobs => StateT.lift (prssSetup i) >>= fun prss =>
-          batchesWith K circuits settings i keys (withFresh D i (fresh 0) prss) jobs)
-        (fun jobs => StateT.lift (prssSetup i) >>= fun prss =>
-          batchesWith K circuits settings i keys (withFresh D i (fresh 1) prss) jobs) top b) := by
+    (keys : Tsig.Keys C) (held : HeldTop) (b : Fin (2 ^ LAYER_HEIGHT)) :
+    ErasesAt 0 (ceremonyOutput (slotHash prims) keys.publicParam
+        (slotCeremony prims K circuits settings D fresh i keys) held (.bottom b))
+      (bottomOutputTwo (ceremonyHash prims.hash) keys.publicParam
+        (fun jobs => StateT.lift (prssSetup prims.hash i) >>= fun prss =>
+          batchesWith prims K circuits settings i keys (withFresh D i (fresh 0) prss) jobs)
+        (fun jobs => StateT.lift (prssSetup prims.hash i) >>= fun prss =>
+          batchesWith prims K circuits settings i keys (withFresh D i (fresh 1) prss) jobs)
+        held b) := by
+  have mp : ∀ {β : Type} (x : β), counterLift
+      (pure x : StateT (ℕ × ℕ) (PartyM (RoSpec hs C) C E RealSpec) β) = pure x :=
+    fun x => HybridStartProof.counterLift_pure x
+  have mb : ∀ {β γ : Type} (x : StateT (ℕ × ℕ) (PartyM (RoSpec hs C) C E RealSpec) β)
+      (f : β → StateT (ℕ × ℕ) (PartyM (RoSpec hs C) C E RealSpec) γ),
+      counterLift (x >>= f) =
+        counterLift x >>= fun y => counterLift (f y) :=
+    fun x f => HybridStartProof.counterLift_bind x f
+  have hl : (mapHash (fun {β : Type} => counterLift)
+      (ceremonyHash (E := E) (G := RealSpec) prims.hash)).lanes =
+      fun x => counterLift ((ceremonyHash prims.hash).lanes x) := rfl
   unfold ceremonyOutput bottomOutputTwo
-  refine erasesAt_of_pins (slotCeremony_pins K circuits settings D fresh i keys _ 0) fun o => ?_
+  refine erasesAt_of_pins (slotCeremony_pins prims K circuits settings D fresh i keys _ 0)
+    fun o => ?_
   rcases o with _ | outputs
   · exact erasesAt_pure _ _
-  refine erasesAt_of_pins (pins_lift _ _) fun root => ?_
-  refine erasesAt_of_pins (pins_lift _ _) fun base => ?_
-  refine erasesAt_of_pins (pins_lift _ _) fun g => ?_
-  rcases g with _ | ⟨randomness, encoding⟩
+  dsimp only
+  unfold slotHash
+  rw [← treeRoot_map_monad counterLift mp mb]
+  refine erasesAt_of_pins (pins_counterLift _ _) fun root => ?_
+  refine erasesAt_of_pins (pins_counterLift _ _) fun base => ?_
+  rw [hl, ← findCodeword_map_monad counterLift mp mb]
+  refine erasesAt_of_pins (pins_counterLift _ _) fun g => ?_
+  rcases g with _ | ⟨randomizer, x⟩
   · exact erasesAt_pure _ _
-  refine erasesAt_of_pins (slotCeremony_pins K circuits settings D fresh i keys _ 1) fun o => ?_
+  refine erasesAt_of_pins (slotCeremony_pins prims K circuits settings D fresh i keys _ 1)
+    fun o => ?_
   rcases o with _ | values
   · exact erasesAt_pure _ _
-  refine erasesAt_of_pins (pins_lift _ _) fun path => ?_
-  refine erasesAt_of_pins (pins_lift _ _) fun topRoot => ?_
-  split_ifs
+  dsimp only
+  rw [← heldPath_map_monad counterLift mp mb]
+  refine erasesAt_of_pins (pins_counterLift _ _) fun path => ?_
+  rw [← layerRoot_map_monad counterLift mp mb]
+  refine erasesAt_of_pins (pins_counterLift _ _) fun topRoot => ?_
+  split
   · exact erasesAt_pure _ _
   · exact erasesAt_pure _ _
 
-theorem bottomOutputTwo_eq (i : C.Party) (keys : Keys C) (top : TopTree) (b : Fin (2 ^ layerHeight))
-    (f₁ f₂ : Option (FreshKeys C)) (D : C.Coalition) :
-    bottomOutputTwo keys.parameter
-        (fun jobs => StateT.lift (prssSetup i) >>= fun prss =>
-          batchesWith K circuits settings i keys (withFresh D i f₁ prss) jobs)
-        (fun jobs => StateT.lift (prssSetup i) >>= fun prss =>
-          batchesWith K circuits settings i keys (withFresh D i f₂ prss) jobs) top b =
-      (StateT.lift (prssSetup i) >>= fun prss => firstAfter K circuits settings i keys b (withFresh D i f₁ prss)) >>=
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem bottomOutputTwo_eq (i : C.Party) (keys : Tsig.Keys C) (held : HeldTop)
+    (b : Fin (2 ^ LAYER_HEIGHT)) (f₁ f₂ : Option (FreshKeys C)) (D : C.Coalition) :
+    bottomOutputTwo (ceremonyHash prims.hash) keys.publicParam
+        (fun jobs => StateT.lift (prssSetup prims.hash i) >>= fun prss =>
+          batchesWith prims K circuits settings i keys (withFresh D i f₁ prss) jobs)
+        (fun jobs => StateT.lift (prssSetup prims.hash i) >>= fun prss =>
+          batchesWith prims K circuits settings i keys (withFresh D i f₂ prss) jobs) held b =
+      (StateT.lift (prssSetup prims.hash i) >>= fun prss =>
+          firstAfter prims K circuits settings i keys b (withFresh D i f₁ prss)) >>=
         fun o => o.elim (pure none) fun x =>
-          StateT.lift (prssSetup i) >>= fun prss => secondAfter K circuits settings i keys top b x (withFresh D i f₂ prss) := by
+          StateT.lift (prssSetup prims.hash i) >>= fun prss =>
+            secondAfter prims K circuits settings i keys held b x (withFresh D i f₂ prss) := by
+  rw [ceremonyHash_eq_roTsig]
+  have hml : (mapHash (fun {β : Type} (oa : OracleComp (RoSpec hs C) β) =>
+      stepLift (E := E) (G := RealSpec) oa) (roTsig prims)).lanes =
+      fun x => stepLift (E := E) (G := RealSpec) ((roTsig prims).lanes x) := rfl
   simp only [bottomOutputTwo, firstAfter, bind_assoc]
   refine bind_congr fun prss => bind_congr fun o => ?_
   rcases o with _ | outputs
   · simp only [pure_bind, Option.elim]
-  · simp only [bind_assoc, bCpk, bRho, bottomKeys]
-    refine bind_congr fun root => bind_congr fun base => bind_congr fun g => ?_
-    rcases g with _ | ⟨randomness, encoding⟩
+  · simp only [← treeRoot_map_monad
+      (fun {β : Type} (oa : OracleComp (RoSpec hs C) β) => stepLift (E := E) (G := RealSpec) oa)
+      stepLift_pure stepLift_bind, ← heldPath_map_monad
+      (fun {β : Type} (oa : OracleComp (RoSpec hs C) β) => stepLift (E := E) (G := RealSpec) oa)
+      stepLift_pure stepLift_bind, findCodeword_stepLift, layerRoot_stepLift]
+    simp only [hml, bind_assoc]
+    refine bind_congr fun root => bind_congr fun lanes => bind_congr fun g => ?_
+    rcases g with _ | ⟨randomizer, x⟩
     · simp only [pure_bind, Option.elim]
-    · simp only [pure_bind, Option.elim, secondAfter, signJobs]
+    · simp only [pure_bind, Option.elim, secondAfter]
       rfl
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- `BottomSlotProgramCut`. -/
-theorem slotProgram_bottom_cut : BottomSlotProgramCut K circuits settings := by
+theorem slotProgram_bottom_cut : BottomSlotProgramCut prims K circuits settings := by
   intro D fresh i operator b
   unfold headWith tailWith slotProgram
-  rcases hk : operator.keys with _ | keys <;> rcases ht : operator.top with _ | top <;>
+  rcases hk : operator.keys with _ | keys <;> rcases ht : operator.top with _ | held <;>
     simp only [failure_bind]
-  have h := slotTree_bottom_erasesAt K circuits settings D fresh i keys top b (0, 0)
-  have h' : (fun x => x.1.1) <$> ((ceremonyOutput (m := StateT (ℕ × ℕ) (StateT ℕ (PartyM C E RealSpec)))
-      (fun oa => StateT.lift (StateT.lift (oracleStep (tweakable oa)))) keys.parameter
-      (slotCeremony K circuits settings D fresh i keys) top (.bottom b)).run (0, 0)).run 0 =
-      Prod.fst <$> (bottomOutputTwo keys.parameter
-        (fun jobs => StateT.lift (prssSetup i) >>= fun prss =>
-          batchesWith K circuits settings i keys (withFresh D i (fresh 0) prss) jobs)
-        (fun jobs => StateT.lift (prssSetup i) >>= fun prss =>
-          batchesWith K circuits settings i keys (withFresh D i (fresh 1) prss) jobs) top b).run (0, 0) := by
+  have h := slotTree_bottom_erasesAt prims K circuits settings D fresh i keys held b (0, 0)
+  have h' : (fun x => x.1.1) <$> ((ceremonyOutput (slotHash prims) keys.publicParam
+      (slotCeremony prims K circuits settings D fresh i keys) held (.bottom b)).run (0, 0)).run 0 =
+      Prod.fst <$> (bottomOutputTwo (ceremonyHash prims.hash) keys.publicParam
+        (fun jobs => StateT.lift (prssSetup prims.hash i) >>= fun prss =>
+          batchesWith prims K circuits settings i keys (withFresh D i (fresh 0) prss) jobs)
+        (fun jobs => StateT.lift (prssSetup prims.hash i) >>= fun prss =>
+          batchesWith prims K circuits settings i keys (withFresh D i (fresh 1) prss) jobs)
+        held b).run (0, 0) := by
     rw [← h, Functor.map_map]
   unfold slotTree
   simp only [StateT.run'_eq, StateT.run_map, Functor.map_map]
@@ -246,24 +298,27 @@ theorem slotProgram_bottom_cut : BottomSlotProgramCut K circuits settings := by
     refine bind_congr fun q => ?_
     rcases q with ⟨_ | out, st'⟩ <;> rfl
 
-variable (prims : Primitives)
-
 /-- The split of a bottom run at its second setup in `jointKeyWorld`, for honest operators with one
-parameter. It is `WorldSplit.executePhase_split` with `jointKeyWorld` in place of `streamWorld`. -/
+parameter.
+It is `WorldSplit.executePhase_split` with `jointKeyWorld` in place of `streamWorld`. -/
 def BottomHeadSplit : Prop :=
-  ∀ (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpty) (st : net.State) (fresh : ℕ → Option (FreshKeys C))
-    (operators : C.Party → OperatorState C) (b : Fin (2 ^ layerHeight)) (w : KeyJointState C)
-    (parameter : PublicParameter),
-    (∀ i, i ∉ D.1 → ∀ keys, (operators i).keys = some keys → keys.parameter = parameter) →
-      (simulateQ (jointKeyWorld prims D false) (executePhase worldRoles D net noFunctionality
+  ∀ (D : C.Coalition) (net : NetAdversary (RoSpec hs C) C E) (st : net.State)
+      (fresh : ℕ → Option (FreshKeys C))
+    (operators : C.Party → OperatorState C) (b : Fin (2 ^ LAYER_HEIGHT)) (w : KeyJointState hs C)
+    (parameter : PublicParam),
+    (∀ i, i ∉ D.1 → ∀ keys, (operators i).keys = some keys → keys.publicParam = parameter) →
+      (simulateQ (jointKeyWorld prims D false) (executePhase worldRoles D net
           (treeFuel circuits settings) st
-          fun i => slotProgram K circuits settings D fresh i (operators i) (.bottom b))).run w =ᵈ
-        (simulateQ (jointKeyWorld prims D false) (executePhase worldRoles D net noFunctionality
+          fun i => slotProgram prims K circuits settings D fresh i (operators i) (.bottom b))).run w
+        =ᵈ
+        (simulateQ (jointKeyWorld prims D false) (executePhase worldRoles D net
           (CheckTiming.firstRounds circuits settings parameter (.bottom b)) st
-          (fun i => headWith K circuits settings D (fresh 0) i (operators i) b) >>= fun r =>
-            executePhase worldRoles D net noFunctionality
-              (treeFuel circuits settings - CheckTiming.firstRounds circuits settings parameter (.bottom b)) r.1
-              fun i => (r.2 i).elim failure (tailWith K circuits settings D (fresh 1) i (operators i) b))).run w
+          (fun i => headWith prims K circuits settings D (fresh 0) i (operators i) b) >>= fun r =>
+            executePhase worldRoles D net
+              (treeFuel circuits settings - CheckTiming.firstRounds circuits settings parameter
+                  (.bottom b)) r.1
+              fun i => (r.2 i).elim failure (tailWith prims K circuits settings D (fresh 1) i
+                  (operators i) b))).run w
 
 end ThresholdLeanXmssSecurity.DkgCorrectnessProof.UsedHit
 

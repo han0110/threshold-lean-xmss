@@ -1,29 +1,27 @@
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Seed.CompHit
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Seed.RestEmu
+module
+
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Seed.CompHit
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Seed.RestEmu
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Seed.EchoBound
 
 /-!
 # The common shift of the hidden seeds in the list program
 
-`listShift` proves `ListShift`. The free calls of `H` at a hidden cell in the list program are only
-the derive calls of the held terms whose derive address is a hidden cell. So `shiftFreeHidden`
-changes no counted call, no commit or open call, no derive call of `P` or of a pair and no shared key
-call. It shifts the seed of each held term whose derive address is a hidden cell, and this is
-`shiftKeysHidden`. The rest of the game asks no free cell of the seed generation.
-
-* `localShiftP P δ` and `roShiftP P δ` shift the answer of each call of `H` at a cell in `P` by `δ`,
-  on the local oracles and on the random oracles of one operator. They shift a set of cells in the
-  place of one cell.
-* `simulateQ_eq_self_of_noCall` states that a change of the calls in a set `P` does not change a
-  program with no call in `P`.
+`listShift` proves `ListShift`. In the list program the only free calls of `H` at a hidden cell
+are derive calls of held terms. So `shiftFreeHidden` shifts only the seed of each held term with
+a hidden derive address, which is `shiftKeysHidden`. `localShiftP` and `roShiftP` shift the
+answers of `H` on a set of cells.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ENNReal ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
 open ThresholdLeanXmssSecurity.DkgCorrectnessProof
 open ThresholdLeanXmssSecurity.DkgSecurityProof.SeedCompare
 open ThresholdLeanXmssSecurity.DkgSecurityProof.SeedNormal
-open ThresholdLeanXmssSecurity.SigningSelectionProof (NoCall noCall_iff)
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
 
 noncomputable section
 
@@ -31,13 +29,15 @@ namespace ThresholdLeanXmssSecurity.DkgSecurityProof.SeedSteps
 
 attribute [local instance] Classical.propDecidable
 
-variable {C : Committee} {E : Type}
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type}
 
 /-! ## A change of the calls outside a program -/
 
 /-- A change of the calls in the set `P` does not change a program with no call in `P`. -/
-theorem simulateQ_eq_self_of_noCall {ι : Type} {spec : OracleSpec ι} (P : ι → Prop)
-    (impl : QueryImpl spec (OracleComp spec)) (himpl : ∀ t, ¬ P t → impl t = liftM (OracleSpec.query t))
+theorem simulateQ_eq_self_of_noCall {κ : Type} {spec : OracleSpec κ} (P : κ → Prop)
+    (impl : QueryImpl spec (OracleComp spec)) (himpl : ∀ t, ¬ P t → impl t = liftM
+        (OracleSpec.query t))
     {α : Type} (X : OracleComp spec α) (h : NoCall P X) : simulateQ impl X = X := by
   rw [noCall_iff] at h
   induction X using OracleComp.inductionOn with
@@ -52,68 +52,54 @@ theorem simulateQ_eq_self_of_noCall {ι : Type} {spec : OracleSpec ι} (P : ι �
 
 section Local
 
-variable (P : Query C → Prop) (δ : HashOutput)
+variable (prims : Primitives hs C) (P : ι → Prop) (δ : Seed)
 
-/-- The local oracles with the answer of each call of `H` at a cell in `P` shifted by `δ`. -/
-def localShiftP : QueryImpl (LocalSpec C) (OracleComp (LocalSpec C)) := fun t =>
+/-- The local oracles with the seed of the answer of each call of `H` at a cell in `P` shifted by
+`δ`. -/
+def localShiftP : QueryImpl (LocalSpec hs C) (OracleComp (LocalSpec hs C)) := fun t =>
   match t with
   | .inr (.inl q') =>
       if P q' then
-        (fun a => a ^^^ δ) <$> (liftM (OracleSpec.query (spec := LocalSpec C) (.inr (.inl q'))) :
-          OracleComp (LocalSpec C) HashOutput)
-      else liftM (OracleSpec.query (spec := LocalSpec C) (.inr (.inl q')))
+        shiftAt prims δ q' <$> (liftM (OracleSpec.query (spec := LocalSpec hs C) (.inr (.inl q'))) :
+          OracleComp (LocalSpec hs C) (hs.Range q'))
+      else liftM (OracleSpec.query (spec := LocalSpec hs C) (.inr (.inl q')))
   | t => liftM (OracleSpec.query t)
 
-/-- The random oracles with the answer of each call of `H` at a cell in `P` shifted by `δ`. -/
-def roShiftP : QueryImpl (RoSpec C) (OracleComp (RoSpec C)) := fun t =>
-  match t with
-  | .inl q' =>
-      if P q' then
-        (fun a => a ^^^ δ) <$> (liftM (OracleSpec.query (spec := RoSpec C) (.inl q')) : OracleComp (RoSpec C) HashOutput)
-      else liftM (OracleSpec.query (spec := RoSpec C) (.inl q'))
-  | t => liftM (OracleSpec.query t)
-
-theorem localShiftP_liftComp {α : Type} (oa : OracleComp (RoSpec C) α) :
-    simulateQ (localShiftP P δ) (liftComp oa (LocalSpec C)) = liftComp (simulateQ (roShiftP P δ) oa) (LocalSpec C) := by
-  rw [liftComp_def, liftComp_def, ← QueryImpl.simulateQ_compose, ← QueryImpl.simulateQ_compose]
-  congr 1
-  funext t
-  rcases t with q' | x
-  · change simulateQ (localShiftP P δ) (liftM (OracleSpec.query (spec := LocalSpec C) (.inr (.inl q')))) =
-      simulateQ (fun t => liftM (OracleSpec.query (spec := RoSpec C) t)) (roShiftP P δ (.inl q'))
-    by_cases h : P q'
-    · simp only [simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query, id_map, localShiftP, roShiftP, h,
-        ite_true, simulateQ_map]
-      rfl
-    · simp only [simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query, id_map, localShiftP, roShiftP, h,
-        ite_false]
-      rfl
-  · change simulateQ (localShiftP P δ) (liftM (OracleSpec.query (spec := LocalSpec C) (.inr (.inr x)))) =
-      simulateQ (fun t => liftM (OracleSpec.query (spec := RoSpec C) t)) (roShiftP P δ (.inr x))
-    simp only [simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query, id_map, localShiftP, roShiftP]
-    rfl
-
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 theorem localShiftP_liftComp_prob {α : Type} (oa : ProbComp α) :
-    simulateQ (localShiftP P δ) (liftComp oa (LocalSpec C)) = liftComp oa (LocalSpec C) := by
+    simulateQ (localShiftP prims P δ) (liftComp oa (LocalSpec hs C)) = liftComp oa
+        (LocalSpec hs C) := by
   rw [liftComp_def]
   refine QueryImpl.simulateQ_simulateQ_eq_of_apply (fun t => ?_) oa
-  change simulateQ (localShiftP P δ) (liftM (OracleSpec.query (spec := LocalSpec C) (.inl t))) = _
+  change simulateQ (localShiftP prims P δ)
+    (liftM (OracleSpec.query (spec := LocalSpec hs C) (.inl t))) = _
   simp only [simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query, id_map, localShiftP]
   rfl
 
-theorem roShiftP_hashQuery_ne (q : Query C) (h : ¬ P q) : simulateQ (roShiftP P δ) (hashQuery q) = hashQuery q := by
-  simp [hashQuery, roShiftP, h]
+omit [DecidableEq ι] in
+theorem localShiftP_roSetup_ne (q : SetupQuery C) (h : ¬ P (prims.setupCell q)) :
+    simulateQ (localShiftP prims P δ) (liftComp (roSetup prims q) (LocalSpec hs C)) =
+      liftComp (roSetup prims q) (LocalSpec hs C) := by
+  rw [liftComp_roSetup, simulateQ_map, simulateQ_spec_query]
+  simp only [localShiftP, h, ↓reduceIte]
 
-theorem roShiftP_hashQuery_eq (q : Query C) (h : P q) :
-    simulateQ (roShiftP P δ) (hashQuery q) = (fun a => a ^^^ δ) <$> hashQuery q := by
-  simp [hashQuery, roShiftP, h]
+omit [DecidableEq ι] in
+theorem localShiftP_roSetup_eq (q : SetupQuery C) (h : P (prims.setupCell q)) :
+    simulateQ (localShiftP prims P δ) (liftComp (roSetup prims q) (LocalSpec hs C)) =
+      (fun a => seedXor a δ) <$> liftComp (roSetup prims q) (LocalSpec hs C) := by
+  rw [liftComp_roSetup, simulateQ_map, simulateQ_spec_query]
+  simp only [localShiftP, h, ↓reduceIte, Functor.map_map, shiftAt_setupCell, Equiv.apply_symm_apply]
 
-theorem roShiftP_mapM_ne {α : Type} (l : List α) (addr : α → Query C) (h : ∀ x, ¬ P (addr x)) :
-    simulateQ (roShiftP P δ) (l.mapM fun x => hashQuery (addr x)) = l.mapM fun x => hashQuery (addr x) := by
+omit [DecidableEq ι] in
+theorem localShiftP_mapM_ne {α : Type} (l : List α) (addr : α → SetupQuery C)
+    (h : ∀ x, ¬ P (prims.setupCell (addr x))) :
+    simulateQ (localShiftP prims P δ) (l.mapM fun x => liftComp (roSetup prims (addr x))
+        (LocalSpec hs C)) =
+      l.mapM fun x => liftComp (roSetup prims (addr x)) (LocalSpec hs C) := by
   rw [simulateQ_list_mapM]
   congr 1
   funext x
-  exact roShiftP_hashQuery_ne P δ (addr x) (h x)
+  exact localShiftP_roSetup_ne prims P δ (addr x) (h x)
 
 end Local
 
@@ -121,62 +107,94 @@ end Local
 
 section World
 
-variable (D : C.Coalition) (parts : C.Party → Parts C) (δ : HashOutput)
+variable (prims : Primitives hs C) (D : C.Coalition) (parts : C.Party → Parts C) (δ : Seed)
 
-theorem hiddenCell_derive {q : Query C} (h : HiddenCell D parts q) : ∃ L, q = .derive .seedGen .term L := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem hiddenCell_derive {q : ι} (h : HiddenCell prims D parts q) :
+    ∃ L, q = prims.setupCell (.derive .seedGen .term L) := by
   obtain ⟨T, -, rfl⟩ := h
   exact ⟨_, rfl⟩
 
-theorem not_hiddenCell_commit (k i : C.Party) (L : List HashOutput) : ¬ HiddenCell D parts (.commit .seedGen k i L) :=
-  fun h => by obtain ⟨_, e⟩ := hiddenCell_derive D parts h; cases e
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem not_hiddenCell_commit (k i : C.Party) (L : List Seed) :
+    ¬ HiddenCell prims D parts (prims.setupCell (.commit .seedGen k i L)) :=
+  fun h => by
+    obtain ⟨_, e⟩ := hiddenCell_derive prims D parts h
+    have := prims.setupCell_injective e
+    cases this
 
-theorem not_hiddenCell_shared (L : List HashOutput) : ¬ HiddenCell D parts (.sharedKeys .seedGen L) :=
-  fun h => by obtain ⟨_, e⟩ := hiddenCell_derive D parts h; cases e
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem not_hiddenCell_shared (L : List Seed) :
+    ¬ HiddenCell prims D parts (prims.setupCell (.sharedKeys .seedGen L)) :=
+  fun h => by
+    obtain ⟨_, e⟩ := hiddenCell_derive prims D parts h
+    have := prims.setupCell_injective e
+    cases this
 
-theorem not_hiddenCell_parameter (L : List HashOutput) : ¬ HiddenCell D parts (.derive .seedGen .parameter L) :=
-  fun h => by obtain ⟨_, e⟩ := hiddenCell_derive D parts h; cases e
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem not_hiddenCell_parameter (L : List Seed) :
+    ¬ HiddenCell prims D parts (prims.setupCell (.derive .seedGen .parameter L)) :=
+  fun h => by
+    obtain ⟨_, e⟩ := hiddenCell_derive prims D parts h
+    have := prims.setupCell_injective e
+    cases this
 
-theorem not_hiddenCell_pair (L : List HashOutput) : ¬ HiddenCell D parts (.derive .seedGen .pair L) :=
-  fun h => by obtain ⟨_, e⟩ := hiddenCell_derive D parts h; cases e
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem not_hiddenCell_pair (L : List Seed) :
+    ¬ HiddenCell prims D parts (prims.setupCell (.derive .seedGen .pair L)) :=
+  fun h => by
+    obtain ⟨_, e⟩ := hiddenCell_derive prims D parts h
+    have := prims.setupCell_injective e
+    cases this
 
-theorem shiftFreeHidden_counted {α : Type} (oa : OracleComp (SimulatorSpec C) α) :
-    simulateQ (shiftFreeHidden D parts δ) (counted oa) = counted oa :=
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem shiftFreeHidden_counted {α : Type} (oa : OracleComp (SimulatorSpec (RoSpec hs C)) α) :
+    simulateQ (shiftFreeHidden prims D parts δ) (counted oa) = counted oa :=
   QueryImpl.simulateQ_simulateQ_eq_of_apply (fun t => by simp [shiftFreeHidden]) oa
 
-theorem shiftFreeHidden_free {α : Type} (oa : OracleComp (LocalSpec C) α) :
-    simulateQ (shiftFreeHidden D parts δ) (free oa) = free (simulateQ (localShiftP (HiddenCell D parts) δ) oa) := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem shiftFreeHidden_free {α : Type} (oa : OracleComp (LocalSpec hs C) α) :
+    simulateQ (shiftFreeHidden prims D parts δ) (free oa) = free (simulateQ (localShiftP prims
+        (HiddenCell prims D parts) δ) oa) := by
   unfold free
   rw [← QueryImpl.simulateQ_compose, ← QueryImpl.simulateQ_compose]
   congr 1
   funext t
   rcases t with n | q' | x
   · simp [shiftFreeHidden, localShiftP]
-  · by_cases h : HiddenCell D parts q' <;> simp [shiftFreeHidden, localShiftP, h]
+  · by_cases h : HiddenCell prims D parts q' <;> simp [shiftFreeHidden, localShiftP, h]
   · simp [shiftFreeHidden, localShiftP]
 
-theorem shiftFreeHidden_observe {α : Type} (oa : OracleComp (LocalSpec C) α) :
-    simulateQ (shiftFreeHidden D parts δ) (observe oa) = observe oa := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem shiftFreeHidden_observe {α : Type} (oa : OracleComp (LocalSpec hs C) α) :
+    simulateQ (shiftFreeHidden prims D parts δ) (observe oa) = observe oa := by
   rw [observe_eq]
-  exact shiftFreeHidden_counted D parts δ _
+  exact shiftFreeHidden_counted prims D parts δ _
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- `shiftFreeHidden` changes only free calls at a cell of the seed generation. -/
-theorem shiftFreeHidden_of_not_seedGenCell (t : (WorldSpec C).Domain) (ht : ¬ SeedGenCell t) :
-    shiftFreeHidden D parts δ t = liftM (OracleSpec.query t) := by
+theorem shiftFreeHidden_of_not_seedGenCell (t : (WorldSpec (RoSpec hs C)).Domain)
+    (ht : ¬ SeedGenCell prims t) :
+    shiftFreeHidden prims D parts δ t = liftM (OracleSpec.query t) := by
   rcases t with ((n | q | x) | p) | (n | q | x)
   rotate_left 5
-  · have hq : ¬ HiddenCell D parts q := fun h => by
-      obtain ⟨L, rfl⟩ := hiddenCell_derive D parts h
+  · have hq : ¬ HiddenCell prims D parts q := fun h => by
+      obtain ⟨L, rfl⟩ := hiddenCell_derive prims D parts h
       exact ht ⟨_, rfl, rfl⟩
     simp only [shiftFreeHidden, hq, ↓reduceIte]
   all_goals rfl
 
-theorem levelRound_shiftFreeHidden (net : Adversary C E Unit PEmpty PEmpty) {X Y β : Type}
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem levelRound_shiftFreeHidden (net : NetAdversary (RoSpec hs C) C E) {X Y β : Type}
     (fuel : ℕ) (state : net.State) (d : C.Party → Option X)
-    (out : C.Party → X → Mail C E) (next : C.Party → X → Mail C E → OracleComp (LocalSpec C) (Option Y))
-    (cont : ℕ → net.State → (C.Party → Option Y) → OracleComp (WorldSpec C) (net.State × (C.Party → Option β))) :
-    simulateQ (shiftFreeHidden D parts δ) (levelRound D net fuel state d out next cont) =
-      levelRound D net fuel state d out (fun j x inbox => simulateQ (localShiftP (HiddenCell D parts) δ) (next j x inbox))
-        (fun f s d' => simulateQ (shiftFreeHidden D parts δ) (cont f s d')) := by
+    (out : C.Party → X → Mail C E) (next : C.Party → X → Mail C E → OracleComp (LocalSpec hs C)
+        (Option Y))
+    (cont : ℕ → net.State → (C.Party → Option Y) → OracleComp (WorldSpec (RoSpec hs C))
+        (net.State × (C.Party → Option β))) :
+    simulateQ (shiftFreeHidden prims D parts δ) (levelRound D net fuel state d out next cont) =
+      levelRound D net fuel state d out (fun j x inbox => simulateQ (localShiftP prims
+          (HiddenCell prims D parts) δ) (next j x inbox))
+        (fun f s d' => simulateQ (shiftFreeHidden prims D parts δ) (cont f s d')) := by
   cases fuel with
   | zero => simp [levelRound]
   | succ fuel =>
@@ -201,27 +219,33 @@ theorem levelRound_shiftFreeHidden (net : Adversary C E Unit PEmpty PEmpty) {X Y
         · simp
         · rw [shiftFreeHidden_free]
 
+omit [DecidableEq ι] in
 theorem commitDraws_shiftFreeHidden (parts' : C.Party → Parts C) :
-    simulateQ (shiftFreeHidden D parts δ) (commitDraws D parts') = commitDraws D parts' := by
+    simulateQ (shiftFreeHidden prims D parts δ) (commitDraws prims D parts') = commitDraws prims D
+        parts' := by
   unfold commitDraws
   rw [simulateQ_sequenceFin]
   congr 1
   funext i
   split_ifs
   · simp
-  · rw [shiftFreeHidden_free, localShiftP_liftComp,
-      roShiftP_mapM_ne _ _ _ (fun j => commitAddress parts' i j) fun j => not_hiddenCell_commit D parts _ _ _]
+  · rw [shiftFreeHidden_free, localShiftP_mapM_ne _ _ _ _ (fun j => commitAddress parts' i j)
+      fun j => not_hiddenCell_commit prims D parts _ _ _]
 
-theorem programBlock_shiftFreeHidden (log : CallLog C) (sent : C.Party → C.Party → Option (Msg E))
-    (parameter : PublicParameter) (dealt : C.Party → Keys C) (parts' : C.Party → Parts C) :
-    simulateQ (shiftFreeHidden D parts δ) (programBlock D log sent parameter dealt parts') =
-      programBlock D log sent parameter dealt parts' := by
-  have hprog : ∀ (q' : Query C) (v : HashOutput),
-      simulateQ (shiftFreeHidden D parts δ) (program q' v) = program q' v :=
-    fun _ _ => shiftFreeHidden_counted D parts δ _
-  rw [programBlock_eq_view]
-  simp only [programBlockView, simulateQ_bind, simulateQ_pure, simulateQ_list_mapM, shiftFreeHidden_free,
-    localShiftP_liftComp_prob, hprog, apply_dite (simulateQ (shiftFreeHidden D parts δ))]
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem programBlock_shiftFreeHidden (log : CallLog hs) (sent : C.Party → C.Party → Option (Msg E))
+    (publicParam : PublicParam) (dealt : C.Party → Tsig.Keys C) (parts' : C.Party → Parts C) :
+    simulateQ (shiftFreeHidden prims D parts δ) (programBlock prims D log sent publicParam dealt
+        parts') =
+      programBlock prims D log sent publicParam dealt parts' := by
+  have hprog : ∀ (q' : SetupQuery C) (v : Seed),
+      simulateQ (shiftFreeHidden prims D parts δ) (programSeed prims q' v) = programSeed prims q'
+          v :=
+    fun _ _ => shiftFreeHidden_counted prims D parts δ _
+  rw [programBlock_eq_view prims]
+  simp only [programBlockView, simulateQ_bind, simulateQ_pure, simulateQ_list_mapM,
+      shiftFreeHidden_free,
+    localShiftP_liftComp_prob, hprog, apply_dite (simulateQ (shiftFreeHidden prims D parts δ))]
   refine bind_congr fun high => bind_congr fun _ => ?_
   congr 1
   congr 1
@@ -234,52 +258,64 @@ end World
 
 section Steps
 
-variable (D : C.Coalition) (parts : C.Party → Parts C) (δ : HashOutput)
+variable (prims : Primitives hs C) (D : C.Coalition) (parts : C.Party → Parts C) (δ : Seed)
 
-/-- The derive calls of operator `i` under `roShiftP (HiddenCell D parts) δ` give the keys with the
-seed of each held term whose derive address is a hidden cell shifted. -/
-theorem deriveKeys_roShiftHidden (i : C.Party) (inbox : Mail C E) :
-    simulateQ (roShiftP (HiddenCell D parts) δ) (deriveKeys .seedGen i (normView D parts i inbox)) =
-      shiftKeysHidden D parts δ i inbox <$> deriveKeys .seedGen i (normView D parts i inbox) := by
-  set P : Query C → Prop := HiddenCell D parts
-  let adj : C.Term → HashOutput → HashOutput := fun T a =>
-    if i ∈ C.holders T ∧ P (termAddress D parts i inbox T) then a ^^^ δ else a
-  let g : C.Term → OracleComp (RoSpec C) HashOutput := fun T =>
-    if i ∈ C.holders T then hashQuery (termAddress D parts i inbox T) else pure 0
-  have hterm : (fun T => simulateQ (roShiftP P δ) (g T)) = fun T => adj T <$> g T := by
+omit [DecidableEq ι] in
+/-- The derive calls of operator `i` under the shift of the hidden cells give the keys with the seed
+of each held term whose derive address is a hidden cell shifted. -/
+theorem deriveKeys_localShiftHidden (i : C.Party) (inbox : Mail C E) :
+    simulateQ (localShiftP prims (HiddenCell prims D parts) δ)
+      (deriveKeys prims.hash .seedGen i (normView D parts i inbox)) =
+      shiftKeysHidden prims D parts δ i inbox <$>
+        deriveKeys prims.hash .seedGen i (normView D parts i inbox) := by
+  set P : ι → Prop := HiddenCell prims D parts
+  let adj : C.Term → Seed → Seed := fun T a =>
+    if i ∈ C.holders T ∧ P (prims.setupCell (termAddress D parts i inbox T)) then seedXor a δ else a
+  let g : C.Term → OracleComp (LocalSpec hs C) Seed := fun T =>
+    if i ∈ C.holders T then liftComp (roSetup prims (termAddress D parts i inbox T))
+        (LocalSpec hs C)
+    else pure zeroSeed
+  have hterm : (fun T => simulateQ (localShiftP prims P δ) (g T)) = fun T => adj T <$> g T := by
     funext T
     by_cases hiT : i ∈ C.holders T
-    · by_cases hq : P (termAddress D parts i inbox T)
+    · by_cases hq : P (prims.setupCell (termAddress D parts i inbox T))
       · simp only [g, adj, hiT, hq, ite_true, and_self]
-        rw [roShiftP_hashQuery_eq _ _ _ hq]
+        rw [localShiftP_roSetup_eq _ _ _ _ hq]
       · simp only [g, adj, hiT, hq, ite_true, and_false, ite_false, id_map']
-        rw [roShiftP_hashQuery_ne _ _ _ hq]
+        rw [localShiftP_roSetup_ne _ _ _ _ hq]
     · simp [g, adj, hiT]
-  have hpar : simulateQ (roShiftP P δ) (hashQuery (C := C) (.derive .seedGen .parameter
-      (C.parties.map fun k => (normView D parts i inbox k).parameter))) =
-      hashQuery (.derive .seedGen .parameter (C.parties.map fun k => (normView D parts i inbox k).parameter)) :=
-    roShiftP_hashQuery_ne _ _ _ (not_hiddenCell_parameter D parts _)
+  have hpar : simulateQ (localShiftP prims P δ) (liftComp (roSetup prims
+      (.derive .seedGen .parameter
+      (C.parties.map fun k => (normView D parts i inbox k).parameter))) (LocalSpec hs C)) =
+      liftComp (roSetup prims (.derive .seedGen .parameter
+        (C.parties.map fun k => (normView D parts i inbox k).parameter))) (LocalSpec hs C) :=
+    localShiftP_roSetup_ne _ _ _ _ (not_hiddenCell_parameter prims D parts _)
   rw [deriveKeys_normView]
   simp only [simulateQ_bind, simulateQ_pure, map_bind, map_pure]
   rw [hpar]
   refine bind_congr fun parameter => ?_
-  change simulateQ (roShiftP P δ) (C.terms.mapM g) >>= _ = C.terms.mapM g >>= _
+  change simulateQ (localShiftP prims P δ) (C.terms.mapM g) >>= _ = C.terms.mapM g >>= _
   rw [simulateQ_list_mapM, hterm, mapM_map_zipWith, bind_map_left]
   refine bind_congr_of_forall_mem_support _ fun r hr => ?_
   have hlen := length_of_mem_support_mapM g C.terms r hr
   rw [simulateQ_list_mapM]
-  have hpairs : (fun j => simulateQ (roShiftP P δ) (if h : j = i then (pure 0 : OracleComp (RoSpec C) HashOutput) else
-      hashQuery (.derive .seedGen .pair
-        [(normView D parts i inbox (C.pairOf i j (Ne.symm h)).1.1).pair (C.pairOf i j (Ne.symm h)).1.2,
-          (normView D parts i inbox (C.pairOf i j (Ne.symm h)).1.2).pair (C.pairOf i j (Ne.symm h)).1.1]))) =
-      fun j => if h : j = i then pure 0 else
-      hashQuery (.derive .seedGen .pair
-        [(normView D parts i inbox (C.pairOf i j (Ne.symm h)).1.1).pair (C.pairOf i j (Ne.symm h)).1.2,
-          (normView D parts i inbox (C.pairOf i j (Ne.symm h)).1.2).pair (C.pairOf i j (Ne.symm h)).1.1]) := by
+  have hpairs : (fun j => simulateQ (localShiftP prims P δ) (if h : j = i then
+      (pure zeroSeed : OracleComp (LocalSpec hs C) Seed) else
+      liftComp (roSetup prims (.derive .seedGen .pair
+        [(normView D parts i inbox (C.pairOf i j (Ne.symm h)).1.1).pair (C.pairOf i j
+            (Ne.symm h)).1.2,
+          (normView D parts i inbox (C.pairOf i j (Ne.symm h)).1.2).pair
+            (C.pairOf i j (Ne.symm h)).1.1])) (LocalSpec hs C))) =
+      fun j => if h : j = i then pure zeroSeed else
+      liftComp (roSetup prims (.derive .seedGen .pair
+        [(normView D parts i inbox (C.pairOf i j (Ne.symm h)).1.1).pair (C.pairOf i j
+            (Ne.symm h)).1.2,
+          (normView D parts i inbox (C.pairOf i j (Ne.symm h)).1.2).pair
+            (C.pairOf i j (Ne.symm h)).1.1])) (LocalSpec hs C) := by
     funext j
     split_ifs with h
     · simp
-    · exact roShiftP_hashQuery_ne _ _ _ (not_hiddenCell_pair D parts _)
+    · exact localShiftP_roSetup_ne _ _ _ _ (not_hiddenCell_pair prims D parts _)
   rw [hpairs]
   refine bind_congr fun pair => ?_
   congr 1
@@ -287,31 +323,38 @@ theorem deriveKeys_roShiftHidden (i : C.Party) (inbox : Mail C E) :
   refine Prod.ext rfl (Prod.ext ?_ rfl)
   funext T
   have hT : T ∈ C.terms := by simp [Committee.terms]
-  exact getD_zipWith_idxOf adj C.terms r 0 hlen T hT
+  exact getD_zipWith_idxOf adj C.terms r zeroSeed hlen T hT
 
+omit [DecidableEq ι] in
 /-- The local step after round 2 of the list program under the shift. -/
 theorem revealNextList_shift (committed : C.Party → Mail C E) (i : C.Party) (inbox : Mail C E) :
-    simulateQ (localShiftP (HiddenCell D parts) δ) (revealNextList D parts (fun _ _ keys => keys) committed i inbox) =
-      revealNextList D parts (shiftKeysHidden D parts δ) committed i inbox := by
+    simulateQ (localShiftP prims (HiddenCell prims D parts) δ)
+      (revealNextList prims D parts (fun _ _ keys => keys) committed i inbox) =
+      revealNextList prims D parts (shiftKeysHidden prims D parts δ) committed i inbox := by
   unfold revealNextList
-  rw [simulateQ_bind, localShiftP_liftComp,
-    roShiftP_mapM_ne _ _ _ _ fun k => by simp only [openAddress]; exact not_hiddenCell_commit D parts _ _ _]
+  rw [simulateQ_bind, localShiftP_mapM_ne _ _ _ _ _ fun k => by
+    simp only [openAddress]; exact not_hiddenCell_commit prims D parts _ _ _]
   refine bind_congr fun opens => ?_
   split_ifs
-  · simp only [simulateQ_bind, simulateQ_pure, localShiftP_liftComp, deriveKeys_roShiftHidden]
-    rw [liftComp_map, bind_map_left]
+  · simp only [simulateQ_bind, simulateQ_pure, deriveKeys_localShiftHidden]
+    rw [bind_map_left]
     refine bind_congr fun keys => ?_
-    have hs : simulateQ (roShiftP (HiddenCell D parts) δ) (C.parties.mapM fun j =>
-        if SharesHidden D i j then (pure 0 : OracleComp (RoSpec C) HashOutput) else
-          hashQuery (sharedAddress i j (shiftKeysHidden D parts δ i inbox keys).2.1)) =
-        C.parties.mapM fun j => if SharesHidden D i j then (pure 0 : OracleComp (RoSpec C) HashOutput) else
-          hashQuery (sharedAddress i j (shiftKeysHidden D parts δ i inbox keys).2.1) := by
+    have hs : simulateQ (localShiftP prims (HiddenCell prims D parts) δ) (C.parties.mapM fun j =>
+        if SharesHidden D i j then (pure zeroSeed : OracleComp (LocalSpec hs C) Seed) else
+          liftComp (roSetup prims (sharedAddress i j (shiftKeysHidden prims D parts δ i inbox
+              keys).2.1))
+            (LocalSpec hs C)) =
+        C.parties.mapM fun j => if SharesHidden D i j then
+          (pure zeroSeed : OracleComp (LocalSpec hs C) Seed) else
+          liftComp (roSetup prims (sharedAddress i j (shiftKeysHidden prims D parts δ i inbox
+              keys).2.1))
+            (LocalSpec hs C) := by
       rw [simulateQ_list_mapM]
       congr 1
       funext j
       split_ifs
       · simp
-      · exact roShiftP_hashQuery_ne _ _ _ (not_hiddenCell_shared D parts _)
+      · exact localShiftP_roSetup_ne _ _ _ _ (not_hiddenCell_shared prims D parts _)
     rw [hs]
   · simp
 
@@ -325,15 +368,21 @@ variable [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
 
 attribute [local instance] inhabitedField
 
-variable (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
+variable (prims : Primitives hs C) (K : Constants C E) (circuits : Circuits) (settings : Settings)
+  (runLimit : ℕ)
 
 omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
+omit [DecidableEq ι] in
 /-- The seed generation of the list program under the shift. -/
-theorem seedGenList_shift (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpty) (state : net.State)
-    (early : CallLog C) (parameter : PublicParameter) (dealt : C.Party → Keys C) (parts : C.Party → Parts C)
-    (δ : HashOutput) :
-    simulateQ (shiftFreeHidden D parts δ) (seedGenList D net state early parameter dealt parts (fun _ _ keys => keys)) =
-      seedGenList D net state early parameter dealt parts (shiftKeysHidden D parts δ) := by
+theorem seedGenList_shift (D : C.Coalition) (net : NetAdversary (RoSpec hs C) C E)
+    (state : net.State)
+    (early : CallLog hs) (publicParam : PublicParam) (dealt : C.Party → Tsig.Keys C)
+        (parts : C.Party → Parts C)
+    (δ : Seed) :
+    simulateQ (shiftFreeHidden prims D parts δ)
+      (seedGenList prims D net state early publicParam dealt parts (fun _ _ keys => keys)) =
+      seedGenList prims D net state early publicParam dealt parts
+          (shiftKeysHidden prims D parts δ) := by
   unfold seedGenList
   simp only [simulateQ_bind]
   rw [commitDraws_shiftFreeHidden]
@@ -345,22 +394,26 @@ theorem seedGenList_shift (D : C.Coalition) (net : Adversary C E Unit PEmpty PEm
   rw [levelRound_shiftFreeHidden]
   congr 1
   · funext j x inbox
-    exact revealNextList_shift D parts δ _ j inbox
+    exact revealNextList_shift prims D parts δ _ j inbox
   · funext f2 s2 d2
     rw [levelRound_shiftFreeHidden]
     congr 1
 
 omit [Fintype E] [DecidableEq E] in
+omit [DecidableEq ι] in
 /-- The proof of `ListShift`. -/
-theorem listShift : ListShift K circuits settings runLimit := by
+theorem listShift : ListShift prims K circuits settings runLimit := by
   intro D A x δ
   unfold listSuffix
   rw [simulateQ_bind, seedGenList_shift]
   refine bind_congr fun p => ?_
   rcases p with ⟨state, emu⟩
   dsimp only
-  rw [simulateQ_bind, simulateQ_eq_self_of_noCall SeedGenCell _ (shiftFreeHidden_of_not_seedGenCell D x.2.2 δ) _
-    (noCall_secRest_seedGenCell K circuits settings runLimit D ⟨true, fun _ => 0⟩ (fun _ => rfl) A _ _ _ _ _)]
+  rw [simulateQ_bind, simulateQ_eq_self_of_noCall (SeedGenCell prims) _
+    (shiftFreeHidden_of_not_seedGenCell prims D x.2.2 δ) _
+    (noCall_secRest_seedGenCell prims K circuits settings runLimit D ⟨true, fun _ => 0⟩
+        (fun _ => rfl) A
+      _ _ _ _ _)]
   refine bind_congr fun win => ?_
   simp
 

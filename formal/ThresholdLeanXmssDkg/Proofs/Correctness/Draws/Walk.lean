@@ -1,24 +1,29 @@
-import ThresholdLeanXmssDkg.Proofs.Correctness.Ceremony.Statements
-import ThresholdLeanXmssDkg.Proofs.Correctness.Ready.Glue
-import ThresholdLeanXmssDkg.Proofs.Correctness.Setup
+module
+
+public import ThresholdLeanXmssDkg.Proofs.Correctness.Ceremony.Statements
+public import ThresholdLeanXmssDkg.Proofs.Correctness.Ready.Glue
+public import ThresholdLeanXmssDkg.Proofs.Correctness.Setup
+public import ThresholdLeanXmssDkg.Proofs.Correctness.HonestBudgets
 
 /-!
 # The walk of the hidden draws
 
-`SafeThen D post oa Q` states that each free `PRG` call of the operator program `oa` under a hidden
-name has its key in `Q`, where `Q` grows by the answer of each `.derive .prss` call on the path, and
-that each end of `oa` has `post` with the keys at that end. `executePhase_keepsProvenance` states
-that a phase on the network keeps `HiddenProvenance` when each honest program has `SafeThen` from the
-empty set of keys. The walk keeps, for each honest operator, a set of keys with a derive cell in the
-hash cache, and its next step draws only under these keys.
+`SafeThen D post oa Q` states that each free `PRG` call of `oa` under a hidden name has its key
+in `Q`, where `Q` grows by the answer of each `.derive .prss` call on the path.
+It also states that each end of `oa` has `post` with the keys at that end.
+A phase on the network keeps `HiddenProvenance` when each honest program has `SafeThen` from the
+empty set of keys.
 -/
 
-section
-open ThresholdLeanXmss
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ThresholdLeanXmss ThresholdLeanXmss.Dkg
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open ENNReal
+
+section
 
 noncomputable section
 
@@ -28,47 +33,64 @@ namespace Draws
 
 attribute [local instance] Classical.propDecidable
 
-variable {C : Committee} {E : Type}
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type} (prims : Primitives hs C)
+
 /-! ## Programs that draw under derived keys -/
 
 /-- A free `PRG` call under a hidden name with a key that `A` does not allow for that name. -/
-def BadDraw (D : C.Coalition) (A : KeyName C → HashOutput → Prop) : (LocalSpec C).Domain → Prop
-  | .inr (.inr x) => Hidden D x.1 ∧ ¬ A x.1 x.2.1
+def BadDraw (D : C.Coalition) (A : KeyName C → Seed → Prop) : (LocalSpec hs C).Domain → Prop
+  | .inr (.inr x) => Hidden D x.1.1 ∧ ¬ A x.1.1 x.1.2
   | _ => False
 
-/-- The keys after a local call with the answer `u`. A `.derive .prss` call adds its answer. -/
-def addDerived : (t : (LocalSpec C).Domain) → (LocalSpec C).Range t → (HashOutput → Prop) → HashOutput → Prop
-  | .inr (.inl (.derive .prss _ _)), u, Q => fun key => Q key ∨ key = u
+/-- The answer `u` of `H` at the cell `t` is the key of a derive input of a PRSS setup. -/
+def DerivedAt (t : ι) (u : hs.Range t) (key : Seed) : Prop :=
+  ∃ kind parts, ∃ h : prims.setupCell (.derive .prss kind parts) = t,
+    key = prims.setupEquiv _ (cast (congrArg hs.Range h.symm) u)
+
+/-- The keys after a local call with the answer `u`.
+A call of `H` at the cell of a derive input of a PRSS setup adds its key. -/
+def addDerived : (t : (LocalSpec hs C).Domain) → (LocalSpec hs C).Range t →
+    (Seed → Prop) → Seed → Prop
+  | .inr (.inl t), u, Q => fun key => Q key ∨ DerivedAt prims t u key
   | _, _, Q => Q
 
 /-- A local call of an operator that is a bad draw. -/
-def PartyBad (D : C.Coalition) (A : KeyName C → HashOutput → Prop) : (PartySpec C E RealSpec).Domain → Prop
-  | .inl (.inl t) => BadDraw D A t
-  | _ => False
+def PartyBad (D : C.Coalition) (A : KeyName C → Seed → Prop) : (PartySpec
+    (RoSpec hs C) C E RealSpec).Domain → Prop :=
+  SetupBudgets.PartyP (BadDraw (hs := hs) D A)
 
 /-- The keys after a call of an operator. -/
-def partyAdd : (t : (PartySpec C E RealSpec).Domain) → (PartySpec C E RealSpec).Range t →
-    (HashOutput → Prop) → HashOutput → Prop
-  | .inl (.inl t), u, Q => addDerived t u Q
+def partyAdd : (t : (PartySpec (RoSpec hs C) C E RealSpec).Domain) → (PartySpec
+    (RoSpec hs C) C E RealSpec).Range t →
+    (Seed → Prop) → Seed → Prop
+  | .inl (.inl t), u, Q => addDerived prims t u Q
   | _, _, Q => Q
 
 /-- Each free `PRG` call of `oa` under a hidden name has its key in the keys `Q` at the call, the
-keys grow by the answer of each `.derive .prss` call, and each end has `post` with its keys. -/
-def SafeThen (D : C.Coalition) {α : Type} (post : α → (HashOutput → Prop) → Prop)
-    (oa : OracleComp (PartySpec C E RealSpec) α) : (HashOutput → Prop) → Prop :=
-  OracleComp.construct (C := fun _ => (HashOutput → Prop) → Prop) post
-    (fun t _ ih Q => ¬ PartyBad D (fun _ k => Q k) t ∧ ∀ u, ih u (partyAdd t u Q)) oa
+keys grow by the key of each derive call, and each end has `post` with its keys. -/
+def SafeThen (D : C.Coalition) {α : Type} (post : α → (Seed → Prop) → Prop)
+    (oa : OracleComp (PartySpec (RoSpec hs C) C E RealSpec) α) : (Seed → Prop) → Prop :=
+  OracleComp.construct (C := fun _ => (Seed → Prop) → Prop) post
+    (fun t _ ih Q => ¬ PartyBad D (fun _ k => Q k) t ∧ ∀ u, ih u (partyAdd prims t u Q)) oa
 
 variable (D : C.Coalition)
 
-theorem safeThen_query_bind {α : Type} (post : α → (HashOutput → Prop) → Prop) (t : (PartySpec C E RealSpec).Domain)
-    (k : (PartySpec C E RealSpec).Range t → OracleComp (PartySpec C E RealSpec) α) (Q : HashOutput → Prop) :
-    SafeThen D post (liftM (OracleSpec.query t) >>= k) Q ↔
-      ¬ PartyBad D (fun _ k => Q k) t ∧ ∀ u, SafeThen D post (k u) (partyAdd t u Q) := Iff.rfl
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem safeThen_query_bind {α : Type} (post : α → (Seed → Prop) → Prop) (t : (PartySpec
+    (RoSpec hs C) C E RealSpec).Domain)
+    (k : (PartySpec (RoSpec hs C) C E RealSpec).Range t → OracleComp (PartySpec
+        (RoSpec hs C) C E RealSpec) α) (Q : Seed → Prop) :
+    SafeThen prims D post (liftM (OracleSpec.query t) >>= k) Q ↔
+      ¬ PartyBad D (fun _ k => Q k) t ∧ ∀ u, SafeThen prims D post (k u) (partyAdd prims t u Q) :=
+  Iff.rfl
 
-theorem safeThen_bind {α β : Type} (post : β → (HashOutput → Prop) → Prop)
-    (oa : OracleComp (PartySpec C E RealSpec) α) (f : α → OracleComp (PartySpec C E RealSpec) β) :
-    ∀ Q, SafeThen D post (oa >>= f) Q ↔ SafeThen D (fun a Q' => SafeThen D post (f a) Q') oa Q := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem safeThen_bind {α β : Type} (post : β → (Seed → Prop) → Prop)
+    (oa : OracleComp (PartySpec (RoSpec hs C) C E RealSpec) α) (f : α → OracleComp (PartySpec
+        (RoSpec hs C) C E RealSpec) β) :
+    ∀ Q, SafeThen prims D post (oa >>= f) Q ↔
+      SafeThen prims D (fun a Q' => SafeThen prims D post (f a) Q') oa Q := by
   induction oa using OracleComp.inductionOn with
   | pure a => intro Q; rw [pure_bind]; exact Iff.rfl
   | query_bind t k ih =>
@@ -76,8 +98,10 @@ theorem safeThen_bind {α β : Type} (post : β → (HashOutput → Prop) → Pr
     rw [bind_assoc, safeThen_query_bind, safeThen_query_bind]
     exact and_congr_right fun _ => forall_congr' fun u => ih u _
 
-theorem partyBad_anti {A A' : KeyName C → HashOutput → Prop} (hA : ∀ N k, A N k → A' N k)
-    (t : (PartySpec C E RealSpec).Domain) (h : ¬ PartyBad D A t) : ¬ PartyBad D A' t := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem partyBad_anti {A A' : KeyName C → Seed → Prop} (hA : ∀ N k, A N k → A' N k)
+    (t : (PartySpec (RoSpec hs C) C E RealSpec).Domain) (h : ¬ PartyBad D A t) :
+    ¬ PartyBad D A' t := by
   rcases t with ((_ | _ | x) | _) | _
   · exact fun h' => h'
   · exact fun h' => h'
@@ -85,47 +109,48 @@ theorem partyBad_anti {A A' : KeyName C → HashOutput → Prop} (hA : ∀ N k, 
   · exact fun h' => h'
   · exact fun h' => h'
 
-theorem partyAdd_mono {Q Q' : HashOutput → Prop} (hQ : ∀ k, Q k → Q' k) (t : (PartySpec C E RealSpec).Domain)
-    (u : (PartySpec C E RealSpec).Range t) : ∀ k, partyAdd t u Q k → partyAdd t u Q' k := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem partyAdd_mono {Q Q' : Seed → Prop} (hQ : ∀ k, Q k → Q' k) (t : (PartySpec
+    (RoSpec hs C) C E RealSpec).Domain)
+    (u : (PartySpec (RoSpec hs C) C E RealSpec).Range t) :
+    ∀ k, partyAdd prims t u Q k → partyAdd prims t u Q' k := by
   rcases t with ((_ | q | x) | _) | _
   · exact hQ
-  · cases q with
-    | derive phase kind parts =>
-      cases phase
-      · exact hQ
-      · exact fun k hk => hk.imp (hQ k) id
-    | _ => exact hQ
+  · exact fun k hk => hk.imp (hQ k) id
   · exact hQ
   · exact hQ
   · exact hQ
 
-theorem le_partyAdd (t : (PartySpec C E RealSpec).Domain) (u : (PartySpec C E RealSpec).Range t)
-    (Q : HashOutput → Prop) : ∀ k, Q k → partyAdd t u Q k := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem le_partyAdd (t : (PartySpec (RoSpec hs C) C E RealSpec).Domain) (u : (PartySpec
+    (RoSpec hs C) C E RealSpec).Range t)
+    (Q : Seed → Prop) : ∀ k, Q k → partyAdd prims t u Q k := by
   rcases t with ((_ | q | x) | _) | _
   · exact fun _ h => h
-  · cases q with
-    | derive phase kind parts =>
-      cases phase
-      · exact fun _ h => h
-      · exact fun _ h => Or.inl h
-    | _ => exact fun _ h => h
+  · exact fun _ h => Or.inl h
   · exact fun _ h => h
   · exact fun _ h => h
   · exact fun _ h => h
 
-theorem SafeThen.mono {α : Type} {post post' : α → (HashOutput → Prop) → Prop}
-    (hpost : ∀ a P P', (∀ k, P k → P' k) → post a P → post' a P') (oa : OracleComp (PartySpec C E RealSpec) α) :
-    ∀ {Q Q' : HashOutput → Prop}, (∀ k, Q k → Q' k) → SafeThen D post oa Q → SafeThen D post' oa Q' := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem SafeThen.mono {α : Type} {post post' : α → (Seed → Prop) → Prop}
+    (hpost : ∀ a P P', (∀ k, P k → P' k) → post a P → post' a P') (oa : OracleComp (PartySpec
+        (RoSpec hs C) C E RealSpec) α) :
+    ∀ {Q Q' : Seed → Prop}, (∀ k, Q k → Q' k) → SafeThen prims D post oa Q →
+      SafeThen prims D post' oa Q' := by
   induction oa using OracleComp.inductionOn with
   | pure a => exact fun hQ h => hpost a _ _ hQ h
   | query_bind t k ih =>
     intro Q Q' hQ h
     rw [safeThen_query_bind] at h ⊢
-    exact ⟨partyBad_anti D (fun _ k => hQ k) t h.1, fun u => ih u (partyAdd_mono hQ t u) (h.2 u)⟩
+    exact ⟨partyBad_anti D (fun _ k => hQ k) t h.1, fun u => ih u (partyAdd_mono prims hQ t u)
+      (h.2 u)⟩
 
-theorem SafeThen.imp {α : Type} {post post' : α → (HashOutput → Prop) → Prop}
-    (hpost : ∀ a P, post a P → post' a P) (oa : OracleComp (PartySpec C E RealSpec) α) :
-    ∀ {Q : HashOutput → Prop}, SafeThen D post oa Q → SafeThen D post' oa Q := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem SafeThen.imp {α : Type} {post post' : α → (Seed → Prop) → Prop}
+    (hpost : ∀ a P, post a P → post' a P) (oa : OracleComp (PartySpec
+        (RoSpec hs C) C E RealSpec) α) :
+    ∀ {Q : Seed → Prop}, SafeThen prims D post oa Q → SafeThen prims D post' oa Q := by
   induction oa using OracleComp.inductionOn with
   | pure a => exact fun h => hpost a _ h
   | query_bind t k ih =>
@@ -133,87 +158,84 @@ theorem SafeThen.imp {α : Type} {post post' : α → (HashOutput → Prop) → 
     rw [safeThen_query_bind] at h ⊢
     exact ⟨h.1, fun u => ih u (h.2 u)⟩
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- A program with no bad draw for the keys `S` has `SafeThen` from each larger set of keys, for
 each end condition that holds above those keys. -/
-theorem safeThen_of_noBad {α : Type} (S : KeyName C → HashOutput → Prop) (oa : OracleComp (PartySpec C E RealSpec) α)
-    (h : IsQueryBoundP oa (PartyBad D S) 0) :
-    ∀ (post : α → (HashOutput → Prop) → Prop) (Q : HashOutput → Prop), (∀ N k, S N k → Q k) →
-      (∀ a Q', (∀ k, Q k → Q' k) → post a Q') → SafeThen D post oa Q := by
+theorem safeThen_of_noBad {α : Type} (S : KeyName C → Seed → Prop) (oa : OracleComp (PartySpec
+    (RoSpec hs C) C E RealSpec) α)
+    (h : IsQueryBoundP oa (PartyBad (hs := hs) (E := E) D S) 0) :
+    ∀ (post : α → (Seed → Prop) → Prop) (Q : Seed → Prop), (∀ N k, S N k → Q k) →
+      (∀ a Q', (∀ k, Q k → Q' k) → post a Q') → SafeThen prims D post oa Q := by
   induction oa using OracleComp.inductionOn with
   | pure a => exact fun post Q _ hpost => hpost a Q fun _ h => h
   | query_bind t k ih =>
     intro post Q hS hpost
     rw [isQueryBoundP_query_bind_iff] at h
-    have ht : ¬ PartyBad D S t := h.1.resolve_right (lt_irrefl 0)
+    have ht : ¬ PartyBad (hs := hs) D S t := h.1.resolve_right (lt_irrefl 0)
     rw [safeThen_query_bind]
     exact ⟨partyBad_anti D hS t ht, fun u => ih u (by simpa only [ht, ite_false] using h.2 u) post _
-      (fun N k hk => le_partyAdd t u Q k (hS N k hk)) fun a Q' hQ' => hpost a Q' fun k hk => hQ' k
-        (le_partyAdd t u Q k hk)⟩
+      (fun N k hk => le_partyAdd prims t u Q k (hS N k hk)) fun a Q' hQ' => hpost a Q'
+        fun k hk => hQ' k (le_partyAdd prims t u Q k hk)⟩
 
 /-! ## The stream world -/
 
 section World
 
-variable (prims : Primitives)
+/-- Each key of `Q` has a cached derive input of a PRSS setup in the hash cache `cache`. -/
+def KeysDerived (cache : hs.QueryCache) (Q : Seed → Prop) : Prop :=
+  ∀ key, Q key → ∃ kind parts, seedAt prims cache (.derive .prss kind parts) = some key
 
-/-- Each key of `Q` has a derive cell of a PRSS setup in the hash cache `cache`. -/
-def KeysDerived (cache : HashCache C) (Q : HashOutput → Prop) : Prop :=
-  ∀ key, Q key → ∃ kind parts, cache (.derive .prss kind parts) = some key
-
-theorem KeysDerived.mono {cache cache' : HashCache C} {Q : HashOutput → Prop} (h : KeysDerived cache Q)
-    (hle : cache ≤ cache') : KeysDerived cache' Q := fun key hk => by
-  obtain ⟨kind, parts, h⟩ := h key hk
-  exact ⟨kind, parts, hle h⟩
-
-/-- A free derive call of a PRSS setup caches its answer. -/
-theorem derive_cached (kind : KeyKind) (parts : List HashOutput) (w : StreamState C) :
-    ∀ y ∈ support ((streamWorld prims D (.inr (.inr (.inl (.derive .prss kind parts))))).run w),
-      y.2.1 (.derive .prss kind parts) = some y.1 := by
-  intro y hy
-  obtain ⟨r, hr, rfl⟩ := FirstCounts.onHash_support hy
-  change r ∈ support ((hashAnswer prims (.derive .prss kind parts)).run w.1) at hr
-  rw [hashAnswer_of_not_isFixed prims (by rintro ⟨_, h, _⟩; cases h)] at hr
-  exact (Ready.randomOracle_support' _ _ r hr).2
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem KeysDerived.mono {cache cache' : hs.QueryCache} {Q : Seed → Prop}
+    (h : KeysDerived prims cache Q) (hle : cache ≤ cache') : KeysDerived prims cache' Q :=
+  fun key hk => by
+    obtain ⟨kind, parts, h⟩ := h key hk
+    exact ⟨kind, parts, seedAt_mono prims hle h⟩
 
 /-- A free `PRG` call under a hidden name with a key with a derive cell keeps the provenance. -/
-theorem streamWorld_prg_keeps (x : PrgInput C) (w : StreamState C) (hw : HiddenProvenance D w)
-    (hkey : Hidden D x.1 → ∃ kind parts, w.1 (.derive .prss kind parts) = some x.2.1) :
-    ∀ z ∈ support ((streamWorld prims D (.inr (.inr (.inr x)))).run w), HiddenProvenance D z.2 := by
+theorem streamWorld_prg_keeps (x : PrgInput C) (w : StreamState hs C)
+    (hw : HiddenProvenance prims D w)
+    (hkey : Hidden D x.1.1 → ∃ kind parts, seedAt prims w.1 (.derive .prss kind parts) = some x.1.2) :
+    ∀ z ∈ support ((streamWorld prims D (.inr (.inr (.inr x)))).run w),
+      HiddenProvenance prims D z.2 := by
   intro z hz
   have hle := Ready.streamWorld_le prims D _ w z hz
-  change z ∈ support ((if Hidden D x.1 then _ else _ : StateT (StreamState C) ProbComp _).run w) at hz
+  change z ∈ support ((if Hidden D x.1.1 then _ else _ : StateT
+      (StreamState hs C) ProbComp _).run w) at hz
   split_ifs at hz with hx
   · simp only [StateT.run_mk, support_map, Set.mem_image] at hz
     obtain ⟨r, hr, rfl⟩ := hz
     intro name key ρ idx position hname hcell
     rcases FirstCounts.randomOracle_cells _ _ r hr _ hcell with h | h
     · exact hw name key ρ idx position hname h
-    · have hk : key = x.2.1 := congrArg (fun y => y.1.2) h
+    · have hk : key = x.1.2 := congrArg (fun y => y.1.2) h
       subst hk
       exact hkey hx
   · obtain ⟨r, -, rfl⟩ := FirstCounts.onHash_support hz
-    exact hiddenProvenance_of_le hw hle.1 rfl
+    exact hiddenProvenance_of_le prims hw hle.1 rfl
 
 /-- A local call of an honest operator that is no bad draw keeps the provenance, and the keys with
-the answer of a derive call keep their derive cells. -/
-theorem streamWorld_local_safe (q : (LocalSpec C).Domain) (Q : HashOutput → Prop) (w : StreamState C)
-    (hw : HiddenProvenance D w) (hQ : KeysDerived w.1 Q) (hq : ¬ BadDraw D (fun _ k => Q k) q) :
+the key of a derive call keep their derive cells. -/
+theorem streamWorld_local_safe (q : (LocalSpec hs C).Domain) (Q : Seed → Prop)
+    (w : StreamState hs C) (hw : HiddenProvenance prims D w) (hQ : KeysDerived prims w.1 Q)
+    (hq : ¬ BadDraw D (fun _ k => Q k) q) :
     ∀ y ∈ support ((streamWorld prims D (.inr q)).run w),
-      HiddenProvenance D y.2 ∧ KeysDerived y.2.1 (addDerived q y.1 Q) := by
+      HiddenProvenance prims D y.2 ∧ KeysDerived prims y.2.1 (addDerived prims q y.1 Q) := by
   intro y hy
   have hle := (Ready.streamWorld_le prims D _ w y hy).1
-  rcases q with n | q | x
-  · exact ⟨streamWorld_keepsProvenance prims D _ (fun _ h => by cases h) w hw y hy, hQ.mono hle⟩
+  rcases q with n | t | x
+  · exact ⟨streamWorld_keepsProvenance prims D _ (fun _ h => by cases h) w hw y hy,
+      hQ.mono prims hle⟩
   · refine ⟨streamWorld_keepsProvenance prims D _ (fun _ h => by cases h) w hw y hy, ?_⟩
-    cases q with
-    | derive phase kind parts =>
-      cases phase
-      · exact hQ.mono hle
-      · rintro key (hk | rfl)
-        · exact hQ.mono hle key hk
-        · exact ⟨kind, parts, derive_cached D prims kind parts w y hy⟩
-    | _ => exact hQ.mono hle
-  · refine ⟨streamWorld_prg_keeps D prims x w hw (fun hx => hQ _ ?_) y hy, hQ.mono hle⟩
+    rintro key (hk | ⟨kind, parts, h, rfl⟩)
+    · exact hQ.mono prims hle key hk
+    · subst h
+      refine ⟨kind, parts, ?_⟩
+      obtain ⟨r, hr, rfl⟩ := FirstCounts.onHash_support hy
+      have hc := hashAnswer_cached prims (q := prims.setupCell (.derive .prss kind parts))
+        (by simp [IsFixed, prims.fixed_setupCell]) w.1 r hr
+      simp [seedAt, hc]
+  · refine ⟨streamWorld_prg_keeps prims D x w hw (fun hx => hQ _ ?_) y hy, hQ.mono prims hle⟩
     by_contra hk
     exact hq ⟨hx, hk⟩
 
@@ -223,23 +245,25 @@ end World
 
 section Network
 
-variable (prims : Primitives)
-
 /-- The continuation of a stopped program draws only under the keys `Q`. -/
-def StepSafe (Q : HashOutput → Prop) {α : Type} : Step C E RealSpec α → Prop
-  | .wait _ resume => ∀ inbox, SafeThen D (fun _ _ => True) (resume inbox) Q
+def StepSafe (Q : Seed → Prop) {α : Type} : Step (RoSpec hs C) C E RealSpec α → Prop
+  | .wait _ resume => ∀ inbox, SafeThen prims D (fun _ _ => True) (resume inbox) Q
   | _ => True
 
 /-- The local steps of an honest operator keep the provenance and stop at a step that draws only
 under keys with a derive cell. -/
-theorem advance_safe {α : Type} (oa : OracleComp (PartySpec C E RealSpec) (Option α)) :
-    ∀ (Q : HashOutput → Prop) (w : StreamState C), SafeThen D (fun _ _ => True) oa Q → HiddenProvenance D w →
-      KeysDerived w.1 Q → ∀ z ∈ support ((simulateQ (streamWorld prims D) (free (advance oa))).run w),
-        HiddenProvenance D z.2 ∧ ∃ Q', KeysDerived z.2.1 Q' ∧ StepSafe D Q' z.1 := by
+theorem advance_safe {α : Type} (oa : OracleComp (PartySpec (RoSpec hs C) C E RealSpec)
+    (Option α)) :
+    ∀ (Q : Seed → Prop) (w : StreamState hs C), SafeThen prims D (fun _ _ => True) oa Q →
+      HiddenProvenance prims D w →
+      KeysDerived prims w.1 Q → ∀ z ∈ support ((simulateQ (streamWorld prims D) (free
+          (advance oa))).run w),
+        HiddenProvenance prims D z.2 ∧ ∃ Q', KeysDerived prims z.2.1 Q' ∧ StepSafe prims D Q' z.1 := by
   induction oa using OracleComp.inductionOn with
   | pure out =>
     intro Q w _ hw hQ z hz
-    simp only [advance_pure, free, simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
+    simp only [advance_pure, free, simulateQ_pure, StateT.run_pure, support_pure,
+        Set.mem_singleton_iff] at hz
     subst hz
     exact ⟨hw, Q, hQ, trivial⟩
   | query_bind t k ih =>
@@ -247,14 +271,16 @@ theorem advance_safe {α : Type} (oa : OracleComp (PartySpec C E RealSpec) (Opti
     rw [safeThen_query_bind] at h
     rcases t with (q | outbox) | input
     · change z ∈ support ((simulateQ (streamWorld prims D) (free (OracleComp.lift
-        (OracleSpec.query (spec := LocalSpec C) q) >>= fun r => advance (k r)))).run w) at hz
-      simp only [free, simulateQ_bind, simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query, id_map,
+        (OracleSpec.query (spec := LocalSpec hs C) q) >>= fun r => advance (k r)))).run w) at hz
+      simp only [free, simulateQ_bind, simulateQ_query, OracleQuery.cont_query,
+          OracleQuery.input_query, id_map,
         StateT.run_bind, mem_support_bind_iff] at hz
       obtain ⟨y, hy, hz⟩ := hz
       rw [simulateQ_HasQuery_query] at hy
-      obtain ⟨hw', hQ'⟩ := streamWorld_local_safe D prims q Q w hw hQ h.1 y hy
+      obtain ⟨hw', hQ'⟩ := streamWorld_local_safe prims D q Q w hw hQ h.1 y hy
       exact ih y.1 _ y.2 (h.2 y.1) hw' hQ' z hz
-    · change z ∈ support ((simulateQ (streamWorld prims D) (free (pure (Step.wait outbox k)))).run w) at hz
+    · change z ∈ support ((simulateQ (streamWorld prims D) (free (pure
+        (Step.wait outbox k)))).run w) at hz
       simp only [free, simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
       subst hz
       exact ⟨hw, Q, hQ, fun inbox => h.2 inbox⟩
@@ -262,8 +288,9 @@ theorem advance_safe {α : Type} (oa : OracleComp (PartySpec C E RealSpec) (Opti
 
 /-- A sequence of computations from a world above `w₀` with the invariant `I` keeps it, and each
 value has a property that a larger world keeps. -/
-theorem sequenceFin_keeps {β : Type} (I : StreamState C → Prop) (w₀ : StreamState C) :
-    ∀ {n : ℕ} (P : Fin n → β → StreamState C → Prop) (f : Fin n → OracleComp (WorldSpec C) β),
+theorem sequenceFin_keeps {β : Type} (I : StreamState hs C → Prop) (w₀ : StreamState hs C) :
+    ∀ {n : ℕ} (P : Fin n → β → StreamState hs C → Prop) (f : Fin n → OracleComp (WorldSpec
+        (RoSpec hs C)) β),
       (∀ i b w w', P i b w → w ≤ w' → P i b w') →
       (∀ i w y, w₀ ≤ w → I w → y ∈ support ((simulateQ (streamWorld prims D) (f i)).run w) →
         I y.2 ∧ P i y.1 y.2) →
@@ -276,11 +303,13 @@ theorem sequenceFin_keeps {β : Type} (I : StreamState C → Prop) (w₀ : Strea
     subst hz
     exact ⟨hw, fun i => i.elim0⟩
   | n + 1, P, f, hmono, hf, w, z, h₀, hw, hz => by
-    simp only [OverPermutation.sequenceFin, simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure,
+    simp only [OverPermutation.sequenceFin, simulateQ_bind, simulateQ_pure, StateT.run_bind,
+        StateT.run_pure,
       mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hz
     obtain ⟨y, hy, v, hv, rfl⟩ := hz
     obtain ⟨hy₁, hy₂⟩ := hf 0 w y h₀ hw hy
-    obtain ⟨hv₁, hv₂⟩ := sequenceFin_keeps I w₀ (fun i => P i.succ) (fun i => f i.succ) (fun i => hmono i.succ)
+    obtain ⟨hv₁, hv₂⟩ := sequenceFin_keeps I w₀ (fun i => P i.succ) (fun i => f i.succ)
+        (fun i => hmono i.succ)
       (fun i => hf i.succ) y.2 v (h₀.trans (Ready.simulateQ_le prims D _ w y hy)) hy₁ hv
     refine ⟨hv₁, fun i => ?_⟩
     cases i using Fin.cases with
@@ -288,60 +317,63 @@ theorem sequenceFin_keeps {β : Type} (I : StreamState C → Prop) (w₀ : Strea
     | succ i => exact hv₂ i
 
 /-- The world has the provenance, and each honest step draws only under keys with a derive cell. -/
-def StepsOk {α : Type} (w : StreamState C) (steps : C.Party → Step C E RealSpec α) : Prop :=
-  HiddenProvenance D w ∧ ∀ j, j ∉ D.1 → ∃ Q, KeysDerived w.1 Q ∧ StepSafe D Q (steps j)
+def StepsOk {α : Type} (w : StreamState hs C) (steps : C.Party → Step
+    (RoSpec hs C) C E RealSpec α) : Prop :=
+  HiddenProvenance prims D w ∧ ∀ j, j ∉ D.1 → ∃ Q, KeysDerived prims w.1 Q ∧
+    StepSafe prims D Q (steps j)
 
 /-- One round keeps `StepsOk`. -/
-theorem stepRound_safe {Ia α : Type} (A : Adversary C E Ia PEmpty PEmpty) (st : A.State)
-    (steps : C.Party → Step C E RealSpec α) (w : StreamState C) (hw : StepsOk D w steps)
-    (y : (A.State × (C.Party → Step C E RealSpec α) × (C.Party → C.Party → Option (Msg E))) × StreamState C)
-    (hy : y ∈ support ((simulateQ (streamWorld prims D) (stepRound worldRoles D A noFunctionality st steps)).run w)) :
-    StepsOk D y.2 y.1.2.1 := by
-  have hcall : ∀ i, (steps i).callInput = none := fun i => by
-    rcases steps i with _ | _ | ⟨input, _⟩
-    · rfl
-    · rfl
-    · exact input.elim
-  have hno : ¬ ((∃ i, i ∉ D.1 ∧ (steps i).callInput.isSome) ∧
-      ∀ i, i ∉ D.1 → (steps i).callInput.isSome ∨ (steps i).isDone) := fun ⟨⟨i, _, hi⟩, _⟩ => by
-    rw [hcall i] at hi
-    cases hi
+theorem stepRound_safe {α : Type} (A : NetAdversary (RoSpec hs C) C E) (st : A.State)
+    (steps : C.Party → Step (RoSpec hs C) C E RealSpec α) (w : StreamState hs C)
+    (hw : StepsOk prims D w steps)
+    (y : (A.State × (C.Party → Step (RoSpec hs C) C E RealSpec α) × (C.Party → C.Party → Option
+        (Msg E))) × StreamState hs C)
+    (hy : y ∈ support ((simulateQ (streamWorld prims D) (stepRound worldRoles D A st steps)).run
+      w)) :
+    StepsOk prims D y.2 y.1.2.1 := by
   unfold stepRound at hy
-  rw [ite_eq_right hno] at hy
   simp only [simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure, mem_support_bind_iff,
     support_pure, Set.mem_singleton_iff] at hy
   obtain ⟨a, ha, v, hv, rfl⟩ := hy
   have hle : w ≤ a.2 := Ready.simulateQ_le prims D _ w a ha
-  have ha' : HiddenProvenance D a.2 := provenanceCounted prims D _ w hw.1 a ha
-  refine sequenceFin_keeps D prims (HiddenProvenance D) a.2 (fun j next w' => j ∉ D.1 → ∃ Q, KeysDerived w'.1 Q ∧ StepSafe D Q next) _
-    (fun j b w₁ w₂ h hle₁ hj => (h hj).imp fun Q hQ => ⟨hQ.1.mono hle₁.1, hQ.2⟩) (fun j w' u hw₀ hw' hu => ?_)
+  have ha' : HiddenProvenance prims D a.2 := provenanceCounted prims D _ w hw.1 a ha
+  refine sequenceFin_keeps prims D (HiddenProvenance prims D) a.2 (fun j next w' => j ∉ D.1 →
+      ∃ Q, KeysDerived prims w'.1 Q ∧ StepSafe prims D Q next) _
+    (fun j b w₁ w₂ h hle₁ hj => (h hj).imp fun Q hQ => ⟨hQ.1.mono prims hle₁.1, hQ.2⟩)
+        (fun j w' u hw₀ hw' hu => ?_)
     a.2 v le_rfl ha' hv
   rcases hsj : steps j with out | ⟨outbox, resume⟩ | ⟨input, resume⟩
   · simp only [hsj, simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hu
     subst hu
     exact ⟨hw', fun _ => ⟨fun _ => False, fun _ h => h.elim, trivial⟩⟩
   · by_cases hj : j ∈ D.1
-    · simp only [hsj, hj, ↓reduceIte, simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hu
+    · simp only [hsj, hj, ↓reduceIte, simulateQ_pure, StateT.run_pure, support_pure,
+        Set.mem_singleton_iff] at hu
       subst hu
       exact ⟨hw', fun _ => ⟨fun _ => False, fun _ h => h.elim, trivial⟩⟩
     · simp only [hsj, hj, ↓reduceIte] at hu
       obtain ⟨Q, hQ, hsafe⟩ := hw.2 j hj
       rw [hsj] at hsafe
-      obtain ⟨hp, Q', hQ', hs⟩ := advance_safe D prims _ Q w' (hsafe _) hw'
-        (hQ.mono ((hle.trans hw₀).1)) u hu
+      obtain ⟨hp, Q', hQ', hs⟩ := advance_safe prims D _ Q w' (hsafe _) hw'
+        (hQ.mono prims ((hle.trans hw₀).1)) u hu
       exact ⟨hp, fun _ => ⟨Q', hQ', hs⟩⟩
-  · exact input.elim
+  · simp only [hsj, simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hu
+    subst hu
+    exact ⟨hw', fun _ => ⟨fun _ => False, fun _ h => h.elim, trivial⟩⟩
 
 /-- The rounds keep the provenance. -/
-theorem executeRounds_safe {Ia α : Type} (A : Adversary C E Ia PEmpty PEmpty) :
-    ∀ (fuel : ℕ) (st : A.State) (steps : C.Party → Step C E RealSpec α) (w : StreamState C), StepsOk D w steps →
-      ∀ z ∈ support ((simulateQ (streamWorld prims D) (executeRounds worldRoles D A noFunctionality fuel st steps)).run w),
-        HiddenProvenance D z.2 := by
+theorem executeRounds_safe {α : Type} (A : NetAdversary (RoSpec hs C) C E) :
+    ∀ (fuel : ℕ) (st : A.State) (steps : C.Party → Step (RoSpec hs C) C E RealSpec α)
+        (w : StreamState hs C), StepsOk prims D w steps →
+      ∀ z ∈ support ((simulateQ (streamWorld prims D) (executeRounds worldRoles D A fuel st
+          steps)).run w),
+        HiddenProvenance prims D z.2 := by
   intro fuel
   induction fuel with
   | zero =>
     intro st steps w hw z hz
-    simp only [executeRounds, simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
+    simp only [executeRounds, simulateQ_pure, StateT.run_pure, support_pure,
+        Set.mem_singleton_iff] at hz
     subst hz
     exact hw.1
   | succ fuel ih =>
@@ -353,30 +385,32 @@ theorem executeRounds_safe {Ia α : Type} (A : Adversary C E Ia PEmpty PEmpty) :
       exact hw.1
     · simp only [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hz
       obtain ⟨y, hy, hz⟩ := hz
-      exact ih y.1.1 y.1.2.1 y.2 (stepRound_safe D prims A st steps w hw y hy) z hz
+      exact ih y.1.1 y.1.2.1 y.2 (stepRound_safe prims D A st steps w hw y hy) z hz
 
 /-- A phase on the network keeps the provenance of the hidden keys when each honest program draws
 only under keys that its own derive calls gave. -/
-theorem executePhase_keepsProvenance {Ia α : Type} (A : Adversary C E Ia PEmpty PEmpty) (fuel : ℕ)
-    (st : A.State) (program : C.Party → PartyM C E RealSpec α)
-    (hp : ∀ i, i ∉ D.1 → SafeThen D (fun _ _ => True) (program i).run fun _ => False) :
-    KeepsProvenance prims D (executePhase worldRoles D A noFunctionality fuel st program) := by
+theorem executePhase_keepsProvenance {α : Type} (A : NetAdversary (RoSpec hs C) C E) (fuel : ℕ)
+    (st : A.State) (program : C.Party → PartyM (RoSpec hs C) C E RealSpec α)
+    (hp : ∀ i, i ∉ D.1 → SafeThen prims D (fun _ _ => True) (program i).run fun _ => False) :
+    KeepsProvenance prims D (executePhase worldRoles D A fuel st program) := by
   intro w hw z hz
   unfold executePhase at hz
   simp only [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hz
   obtain ⟨y, hy, hz⟩ := hz
   unfold startSteps at hy
-  have hstart := sequenceFin_keeps D prims (HiddenProvenance D) w
-    (fun j v w' => j ∉ D.1 → ∃ Q, KeysDerived w'.1 Q ∧ StepSafe D Q v) _
-    (fun j b w₁ w₂ h hle₁ hj => (h hj).imp fun Q hQ => ⟨hQ.1.mono hle₁.1, hQ.2⟩) (fun j w' u _ hw' hu => ?_)
+  have hstart := sequenceFin_keeps prims D (HiddenProvenance prims D) w
+    (fun j v w' => j ∉ D.1 → ∃ Q, KeysDerived prims w'.1 Q ∧ StepSafe prims D Q v) _
+    (fun j b w₁ w₂ h hle₁ hj => (h hj).imp fun Q hQ => ⟨hQ.1.mono prims hle₁.1, hQ.2⟩)
+        (fun j w' u _ hw' hu => ?_)
     w y le_rfl hw hy
-  · exact executeRounds_safe D prims A fuel st y.1 y.2 hstart z hz
+  · exact executeRounds_safe prims D A fuel st y.1 y.2 hstart z hz
   by_cases hj : j ∈ D.1
-  · simp only [hj, ↓reduceIte, simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hu
+  · simp only [hj, ↓reduceIte, simulateQ_pure, StateT.run_pure, support_pure,
+      Set.mem_singleton_iff] at hu
     subst hu
     exact ⟨hw', fun _ => ⟨fun _ => False, fun _ h => h.elim, trivial⟩⟩
   · simp only [hj, ↓reduceIte] at hu
-    obtain ⟨hq, Q', hQ', hs⟩ := advance_safe D prims _ _ w' (hp j hj) hw' (fun _ h => h.elim) u hu
+    obtain ⟨hq, Q', hQ', hs⟩ := advance_safe prims D _ _ w' (hp j hj) hw' (fun _ h => h.elim) u hu
     exact ⟨hq, fun _ => ⟨Q', hQ', hs⟩⟩
 
 end Network
@@ -385,49 +419,63 @@ end Network
 
 section Programs
 
-theorem safeThen_grow {α : Type} (post : α → (HashOutput → Prop) → Prop)
-    (oa : OracleComp (PartySpec C E RealSpec) α) :
-    ∀ Q, SafeThen D post oa Q → SafeThen D (fun a Q' => (∀ k, Q k → Q' k) ∧ post a Q') oa Q := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem safeThen_grow {α : Type} (post : α → (Seed → Prop) → Prop)
+    (oa : OracleComp (PartySpec (RoSpec hs C) C E RealSpec) α) :
+    ∀ Q, SafeThen prims D post oa Q →
+      SafeThen prims D (fun a Q' => (∀ k, Q k → Q' k) ∧ post a Q') oa Q := by
   induction oa using OracleComp.inductionOn with
   | pure a => exact fun Q h => ⟨fun _ hk => hk, h⟩
   | query_bind t k ih =>
     intro Q h
     rw [safeThen_query_bind] at h ⊢
-    exact ⟨h.1, fun u => SafeThen.imp D (fun a P h' => ⟨fun k hk => h'.1 k (le_partyAdd t u Q k hk), h'.2⟩) _
+    exact ⟨h.1, fun u => SafeThen.imp prims D (fun a P h' => ⟨fun k hk => h'.1 k
+        (le_partyAdd prims t u Q k hk), h'.2⟩) _
       (ih u _ (h.2 u))⟩
 
-/-- `SafeThen` of an operator program, with the end condition on its value. An abort ends with no
-condition. -/
-def PSafe {α : Type} (post : α → (HashOutput → Prop) → Prop) (p : PartyM C E RealSpec α)
-    (Q : HashOutput → Prop) : Prop :=
-  SafeThen D (fun o Q' => ∀ a, o = some a → post a Q') p.run Q
+/-- `SafeThen` of an operator program, with the end condition on its value.
+An abort ends with no condition. -/
+def PSafe {α : Type} (post : α → (Seed → Prop) → Prop) (p : PartyM (RoSpec hs C) C E RealSpec α)
+    (Q : Seed → Prop) : Prop :=
+  SafeThen prims D (fun o Q' => ∀ a, o = some a → post a Q') p.run Q
 
-theorem PSafe.mono {α : Type} {post post' : α → (HashOutput → Prop) → Prop}
-    (hpost : ∀ a P P', (∀ k, P k → P' k) → post a P → post' a P') (p : PartyM C E RealSpec α)
-    {Q Q' : HashOutput → Prop} (hQ : ∀ k, Q k → Q' k) (h : PSafe D post p Q) : PSafe D post' p Q' :=
-  SafeThen.mono D (fun _ P P' hP h' a ho => hpost a P P' hP (h' a ho)) _ hQ h
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem PSafe.mono {α : Type} {post post' : α → (Seed → Prop) → Prop}
+    (hpost : ∀ a P P', (∀ k, P k → P' k) → post a P → post' a P') (p : PartyM
+        (RoSpec hs C) C E RealSpec α)
+    {Q Q' : Seed → Prop} (hQ : ∀ k, Q k → Q' k) (h : PSafe prims D post p Q) :
+    PSafe prims D post' p Q' :=
+  SafeThen.mono prims D (fun _ P P' hP h' a ho => hpost a P P' hP (h' a ho)) _ hQ h
 
-theorem PSafe.grow {α : Type} {post : α → (HashOutput → Prop) → Prop} {p : PartyM C E RealSpec α}
-    {Q : HashOutput → Prop} (h : PSafe D post p Q) : PSafe D (fun a Q' => (∀ k, Q k → Q' k) ∧ post a Q') p Q :=
-  SafeThen.imp D (fun _ _ h' a ho => ⟨h'.1, h'.2 a ho⟩) _ (safeThen_grow D _ _ Q h)
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem PSafe.grow {α : Type} {post : α → (Seed → Prop) → Prop}
+    {p : PartyM (RoSpec hs C) C E RealSpec α}
+    {Q : Seed → Prop} (h : PSafe prims D post p Q) : PSafe prims D (fun a Q' =>
+        (∀ k, Q k → Q' k) ∧ post a Q') p Q :=
+  SafeThen.imp prims D (fun _ _ h' a ho => ⟨h'.1, h'.2 a ho⟩) _ (safeThen_grow prims D _ _ Q h)
 
-theorem psafe_pure {α : Type} (post : α → (HashOutput → Prop) → Prop) (a : α) (Q : HashOutput → Prop) :
-    PSafe D post (pure a : PartyM C E RealSpec α) Q ↔ post a Q := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem psafe_pure {α : Type} (post : α → (Seed → Prop) → Prop) (a : α) (Q : Seed → Prop) :
+    PSafe prims D post (pure a : PartyM (RoSpec hs C) C E RealSpec α) Q ↔ post a Q := by
   unfold PSafe
   exact ⟨fun h => h a rfl, fun h b hb => by cases hb; exact h⟩
 
-theorem psafe_failure {α : Type} (post : α → (HashOutput → Prop) → Prop) (Q : HashOutput → Prop) :
-    PSafe D post (failure : PartyM C E RealSpec α) Q :=
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem psafe_failure {α : Type} (post : α → (Seed → Prop) → Prop) (Q : Seed → Prop) :
+    PSafe prims D post (failure : PartyM (RoSpec hs C) C E RealSpec α) Q :=
   fun _ h => by cases h
 
-theorem psafe_bind {α β : Type} (post : β → (HashOutput → Prop) → Prop) (p : PartyM C E RealSpec α)
-    (f : α → PartyM C E RealSpec β) (Q : HashOutput → Prop) (h : PSafe D (fun a Q' => PSafe D post (f a) Q') p Q) :
-    PSafe D post (p >>= f) Q := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem psafe_bind {α β : Type} (post : β → (Seed → Prop) → Prop) (p : PartyM
+    (RoSpec hs C) C E RealSpec α)
+    (f : α → PartyM (RoSpec hs C) C E RealSpec β) (Q : Seed → Prop) (h : PSafe prims D
+        (fun a Q' => PSafe prims D post (f a) Q') p Q) :
+    PSafe prims D post (p >>= f) Q := by
   unfold PSafe at h ⊢
   rw [OptionT.run_bind]
   unfold Option.elimM
   rw [safeThen_bind]
-  refine SafeThen.imp D (fun o P h' => ?_) _ h
+  refine SafeThen.imp prims D (fun o P h' => ?_) _ h
   rcases o with _ | a
   · exact fun _ hb => by cases hb
   · exact h' a rfl
@@ -438,72 +486,88 @@ end Programs
 
 section NoBad
 
-open ThresholdLeanXmssSecurity.SigningSelectionProof (NoCall noCall_iff noCall_pure noCall_bind noCall_map noCall_mapM noCall_query)
-open DigestBudgets (ClassBound StateBound PartyIn RoIn)
-
-/-- A call of `H` or `PRG` that is a bad draw for the keys `S`. -/
-def RoBad (S : KeyName C → HashOutput → Prop) : (RoSpec C).Domain → Prop := fun t => BadDraw D S (.inr t)
+open DigestBudgets (ClassBound StateBound)
+open SetupBudgets (PBound PState)
 
 /-- An operator program with no bad draw for the keys `S`. -/
-def NoBad {α : Type} (S : KeyName C → HashOutput → Prop) (p : PartyM C E RealSpec α) : Prop :=
-  IsQueryBoundP p.run (PartyBad D S) 0
+def NoBad {α : Type} (S : KeyName C → Seed → Prop) (p : PartyM
+    (RoSpec hs C) C E RealSpec α) : Prop :=
+  PBound (BadDraw (hs := hs) D S) p 0
 
 /-- A program on a state with no bad draw for the keys `S` from each state. -/
-def NoBadS {σ α : Type} (S : KeyName C → HashOutput → Prop) (p : StateT σ (PartyM C E RealSpec) α) : Prop :=
+def NoBadS {σ α : Type} (S : KeyName C → Seed → Prop) (p : StateT σ (PartyM
+    (RoSpec hs C) C E RealSpec) α) : Prop :=
   ∀ s, NoBad D S (p.run s)
 
 variable {D}
 
-theorem psafe_of_noBad {α : Type} {S : KeyName C → HashOutput → Prop} {p : PartyM C E RealSpec α} (h : NoBad D S p)
-    (post : α → (HashOutput → Prop) → Prop) (Q : HashOutput → Prop) (hS : ∀ N k, S N k → Q k)
-    (hpost : ∀ a Q', (∀ k, Q k → Q' k) → post a Q') : PSafe D post p Q :=
-  safeThen_of_noBad D S _ h _ Q hS fun _ Q' hQ' a _ => hpost a Q' hQ'
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem psafe_of_noBad {α : Type} {S : KeyName C → Seed → Prop}
+    {p : PartyM (RoSpec hs C) C E RealSpec α} (h : NoBad D S p)
+    (post : α → (Seed → Prop) → Prop) (Q : Seed → Prop) (hS : ∀ N k, S N k → Q k)
+    (hpost : ∀ a Q', (∀ k, Q k → Q' k) → post a Q') : PSafe prims D post p Q :=
+  safeThen_of_noBad prims D S _ h _ Q hS fun _ Q' hQ' a _ => hpost a Q' hQ'
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- A bad draw is a call in class `stream`. -/
-theorem badDraw_stream {S : KeyName C → HashOutput → Prop} (t : (LocalSpec C).Domain) (h : BadDraw D S t) :
-    InClass .stream t := by
+theorem badDraw_stream {S : KeyName C → Seed → Prop} (t : (LocalSpec hs C).Domain)
+    (h : BadDraw D S t) :
+    InClass prims .stream t := by
   rcases t with _ | _ | _
   · exact h.elim
   · exact h.elim
   · rfl
 
-theorem NoBad.of_class {α : Type} {S : KeyName C → HashOutput → Prop} {p : PartyM C E RealSpec α}
-    (h : ClassBound (E := E) .stream p 0) : NoBad D S p :=
-  SetupBudgets.PBound.of_class badDraw_stream h
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem NoBad.of_class {α : Type} {S : KeyName C → Seed → Prop}
+    {p : PartyM (RoSpec hs C) C E RealSpec α}
+    (h : ClassBound prims .stream p 0) : NoBad D S p :=
+  PBound.of_class prims (badDraw_stream prims) h
 
-theorem NoBadS.of_state {σ α : Type} {S : KeyName C → HashOutput → Prop} {p : StateT σ (PartyM C E RealSpec) α}
-    (h : StateBound (E := E) .stream p 0) : NoBadS D S p := fun s => NoBad.of_class (h s)
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem NoBadS.of_state {σ α : Type} {S : KeyName C → Seed → Prop}
+    {p : StateT σ (PartyM (RoSpec hs C) C E RealSpec) α}
+    (h : StateBound prims .stream p 0) : NoBadS D S p := fun s => NoBad.of_class prims (h s)
 
-theorem NoBad.bind {α β : Type} {S : KeyName C → HashOutput → Prop} {p : PartyM C E RealSpec α} {f : α → PartyM C E RealSpec β}
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem noBad_localStep {α : Type} {S : KeyName C → Seed → Prop}
+    {oa : OracleComp (LocalSpec hs C) α} (h : NoCall (InClass prims .stream) oa) :
+    NoBad D S (Dkg.localStep oa : PartyM (RoSpec hs C) C E RealSpec α) :=
+  NoBad.of_class prims (DigestBudgets.ClassBound.localStep_zero h)
+
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem NoBad.bind {α β : Type} {S : KeyName C → Seed → Prop}
+    {p : PartyM (RoSpec hs C) C E RealSpec α} {f : α → PartyM (RoSpec hs C) C E RealSpec β}
     (h : NoBad D S p) (hf : ∀ a, NoBad D S (f a)) : NoBad D S (p >>= f) :=
-  SetupBudgets.PBound.bind h hf
+  PBound.bind h hf
 
-theorem NoBadS.bind {σ α β : Type} {S : KeyName C → HashOutput → Prop} {p : StateT σ (PartyM C E RealSpec) α}
-    {f : α → StateT σ (PartyM C E RealSpec) β} (h : NoBadS D S p) (hf : ∀ a, NoBadS D S (f a)) :
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem NoBadS.bind {σ α β : Type} {S : KeyName C → Seed → Prop}
+    {p : StateT σ (PartyM (RoSpec hs C) C E RealSpec) α}
+    {f : α → StateT σ (PartyM (RoSpec hs C) C E RealSpec) β} (h : NoBadS D S p)
+        (hf : ∀ a, NoBadS D S (f a)) :
     NoBadS D S (p >>= f) :=
-  SetupBudgets.PState.bind_zero h hf
+  PState.bind_zero h hf
 
-theorem NoBadS.lift {σ α : Type} {S : KeyName C → HashOutput → Prop} {p : PartyM C E RealSpec α} (h : NoBad D S p) :
-    NoBadS D S (StateT.lift p : StateT σ (PartyM C E RealSpec) α) :=
-  SetupBudgets.PState.lift h
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem NoBadS.lift {σ α : Type} {S : KeyName C → Seed → Prop}
+    {p : PartyM (RoSpec hs C) C E RealSpec α} (h : NoBad D S p) :
+    NoBadS D S (StateT.lift p : StateT σ (PartyM (RoSpec hs C) C E RealSpec) α) :=
+  PState.lift h
 
-theorem NoBadS.pure {σ α : Type} {S : KeyName C → HashOutput → Prop} (a : α) :
-    NoBadS D S (Pure.pure a : StateT σ (PartyM C E RealSpec) α) := fun _ => isQueryBoundP_pure _ _ _
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem NoBadS.pure {σ α : Type} {S : KeyName C → Seed → Prop} (a : α) :
+    NoBadS D S (Pure.pure a : StateT σ (PartyM (RoSpec hs C) C E RealSpec) α) :=
+  PState.pure a
 
-theorem NoBadS.mapM {σ α β : Type} {S : KeyName C → HashOutput → Prop} (f : α → StateT σ (PartyM C E RealSpec) β)
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem NoBadS.mapM {σ α β : Type} {S : KeyName C → Seed → Prop} (f : α → StateT σ (PartyM
+    (RoSpec hs C) C E RealSpec) β)
     (hf : ∀ a, NoBadS D S (f a)) : ∀ xs : List α, NoBadS D S (xs.mapM f)
   | [] => by simpa using NoBadS.pure (D := D) (S := S) (σ := σ) ([] : List β)
   | a :: xs => by
     rw [List.mapM_cons]
     exact (hf a).bind fun b => (NoBadS.mapM f hf xs).bind fun bs => NoBadS.pure _
-
-theorem liftComp_ro_noBad {S : KeyName C → HashOutput → Prop} {α : Type} (oa : OracleComp (RoSpec C) α) :
-    IsQueryBoundP oa (RoBad D S) 0 → IsQueryBoundP (liftComp oa (LocalSpec C)) (BadDraw D S) 0 :=
-  SetupBudgets.liftComp_roP oa 0
-
-theorem NoBad.oracleStep {α : Type} {S : KeyName C → HashOutput → Prop} {oa : OracleComp (RoSpec C) α}
-    (h : NoCall (RoBad D S) oa) : NoBad D S (ThresholdLeanXmss.oracleStep oa : PartyM C E RealSpec α) :=
-  SetupBudgets.PBound.oracleStep ((noCall_iff _ _).1 h)
 
 end NoBad
 
@@ -511,172 +575,209 @@ end NoBad
 
 section Body
 
-open ThresholdLeanXmssSecurity.SigningSelectionProof (NoCall noCall_iff noCall_pure noCall_bind noCall_map noCall_mapM noCall_query)
-open DigestBudgets (ClassBound StateBound PartyIn RoIn)
+open DigestBudgets (ClassBound StateBound signHash)
 open SetupBudgets (PBound PState)
 
 /-- The keys of operator `i` under the PRSS keys `prss`, one for each held term and each pair. -/
-def KeysOf (i : C.Party) (prss : PrssKeys C) (key : HashOutput) : Prop := ∃ name, NameKey i prss name key
+def KeysOf (i : C.Party) (prss : PrssKeys C) (key : Seed) : Prop := ∃ name, NameKey i prss name key
 
 variable {D}
 
-theorem noCall_roBad_of_stream {S : KeyName C → HashOutput → Prop} {α : Type} {oa : OracleComp (RoSpec C) α}
-    (h : NoCall (RoIn .stream) oa) : NoCall (RoBad D S) oa := by
-  rw [noCall_iff] at h ⊢
-  exact IsQueryBoundP.of_imp (fun t ht => by
-    rcases t with _ | x
-    · exact ht.elim
-    · rfl) h
+variable {q : (LocalSpec hs C).Domain → Prop}
 
-variable {q : (LocalSpec C).Domain → Prop}
+/-!
+The lemmas from `prssRandomness_pstate` to `runJobs_pstate` hold for each predicate `q` on the
+local calls that holds only on calls in class `stream` (`hq`) and on no `PRG` call under a key
+of the operator (`hkey`).
+-/
 
-/-! The lemmas from `prssRandomness_pstate` to `runJobs_pstate` hold for each predicate `q` on the local
-calls that holds only on calls in class `stream` (`hq`) and on no `PRG` call under a key of the operator
-(`hkey`). -/
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem pstate_localStep {σ α : Type} {oa : OracleComp (LocalSpec hs C) α} (h : NoCall q oa) :
+    PState q (StateT.lift (Dkg.localStep oa) : StateT σ (PartyM (RoSpec hs C) C E RealSpec) α) 0 :=
+  PState.lift (PBound.localStep ((noCall_iff _ _).1 h))
 
-/-- A step of `H` and `PRG` with no call of `q` makes no local call of `q`. -/
-theorem oracleStep_pstate {α : Type} {oa : OracleComp (RoSpec C) α} (h : NoCall (fun t => q (.inr t)) oa) :
-    PBound q (ThresholdLeanXmss.oracleStep oa : PartyM C E RealSpec α) 0 :=
-  PBound.oracleStep ((noCall_iff _ _).1 h)
-
-theorem noCall_of_stream (hq : ∀ t, q t → InClass .stream t) {α : Type} {oa : OracleComp (RoSpec C) α}
-    (h : NoCall (RoIn .stream) oa) : NoCall (fun t => q (.inr t)) oa := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem noCall_of_stream (hq : ∀ t, q t → InClass prims .stream t) {α : Type}
+    {oa : OracleComp (LocalSpec hs C) α}
+    (h : NoCall (InClass prims .stream) oa) : NoCall q oa := by
   rw [noCall_iff] at h ⊢
   exact IsQueryBoundP.of_imp (fun t ht => hq _ ht) h
 
 variable [Field E] [Algebra Bit E] (K : Constants C E) (ctx : Context C)
 
-omit [Field E] [Algebra Bit E] in
-theorem prssRandomness_pstate (hq : ∀ t, q t → InClass .stream t) {R : Type} [Zero R] (codec : Codec C E R)
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Field E] [Algebra Bit E] in
+theorem prssRandomness_pstate (hq : ∀ t, q t → InClass prims .stream t) {R : Type} [Zero R]
+    (codec : Codec (RoSpec hs C) C E R)
     (hdraw : ∀ name key, NameKey ctx.self ctx.prss name key → ∀ ρ idx count,
-      NoCall (fun t => q (.inr t)) (codec.draw name key ρ idx count)) (idx count : ℕ) :
-    PState q (prssRandomness ctx codec idx count : RunM C E RealSpec _) 0 := by
+      NoCall q (codec.draw name key ρ idx count)) (idx count : ℕ) :
+    PState q (prssRandomness ctx codec idx count : RunM (RoSpec hs C) C E RealSpec _) 0 := by
   unfold prssRandomness freshLabel
-  refine PState.bind_zero (PState.of_class hq (DigestBudgets.StateBound.modifyGet (c := .stream) _)) fun ρ => ?_
-  refine PState.bind_zero (PState.lift (oracleStep_pstate (noCall_mapM _ _ _ fun T => ?_))) fun _ => ?_
+  refine PState.bind_zero (PState.of_class prims hq (StateBound.modifyGet (prims := prims)
+      (c := .stream) _)) fun ρ => ?_
+  refine PState.bind_zero (pstate_localStep (noCall_mapM _ _ _ fun T => ?_)) fun _ => ?_
   · split_ifs with hT
     · exact hdraw _ _ (Or.inl ⟨T, hT, rfl, rfl⟩) _ _ _
     · exact noCall_pure _ _
-  refine PState.bind_zero (PState.lift (oracleStep_pstate (noCall_mapM _ _ _ fun j => ?_))) fun _ => PState.pure _
+  refine PState.bind_zero (pstate_localStep (noCall_mapM _ _ _ fun j => ?_)) fun _ => PState.pure _
   split
   · exact noCall_pure _ _
   · rename_i h
     exact hdraw _ _ (Or.inr ⟨j, h, rfl, rfl⟩) _ _ _
 
-omit [Field E] [Algebra Bit E] in
-theorem noCall_prgBits_of (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1 x.2.1 → ¬ q (.inr (.inr x)))
-    (name : KeyName C) (key : HashOutput) (h : NameKey ctx.self ctx.prss name key) (ρ idx count : ℕ) :
-    NoCall (fun t => q (.inr t)) (prgBits name key ρ idx count) := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Field E] [Algebra Bit E] in
+theorem noCall_prgBits_of (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1.1 x.1.2 →
+    ¬ q (.inr (.inr x)))
+    (name : KeyName C) (key : Seed) (h : NameKey ctx.self ctx.prss name key) (ρ idx count : ℕ) :
+    NoCall q (prgBits (signHash prims) name key ρ idx count) := by
   unfold prgBits
-  exact noCall_bind _ (noCall_mapM _ _ _ fun _ => noCall_query _ _ (hkey _ h)) fun _ => noCall_pure _ _
+  exact noCall_bind _ (noCall_mapM _ _ _ fun _ => noCall_query _ _
+      (hkey _ h)) fun _ => noCall_pure _ _
 
-theorem prssElements_pstate (hq : ∀ t, q t → InClass .stream t)
-    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1 x.2.1 → ¬ q (.inr (.inr x))) (idx count : ℕ) :
-    PState q (prssRandomness ctx (elementCodec K) idx count : RunM C E RealSpec _) 0 :=
-  prssRandomness_pstate ctx hq _ (fun name key h _ _ _ =>
-    noCall_bind _ (noCall_prgBits_of ctx hkey name key h _ _ _) fun _ => noCall_pure _ _) idx count
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem prssElements_pstate (hq : ∀ t, q t → InClass prims .stream t)
+    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1.1 x.1.2 → ¬ q (.inr (.inr x)))
+        (idx count : ℕ) :
+    PState q (prssRandomness ctx (elementCodec (signHash prims) K) idx count : RunM
+        (RoSpec hs C) C E RealSpec _) 0 :=
+  prssRandomness_pstate prims ctx hq _ (fun name key h _ _ _ =>
+    noCall_bind _ (noCall_prgBits_of prims ctx hkey name key h _ _ _) fun _ => noCall_pure _ _)
+      idx count
 
-omit [Field E] [Algebra Bit E] in
-theorem prssBits_pstate (hq : ∀ t, q t → InClass .stream t)
-    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1 x.2.1 → ¬ q (.inr (.inr x))) (idx count : ℕ) :
-    PState q (prssRandomness ctx bitCodec idx count : RunM C E RealSpec _) 0 :=
-  prssRandomness_pstate ctx hq _ (fun name key h _ _ _ => noCall_prgBits_of ctx hkey name key h _ _ _) idx count
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Field E] [Algebra Bit E] in
+theorem prssBits_pstate (hq : ∀ t, q t → InClass prims .stream t)
+    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1.1 x.1.2 → ¬ q (.inr (.inr x)))
+        (idx count : ℕ) :
+    PState q (prssRandomness ctx (bitCodec (C := C) (E := E) (signHash prims)) idx count : RunM
+      (RoSpec hs C) C E RealSpec _) 0 :=
+  prssRandomness_pstate prims ctx hq _ (fun name key h _ _ _ =>
+    noCall_prgBits_of prims ctx hkey name key h _ _ _) idx count
 
-theorem coin_pstate (hq : ∀ t, q t → InClass .stream t)
-    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1 x.2.1 → ¬ q (.inr (.inr x))) (count : ℕ) :
-    PState q ((realCheckBuildingBlocks K ctx).coin count : RunM C E RealSpec _) 0 := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem coin_pstate (hq : ∀ t, q t → InClass prims .stream t)
+    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1.1 x.1.2 → ¬ q (.inr (.inr x)))
+        (count : ℕ) :
+    PState q ((realCheckBuildingBlocks (signHash prims) K ctx).coin count : RunM
+        (RoSpec hs C) C E RealSpec _) 0 := by
   unfold realCheckBuildingBlocks coinWith
-  exact PState.bind_zero (prssElements_pstate K ctx hq hkey _ _) fun _ =>
-    PState.bind_zero (PState.lift (PBound.of_class hq (DigestBudgets.openSh_bound (c := .stream) K ctx _ _)))
+  exact PState.bind_zero (prssElements_pstate prims K ctx hq hkey _ _) fun _ =>
+    PState.bind_zero (PState.lift (PBound.of_class prims hq (DigestBudgets.openSh_bound
+        (c := .stream) prims K ctx _ _)))
       fun _ => PState.pure _
 
-theorem extendMult_pstate (hq : ∀ t, q t → InClass .stream t)
-    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1 x.2.1 → ¬ q (.inr (.inr x))) (products : List (Product C E)) :
-    PState q ((realCheckBuildingBlocks K ctx).extendMult products : RunM C E RealSpec _) 0 := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem extendMult_pstate (hq : ∀ t, q t → InClass prims .stream t)
+    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1.1 x.1.2 → ¬ q (.inr (.inr x)))
+        (products : List (Product C E)) :
+    PState q ((realCheckBuildingBlocks (signHash prims) K ctx).extendMult products : RunM
+        (RoSpec hs C) C E RealSpec _) 0 := by
   unfold realCheckBuildingBlocks
-  exact PState.bind_zero (prssElements_pstate K ctx hq hkey _ _) fun _ =>
-    PState.of_class hq (DigestBudgets.reshare_bound (c := .stream) K ctx _ _ _ _)
+  exact PState.bind_zero (prssElements_pstate prims K ctx hq hkey _ _) fun _ =>
+    PState.of_class prims hq (DigestBudgets.reshare_bound (c := .stream) prims K ctx _ _ _ _)
 
-theorem coinKey_pstate (hq : ∀ t, q t → InClass .stream t)
-    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1 x.2.1 → ¬ q (.inr (.inr x))) :
-    PState q (coinKey K (realCheckBuildingBlocks K ctx) : RunM C E RealSpec _) 0 := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem coinKey_pstate (hq : ∀ t, q t → InClass prims .stream t)
+    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1.1 x.1.2 → ¬ q (.inr (.inr x))) :
+    PState q (coinKey (signHash prims) K (realCheckBuildingBlocks (signHash prims) K ctx) : RunM
+      (RoSpec hs C) C E RealSpec _) 0 := by
   unfold coinKey
-  exact PState.bind_zero (PState.of_class hq (DigestBudgets.StateBound.get (c := .stream))) fun _ =>
-    PState.bind_zero (coin_pstate K ctx hq hkey 2) fun _ => PState.lift (oracleStep_pstate (noCall_query _ _ fun h => by
-      simpa [InClass, queryClass] using hq _ h))
+  exact PState.bind_zero (PState.of_class prims hq (StateBound.get (prims := prims)
+      (c := .stream))) fun _ =>
+    PState.bind_zero (coin_pstate prims K ctx hq hkey 2) fun _ => pstate_localStep
+      (noCall_of_stream prims hq (DigestBudgets.noCall_setup prims (.coinKey _ _ _) _ rfl
+        (show HashClass.challenge ≠ .stream by decide)))
 
-theorem challenge_pstate (hq : ∀ t, q t → InClass .stream t)
-    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1 x.2.1 → ¬ q (.inr (.inr x))) :
-    PState q (challenge K (realCheckBuildingBlocks K ctx) : RunM C E RealSpec _) 0 := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem challenge_pstate (hq : ∀ t, q t → InClass prims .stream t)
+    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1.1 x.1.2 → ¬ q (.inr (.inr x))) :
+    PState q (challenge (signHash prims) K (realCheckBuildingBlocks (signHash prims) K ctx) : RunM
+        (RoSpec hs C) C E RealSpec _) 0 := by
   unfold challenge
-  refine PState.bind_zero (coinKey_pstate K ctx hq hkey) fun key => ?_
-  refine PState.bind_zero (PState.lift (oracleStep_pstate (noCall_of_stream hq
-    (DigestBudgets.noCall_findChallenge K (by decide) key _ _)))) fun r => ?_
+  refine PState.bind_zero (coinKey_pstate prims K ctx hq hkey) fun key => ?_
+  refine PState.bind_zero (pstate_localStep (noCall_of_stream prims hq
+    (DigestBudgets.noCall_findChallenge prims K (by decide) key _ _))) fun r => ?_
   split
   · exact PState.pure _
-  · exact PState.lift (PBound.of_class hq (DigestBudgets.ClassBound.failure (c := .stream)))
+  · exact PState.lift (PBound.of_class prims hq (DigestBudgets.ClassBound.failure (prims := prims)
+      (c := .stream)))
 
-theorem check_pstate (hq : ∀ t, q t → InClass .stream t)
-    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1 x.2.1 → ¬ q (.inr (.inr x))) (tuples : List (Tuple C)) :
-    PState q (check K ctx (realCheckBuildingBlocks K ctx) tuples : RunM C E RealSpec Unit) 0 := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem check_pstate (hq : ∀ t, q t → InClass prims .stream t)
+    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1.1 x.1.2 → ¬ q (.inr (.inr x)))
+        (tuples : List (Tuple C)) :
+    PState q (check (signHash prims) K ctx (realCheckBuildingBlocks (signHash prims) K ctx) tuples :
+      RunM (RoSpec hs C) C E RealSpec Unit) 0 := by
   unfold check
   dsimp only
   split_ifs with hz
   · exact PState.pure _
-  refine PState.bind_zero (coinKey_pstate K ctx hq hkey) fun key => ?_
-  refine PState.bind_zero (PState.of_class hq (DigestBudgets.expand_bound (c := .stream) K (by decide) key _))
-    fun τ => ?_
-  refine PState.bind_zero (PState.lift (PBound.of_class hq (DigestBudgets.ClassBound.require (c := .stream) _)))
-    fun _ => ?_
+  refine PState.bind_zero (coinKey_pstate prims K ctx hq hkey) fun key => ?_
+  refine PState.bind_zero (PState.of_class prims hq (DigestBudgets.expand_bound (c := .stream)
+      prims K (by decide) key _)) fun τ => ?_
+  refine PState.bind_zero (PState.lift (PBound.of_class prims hq
+      (DigestBudgets.ClassBound.require (prims := prims) (c := .stream) _))) fun _ => ?_
   refine PState.bind_zero (PState.foldlM _ (fun v j => ?_) _ _) fun v => ?_
   · rcases v with ⟨xs, ys, d⟩
-    exact PState.bind_zero (extendMult_pstate K ctx hq hkey _) fun _ =>
-      PState.bind_zero (challenge_pstate K ctx hq hkey) fun _ => PState.pure _
+    exact PState.bind_zero (extendMult_pstate prims K ctx hq hkey _) fun _ =>
+      PState.bind_zero (challenge_pstate prims K ctx hq hkey) fun _ => PState.pure _
   rcases v with ⟨xs, ys, d⟩
   refine PState.bind_zero (PState.foldlM _ (fun v j => ?_) _ _) fun v => ?_
   · rcases v with ⟨A, B, d⟩
-    exact PState.bind_zero (extendMult_pstate K ctx hq hkey _) fun _ =>
-      PState.bind_zero (challenge_pstate K ctx hq hkey) fun _ => PState.pure _
+    exact PState.bind_zero (extendMult_pstate prims K ctx hq hkey _) fun _ =>
+      PState.bind_zero (challenge_pstate prims K ctx hq hkey) fun _ => PState.pure _
   rcases v with ⟨A, B, d⟩
-  refine PState.bind_zero (prssElements_pstate K ctx hq hkey _ _) fun w => ?_
-  refine PState.bind_zero (extendMult_pstate K ctx hq hkey _) fun q => ?_
-  refine PState.bind_zero (prssBits_pstate ctx hq hkey _ _) fun salts => ?_
-  refine PState.bind_zero (PState.of_class hq ((DigestBudgets.compareDigests_bound (c := .stream) ctx _).mono
-    (by simp [DigestBudgets.digestCost]))) fun _ => ?_
-  exact PState.bind_zero (challenge_pstate K ctx hq hkey) fun _ =>
-    PState.bind_zero (PState.lift (PBound.of_class hq (DigestBudgets.openSh_bound (c := .stream) K ctx _ _)))
-      fun _ => PState.lift (PBound.of_class hq (DigestBudgets.ClassBound.require (c := .stream) _))
+  refine PState.bind_zero (prssElements_pstate prims K ctx hq hkey _ _) fun w => ?_
+  refine PState.bind_zero (extendMult_pstate prims K ctx hq hkey _) fun products => ?_
+  refine PState.bind_zero (prssBits_pstate prims ctx hq hkey _ _) fun salts => ?_
+  refine PState.bind_zero (PState.of_class prims hq ((DigestBudgets.compareDigests_bound
+      (c := .stream) prims ctx _).mono (by simp [DigestBudgets.digestCost]))) fun _ => ?_
+  exact PState.bind_zero (challenge_pstate prims K ctx hq hkey) fun _ =>
+    PState.bind_zero (PState.lift (PBound.of_class prims hq (DigestBudgets.openSh_bound
+        (c := .stream) prims K ctx _ _)))
+      fun _ => PState.lift (PBound.of_class prims hq (DigestBudgets.ClassBound.require
+        (prims := prims) (c := .stream) _))
 
-theorem mult_pstate (hq : ∀ t, q t → InClass .stream t)
-    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1 x.2.1 → ¬ q (.inr (.inr x))) (mode : ReshareMode)
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem mult_pstate (hq : ∀ t, q t → InClass prims .stream t)
+    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1.1 x.1.2 → ¬ q (.inr (.inr x)))
+        (mode : ReshareMode)
     (x y : Shares C Bit) (count : ℕ) :
-    PState q ((realRunBuildingBlocks K ctx mode).mult x y count : RunM C E RealSpec _) 0 := by
+    PState q ((realRunBuildingBlocks (signHash prims) K ctx mode).mult x y count : RunM
+        (RoSpec hs C) C E RealSpec _) 0 := by
   unfold realRunBuildingBlocks reshareWith
-  refine PState.bind_zero (prssBits_pstate ctx hq hkey _ _) fun r => ?_
+  refine PState.bind_zero (prssBits_pstate prims ctx hq hkey _ _) fun r => ?_
   cases mode
-  · exact PState.of_class hq (DigestBudgets.reshare_bound (c := .stream) K ctx _ _ _ _)
-  · exact PState.of_class hq (DigestBudgets.reshareCollector_bound (c := .stream) K ctx _ _ _)
+  · exact PState.of_class prims hq (DigestBudgets.reshare_bound (c := .stream) prims K ctx _ _ _ _)
+  · exact PState.of_class prims hq (DigestBudgets.reshareCollector_bound (c := .stream) prims K ctx
+      _ _ _)
 
-theorem runJobs_pstate (hq : ∀ t, q t → InClass .stream t)
-    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1 x.2.1 → ¬ q (.inr (.inr x))) (mode : ReshareMode)
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem runJobs_pstate (hq : ∀ t, q t → InClass prims .stream t)
+    (hkey : ∀ x : PrgInput C, NameKey ctx.self ctx.prss x.1.1 x.1.2 → ¬ q (.inr (.inr x)))
+        (mode : ReshareMode)
     (jobs : List Circuit) (inputs : List (C.Term → List Bit)) :
-    PState q (runJobs K (realRunBuildingBlocks K ctx mode) jobs inputs : RunM C E RealSpec _) 0 := by
+    PState q (runJobs K (realRunBuildingBlocks (signHash prims) K ctx mode) jobs inputs : RunM
+        (RoSpec hs C) C E RealSpec _) 0 := by
   unfold runJobs
   refine PState.bind_zero (PState.foldlM _ (fun v layer => ?_) _ _) fun v => ?_
   · rcases v with ⟨wires, tuples⟩
-    exact PState.bind_zero (mult_pstate K ctx hq hkey mode _ _ _) fun _ => PState.pure _
+    exact PState.bind_zero (mult_pstate prims K ctx hq hkey mode _ _ _) fun _ => PState.pure _
   rcases v with ⟨wires, tuples⟩
-  refine PState.bind_zero (?_ : PState q ((realRunBuildingBlocks K ctx mode).rerand _ _) 0) fun v' => ?_
+  refine PState.bind_zero (?_ : PState q ((realRunBuildingBlocks (signHash prims) K ctx mode).rerand
+      _ _) 0) fun v' => ?_
   · unfold realRunBuildingBlocks
-    exact PState.bind_zero (prssBits_pstate ctx hq hkey _ _) fun _ =>
-      PState.of_class hq (DigestBudgets.reshare_bound (c := .stream) K ctx _ _ _ _)
-  refine PState.bind_zero (check_pstate K ctx hq hkey _) fun _ => ?_
-  exact PState.bind_zero (PState.lift (PBound.of_class hq ((DigestBudgets.openRep_bound (c := .stream) K ctx _ _).mono
-    (by simp [DigestBudgets.copyCost])))) fun _ => PState.pure _
+    exact PState.bind_zero (prssBits_pstate prims ctx hq hkey _ _) fun _ =>
+      PState.of_class prims hq (DigestBudgets.reshare_bound (c := .stream) prims K ctx _ _ _ _)
+  refine PState.bind_zero (check_pstate prims K ctx hq hkey _) fun _ => ?_
+  exact PState.bind_zero (PState.lift (PBound.of_class prims hq ((DigestBudgets.openRep_bound
+      (c := .stream) prims K ctx _ _).mono (by simp [DigestBudgets.copyCost])))) fun _ =>
+    PState.pure _
 
-theorem runJobs_noBad (mode : ReshareMode) (jobs : List Circuit) (inputs : List (C.Term → List Bit)) :
-    NoBadS D (NameKey ctx.self ctx.prss) (runJobs K (realRunBuildingBlocks K ctx mode) jobs inputs : RunM C E RealSpec _) :=
-  runJobs_pstate K ctx (badDraw_stream (D := D)) (fun _ h h' => h'.2 h) mode jobs inputs
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem runJobs_noBad (mode : ReshareMode) (jobs : List Circuit) (inputs : List
+    (C.Term → List Bit)) :
+    NoBadS D (NameKey ctx.self ctx.prss) (runJobs K (realRunBuildingBlocks (signHash prims) K ctx
+      mode) jobs inputs : RunM (RoSpec hs C) C E RealSpec _) :=
+  runJobs_pstate prims K ctx (badDraw_stream (D := D) prims) (fun _ h h' => h'.2 h) mode jobs inputs
 
 end Body
 
@@ -684,121 +785,154 @@ end Body
 
 section Setup
 
-open ThresholdLeanXmssSecurity.SigningSelectionProof (NoCall noCall_iff noCall_pure noCall_bind noCall_map noCall_mapM noCall_query)
-open DigestBudgets (ClassBound StateBound PartyIn RoIn)
+open DigestBudgets (ClassBound StateBound)
 
 variable {D}
 
-theorem psafe_noBad_bind {α β : Type} {post : β → (HashOutput → Prop) → Prop} {p : PartyM C E RealSpec α}
-    {f : α → PartyM C E RealSpec β} {Q : HashOutput → Prop} (h : NoBad D (fun _ _ => False) p)
-    (hf : ∀ a Q', (∀ k, Q k → Q' k) → PSafe D post (f a) Q') : PSafe D post (p >>= f) Q :=
-  psafe_bind D _ _ _ _ (psafe_of_noBad h _ Q (fun _ _ h => h.elim) hf)
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem psafe_noBad_bind {α β : Type} {post : β → (Seed → Prop) → Prop}
+    {p : PartyM (RoSpec hs C) C E RealSpec α}
+    {f : α → PartyM (RoSpec hs C) C E RealSpec β} {Q : Seed → Prop} (h : NoBad D
+        (fun _ _ => False) p)
+    (hf : ∀ a Q', (∀ k, Q k → Q' k) → PSafe prims D post (f a) Q') :
+    PSafe prims D post (p >>= f) Q :=
+  psafe_bind prims D _ _ _ _ (psafe_of_noBad prims h _ Q (fun _ _ h => h.elim) hf)
 
-theorem noBad_hashes {S : KeyName C → HashOutput → Prop} {γ : Type} (l : List γ) (q : γ → Query C) :
-    NoBad D S (ThresholdLeanXmss.oracleStep (l.mapM fun a => hashQuery (q a)) : PartyM C E RealSpec _) :=
-  NoBad.oracleStep (noCall_mapM _ _ _ fun _ => noCall_query _ _ fun h => h)
-
-theorem psafe_derive (post : HashOutput → (HashOutput → Prop) → Prop) (kind : KeyKind) (parts : List HashOutput)
-    (Q : HashOutput → Prop) (h : ∀ u, post u fun k => Q k ∨ k = u) :
-    PSafe D post (ThresholdLeanXmss.oracleStep (hashQuery (.derive .prss kind parts)) : PartyM C E RealSpec _) Q := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+/-- A derive call of a PRSS setup adds its key. -/
+theorem psafe_derive (post : Seed → (Seed → Prop) → Prop) (kind : KeyKind) (parts : List Seed)
+    (Q : Seed → Prop) (h : ∀ v Q', (∀ k, Q k → Q' k) → Q' v → post v Q') :
+    PSafe prims D post (Dkg.localStep (prims.hash.derive .prss kind parts) : PartyM
+        (RoSpec hs C) C E RealSpec _) Q := by
   unfold PSafe
-  change SafeThen D _ (liftM (OracleSpec.query (spec := PartySpec C E RealSpec)
-    (.inl (.inl (.inr (.inl (.derive .prss kind parts)))))) >>= fun u => pure (some u)) Q
+  rw [show prims.hash.derive .prss kind parts = liftComp (roSetup prims (.derive .prss kind parts))
+    (LocalSpec hs C) from liftStreams_setupCall prims _ rfl]
+  change SafeThen prims D _ (liftM (OracleSpec.query (spec := PartySpec (RoSpec hs C) C E RealSpec)
+    (.inl (.inl (.inr (.inl (prims.setupCell (.derive .prss kind parts))))))) >>= fun u =>
+      pure (some (prims.setupEquiv _ u))) Q
   rw [safeThen_query_bind]
-  exact ⟨fun h => h, fun u a ha => by cases ha; exact h u⟩
+  exact ⟨fun h' => h', fun u a ha => by
+    cases ha
+    exact h _ _ (fun k hk => Or.inl hk) (Or.inr ⟨kind, parts, rfl, rfl⟩)⟩
 
-theorem psafe_mapM {γ β : Type} (g : γ → PartyM C E RealSpec β) (R : γ → β → (HashOutput → Prop) → Prop)
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem psafe_mapM {γ β : Type} (g : γ → PartyM (RoSpec hs C) C E RealSpec β) (R : γ → β →
+    (Seed → Prop) → Prop)
     (hR : ∀ a b P P', (∀ k, P k → P' k) → R a b P → R a b P')
-    (hg : ∀ a Q, PSafe D (fun b Q' => R a b Q') (g a) Q) :
-    ∀ (l : List γ) (Q : HashOutput → Prop),
-      PSafe D (fun bs Q' => List.Forall₂ (fun a b => R a b Q') l bs) (l.mapM g) Q
+    (hg : ∀ a Q, PSafe prims D (fun b Q' => R a b Q') (g a) Q) :
+    ∀ (l : List γ) (Q : Seed → Prop),
+      PSafe prims D (fun bs Q' => List.Forall₂ (fun a b => R a b Q') l bs) (l.mapM g) Q
   | [], Q => by
     rw [List.mapM_nil]
-    exact (psafe_pure D _ _ _).2 List.Forall₂.nil
+    exact (psafe_pure prims D _ _ _).2 List.Forall₂.nil
   | a :: l, Q => by
     rw [List.mapM_cons]
-    refine psafe_bind D _ _ _ _ (PSafe.mono D (fun b P P' hP hb => ?_) _ (fun _ hk => hk) (hg a Q))
-    refine psafe_bind D _ _ _ _ (PSafe.mono D (fun bs P₁ P₂ hP₁ hbs => ?_) _ (fun _ hk => hk)
-      (psafe_mapM g R hR hg l P').grow)
-    exact (psafe_pure D _ _ _).2 (List.Forall₂.cons (hR a b P P₂ (fun k hk => hP₁ k (hbs.1 k (hP k hk))) hb)
+    refine psafe_bind prims D _ _ _ _ (PSafe.mono prims D (fun b P P' hP hb => ?_) _
+      (fun _ hk => hk) (hg a Q))
+    refine psafe_bind prims D _ _ _ _ (PSafe.mono prims D (fun bs P₁ P₂ hP₁ hbs => ?_) _
+      (fun _ hk => hk) (PSafe.grow prims D (psafe_mapM g R hR hg l P')))
+    exact (psafe_pure prims D _ _ _).2 (List.Forall₂.cons (hR a b P P₂ (fun k hk => hP₁ k (hbs.1 k
+        (hP k hk))) hb)
       (List.Forall₂.imp (fun x y h => hR x y P₁ P₂ hP₁ h) hbs.2))
 
-theorem oracleStep_bind' {γ β : Type} (oa : OracleComp (RoSpec C) γ) (ob : γ → OracleComp (RoSpec C) β) :
-    (ThresholdLeanXmss.oracleStep (oa >>= ob) : PartyM C E RealSpec β) =
-      ThresholdLeanXmss.oracleStep oa >>= fun a => ThresholdLeanXmss.oracleStep (ob a) := by
-  simp only [ThresholdLeanXmss.oracleStep, localStep, liftComp_bind]
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem localStep_bind' {γ β : Type} (oa : OracleComp (LocalSpec hs C) γ) (ob : γ → OracleComp
+    (LocalSpec hs C) β) :
+    (Dkg.localStep (oa >>= ob) : PartyM (RoSpec hs C) C E RealSpec β) =
+      Dkg.localStep oa >>= fun a => Dkg.localStep (ob a) := by
+  simp only [Dkg.localStep, liftComp_bind]
   apply OptionT.ext
   simp [OptionT.run_bind, OptionT.run_lift]
 
-theorem oracleStep_pure' {γ : Type} (a : γ) :
-    (ThresholdLeanXmss.oracleStep (pure a : OracleComp (RoSpec C) γ) : PartyM C E RealSpec γ) = pure a := by
-  simp [ThresholdLeanXmss.oracleStep, localStep]
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem localStep_pure' {γ : Type} (a : γ) :
+    (Dkg.localStep (pure a : OracleComp (LocalSpec hs C) γ) : PartyM
+        (RoSpec hs C) C E RealSpec γ) = pure a := by
+  simp [Dkg.localStep]
 
-theorem oracleStep_mapM {γ β : Type} (f : γ → OracleComp (RoSpec C) β) :
-    ∀ l : List γ, (ThresholdLeanXmss.oracleStep (l.mapM f) : PartyM C E RealSpec _) =
-      l.mapM fun a => ThresholdLeanXmss.oracleStep (f a)
-  | [] => by simp only [List.mapM_nil, oracleStep_pure']
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem localStep_mapM' {γ β : Type} (f : γ → OracleComp (LocalSpec hs C) β) :
+    ∀ l : List γ, (Dkg.localStep (l.mapM f) : PartyM (RoSpec hs C) C E RealSpec _) =
+      l.mapM fun a => Dkg.localStep (f a)
+  | [] => by simp only [List.mapM_nil, localStep_pure']
   | a :: l => by
-    simp only [List.mapM_cons, oracleStep_bind', oracleStep_mapM f l, oracleStep_pure']
+    simp only [List.mapM_cons, localStep_bind', localStep_mapM' f l, localStep_pure']
 
-theorem list_forall₂_getD {γ β : Type} {R : γ → β → Prop} {l : List γ} {bs : List β} (h : List.Forall₂ R l bs)
+theorem list_forall₂_getD {γ β : Type} {R : γ → β → Prop} {l : List γ} {bs : List β}
+    (h : List.Forall₂ R l bs)
     (n : ℕ) (hn : n < l.length) (d : β) : R l[n] (bs.getD n d) := by
   have h' := List.forall₂_iff_get.1 h
   have hn' : n < bs.length := h'.1 ▸ hn
   rw [List.getD_eq_getElem _ _ hn']
   exact h'.2 n hn hn'
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- `deriveKeys` of a PRSS setup gives each held term key and each pair key as the answer of a
 derive call. -/
-theorem psafe_deriveKeys (i : C.Party) (view : C.Party → Parts C) (Q : HashOutput → Prop) :
-    PSafe D (fun keys Q' => ∀ key, KeysOf i (SetupAgree.prssOf keys) key → Q' key)
-      (ThresholdLeanXmss.oracleStep (deriveKeys .prss i view) : PartyM C E RealSpec _) Q := by
+theorem psafe_deriveKeys (i : C.Party) (view : C.Party → Parts C) (Q : Seed → Prop) :
+    PSafe prims D (fun keys Q' => ∀ key, KeysOf i (SetupAgree.prssOf keys) key → Q' key)
+      (Dkg.localStep (deriveKeys prims.hash .prss i view) : PartyM
+          (RoSpec hs C) C E RealSpec _) Q := by
   unfold deriveKeys
-  simp only [reduceCtorEq, ↓reduceIte, oracleStep_bind', oracleStep_pure', pure_bind, oracleStep_mapM]
-  refine psafe_bind D _ _ _ _ (PSafe.mono D (fun term P P' hP hterm => ?_) _ (fun _ hk => hk)
-    (psafe_mapM _ (fun T b Q' => i ∈ C.holders T → Q' b) (fun _ _ P P' hP h hT => hP _ (h hT)) (fun T Q => ?_)
-      C.terms Q))
-  · refine psafe_bind D _ _ _ _ (PSafe.mono D (fun pair P₁ P₂ hP₁ hpair => ?_) _ (fun _ hk => hk)
-      (psafe_mapM _ (fun j b Q' => j ≠ i → Q' b) (fun _ _ P P' hP h hj => hP _ (h hj)) (fun j Q => ?_)
-        C.parties P').grow)
+  simp only [reduceCtorEq, ↓reduceIte, localStep_bind', localStep_pure', pure_bind,
+      localStep_mapM']
+  refine psafe_bind prims D _ _ _ _ (PSafe.mono prims D (fun term P P' hP hterm => ?_) _
+    (fun _ hk => hk)
+    (psafe_mapM prims _ (fun T b Q' => i ∈ C.holders T → Q' b)
+      (fun _ _ P P' hP h hT => hP _ (h hT)) (fun T Q => ?_) C.terms Q))
+  · refine psafe_bind prims D _ _ _ _ (PSafe.mono prims D (fun pair P₁ P₂ hP₁ hpair => ?_) _
+      (fun _ hk => hk)
+      (PSafe.grow prims D (psafe_mapM prims _ (fun j b Q' => j ≠ i → Q' b)
+        (fun _ _ P P' hP h hj => hP _ (h hj)) (fun j Q => ?_) C.parties P')))
     · rw [psafe_pure]
       rintro key ⟨name, (⟨T, hT, -, rfl⟩ | ⟨j, hj, -, rfl⟩)⟩
       · have hmem : T ∈ C.terms := by simp [Committee.terms]
-        have h := list_forall₂_getD hterm (C.terms.idxOf T) (List.idxOf_lt_length_of_mem hmem) 0
+        have h := list_forall₂_getD hterm (C.terms.idxOf T) (List.idxOf_lt_length_of_mem hmem)
+          zeroSeed
         rw [List.getElem_idxOf] at h
         exact hP₁ _ (hpair.1 _ (hP _ (h hT)))
-      · have h := list_forall₂_getD hpair.2 j.val (by rw [SetupAgree.parties_length]; exact j.2) 0
+      · have h := list_forall₂_getD hpair.2 j.val (by rw [SetupAgree.parties_length]; exact j.2)
+          zeroSeed
         rw [SetupAgree.parties_getElem] at h
         exact hP₁ _ (h hj)
     · split
       · rename_i hji
-        exact (psafe_pure D _ _ _).2 fun h => absurd hji h
-      · exact psafe_derive _ _ _ Q fun u _ => Or.inr rfl
+        exact (psafe_pure prims D _ _ _).2 fun h => absurd hji h
+      · exact psafe_derive prims _ _ _ Q fun v Q' _ hv _ => hv
   · split_ifs with hT
-    · exact psafe_derive _ _ _ Q fun u _ => Or.inr rfl
-    · exact (psafe_pure D _ _ _).2 fun h => absurd h hT
+    · exact psafe_derive prims _ _ _ Q fun v Q' _ hv _ => hv
+    · exact (psafe_pure prims D _ _ _).2 fun h => absurd h hT
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- The PRSS setup of an operator ends with keys that its own derive calls gave. -/
-theorem psafe_prssSetup (i : C.Party) (Q : HashOutput → Prop) :
-    PSafe D (fun prss Q' => ∀ key, KeysOf i prss key → Q' key) (prssSetup i : PartyM C E RealSpec _) Q := by
+theorem psafe_prssSetup (i : C.Party) (Q : Seed → Prop) :
+    PSafe prims D (fun prss Q' => ∀ key, KeysOf i prss key → Q' key) (prssSetup prims.hash i :
+      PartyM (RoSpec hs C) C E RealSpec _) Q := by
+  have hne : phaseClass .prss ≠ HashClass.stream := by decide
   unfold prssSetup prssSetupWith
-  rw [show (fun own => commitRevealEcho .prss i own >>= fun keys => match keys with
-      | (_, term, pair) => (pure ⟨term, pair⟩ : PartyM C E RealSpec (PrssKeys C))) = fun own =>
-      commitRevealEcho .prss i own >>= fun keys => pure (SetupAgree.prssOf keys) from rfl]
   simp only [commitRevealEcho_eq, bind_assoc, pure_bind]
-  refine psafe_noBad_bind (NoBad.of_class (ClassBound.localStep (DigestBudgets.liftComp_prob_bound .stream _)))
-    fun own Q1 _ => ?_
-  refine psafe_noBad_bind (noBad_hashes _ _) fun commitments Q2 _ => ?_
-  refine psafe_noBad_bind (NoBad.of_class (DigestBudgets.ClassBound.exchange _)) fun committed Q3 _ => ?_
-  refine psafe_noBad_bind (NoBad.of_class (DigestBudgets.ClassBound.exchange _)) fun revealed Q4 _ => ?_
-  refine psafe_noBad_bind (noBad_hashes _ _) fun opens Q5 _ => ?_
-  refine psafe_noBad_bind (NoBad.of_class (DigestBudgets.ClassBound.require _)) fun _ Q6 _ => ?_
-  refine psafe_bind D _ _ _ _ (PSafe.mono D (fun keys P P' hP hkeys => ?_) _ (fun _ hk => hk)
-    (psafe_deriveKeys i _ Q6))
-  refine psafe_noBad_bind (noBad_hashes _ _) fun shared Q7 h7 => ?_
-  refine psafe_noBad_bind (NoBad.of_class (DigestBudgets.ClassBound.exchange _)) fun received Q8 h8 => ?_
-  refine psafe_noBad_bind (NoBad.of_class (DigestBudgets.ClassBound.require _)) fun _ Q9 h9 => ?_
-  exact (psafe_pure D _ _ _).2 fun key hk => h9 _ (h8 _ (h7 _ (hP _ (hkeys key hk))))
+  refine psafe_noBad_bind prims (NoBad.of_class prims (DigestBudgets.ClassBound.localStep
+      (DigestBudgets.liftComp_prob_bound prims .stream _))) fun own Q1 _ => ?_
+  refine psafe_noBad_bind prims (noBad_localStep prims (noCall_mapM _ _ _ fun j =>
+      DigestBudgets.noCall_setup prims (.commit .prss _ _ _) _ rfl hne)) fun commitments Q2 _ => ?_
+  refine psafe_noBad_bind prims (NoBad.of_class prims (DigestBudgets.ClassBound.exchange _))
+    fun committed Q3 _ => ?_
+  refine psafe_noBad_bind prims (NoBad.of_class prims (DigestBudgets.ClassBound.exchange _))
+    fun revealed Q4 _ => ?_
+  refine psafe_noBad_bind prims (noBad_localStep prims (noCall_mapM _ _ _ fun j =>
+      DigestBudgets.noCall_setup prims (.commit .prss _ _ _) _ rfl hne)) fun opens Q5 _ => ?_
+  refine psafe_noBad_bind prims (NoBad.of_class prims (DigestBudgets.ClassBound.require _))
+    fun _ Q6 _ => ?_
+  refine psafe_bind prims D _ _ _ _ (PSafe.mono prims D (fun keys P P' hP hkeys => ?_) _
+    (fun _ hk => hk) (psafe_deriveKeys prims i _ Q6))
+  refine psafe_noBad_bind prims (noBad_localStep prims (noCall_mapM _ _ _ fun j =>
+      DigestBudgets.noCall_setup prims (.sharedKeys .prss _) _ rfl hne)) fun shared Q7 h7 => ?_
+  refine psafe_noBad_bind prims (NoBad.of_class prims (DigestBudgets.ClassBound.exchange _))
+    fun received Q8 h8 => ?_
+  refine psafe_noBad_bind prims (NoBad.of_class prims (DigestBudgets.ClassBound.require _))
+    fun _ Q9 h9 => ?_
+  obtain ⟨a, term, pair⟩ := keys
+  exact (psafe_pure prims D _ _ _).2 fun key hk => h9 _ (h8 _ (h7 _ (hP _ (hkeys key hk))))
 
 end Setup
 
@@ -806,137 +940,203 @@ end Setup
 
 section Trees
 
-open DigestBudgets (ClassBound StateBound)
+open DigestBudgets (ClassBound StateBound signHash)
+open ThresholdLeanXmss.Reduction.MapMonad (mapHash)
 
-variable {D} [Field E] [Algebra Bit E] (K : Constants C E) (circuits : Circuits) (settings : Settings)
+variable {D} [Field E] [Algebra Bit E] (K : Constants C E) (circuits : Circuits)
+    (settings : Settings)
 
 /-- A program on a state that draws only under keys that its own derive calls gave, from each state
 and each set of keys, for each end condition that always holds. -/
-def SOk {σ α : Type} (p : StateT σ (PartyM C E RealSpec) α) : Prop :=
-  ∀ (post : α × σ → (HashOutput → Prop) → Prop) s Q, (∀ a Q', post a Q') → PSafe D post (p.run s) Q
+def SOk {σ α : Type} (p : StateT σ (PartyM (RoSpec hs C) C E RealSpec) α) : Prop :=
+  ∀ (post : α × σ → (Seed → Prop) → Prop) s Q, (∀ a Q', post a Q') → PSafe prims D post (p.run s) Q
 
-omit [Field E] [Algebra Bit E] in
-theorem SOk.bind {σ α β : Type} {p : StateT σ (PartyM C E RealSpec) α} {f : α → StateT σ (PartyM C E RealSpec) β}
-    (h : SOk (D := D) p) (hf : ∀ a, SOk (D := D) (f a)) : SOk (D := D) (p >>= f) := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Field E] [Algebra Bit E] in
+theorem SOk.bind {σ α β : Type} {p : StateT σ (PartyM (RoSpec hs C) C E RealSpec) α}
+    {f : α → StateT σ (PartyM (RoSpec hs C) C E RealSpec) β}
+    (h : SOk prims (D := D) p) (hf : ∀ a, SOk prims (D := D) (f a)) :
+    SOk prims (D := D) (p >>= f) := by
   intro post s Q hpost
   rw [StateT.run_bind]
-  exact psafe_bind D _ _ _ _ (h _ s Q fun a Q' => hf a.1 post a.2 Q' hpost)
+  exact psafe_bind prims D _ _ _ _ (h _ s Q fun a Q' => hf a.1 post a.2 Q' hpost)
 
-omit [Field E] [Algebra Bit E] in
-theorem SOk.of_noBad {σ α : Type} {p : StateT σ (PartyM C E RealSpec) α} (h : NoBadS D (fun _ _ => False) p) :
-    SOk (D := D) p :=
-  fun post s Q hpost => psafe_of_noBad (h s) post Q (fun _ _ h => h.elim) fun a Q' _ => hpost a Q'
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Field E] [Algebra Bit E] in
+theorem SOk.of_noBad {σ α : Type} {p : StateT σ (PartyM (RoSpec hs C) C E RealSpec) α}
+    (h : NoBadS D (fun _ _ => False) p) :
+    SOk prims (D := D) p :=
+  fun post s Q hpost => psafe_of_noBad prims (h s) post Q (fun _ _ h => h.elim) fun a Q' _ =>
+    hpost a Q'
 
-omit [Field E] [Algebra Bit E] in
-theorem SOk.pure {σ α : Type} (a : α) : SOk (D := D) (Pure.pure a : StateT σ (PartyM C E RealSpec) α) :=
-  SOk.of_noBad (NoBadS.pure a)
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Field E] [Algebra Bit E] in
+theorem SOk.pure {σ α : Type} (a : α) : SOk prims (D := D) (Pure.pure a : StateT σ (PartyM
+    (RoSpec hs C) C E RealSpec) α) :=
+  SOk.of_noBad prims (NoBadS.pure a)
 
-/-- One ceremony is its PRSS setup and then a program that draws only under the keys of that setup. -/
-theorem ceremonyRun_split (i : C.Party) (keys : Keys C) (jobs : List Job) :
-    ∃ f : PrssKeys C → StateT (ℕ × ℕ) (PartyM C E RealSpec) (Option (List (List Bit))),
-      ceremonyRun K circuits settings (fun ctx _ _ => realRunBuildingBlocks K ctx settings.mode) i keys jobs =
-        StateT.lift (prssSetup i) >>= f ∧ ∀ prss, NoBadS D (NameKey i prss) (f prss) := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+/-- One ceremony is its PRSS setup and then a program that draws only under the keys of that
+setup. -/
+theorem ceremonyRun_split (i : C.Party) (keys : Tsig.Keys C) (jobs : List Job) :
+    ∃ f : PrssKeys C → StateT (ℕ × ℕ) (PartyM (RoSpec hs C) C E RealSpec) (Option (List
+        (List Bit))),
+      ceremonyRun (signHash prims) K circuits settings
+          (fun ctx _ _ => realRunBuildingBlocks (signHash prims) K ctx settings.mode) i keys jobs =
+        StateT.lift (prssSetup prims.hash i) >>= f ∧ ∀ prss, NoBadS D (NameKey i prss) (f prss) := by
+  unfold ceremonyRun
+  rw [show prssSetup (E := E) (G := RealSpec) (signHash prims) = prssSetup prims.hash from
+    prssSetup_withLanes]
   refine ⟨_, rfl, fun prss s => ?_⟩
+  dsimp only
+  unfold batched
   refine NoBadS.bind (NoBadS.mapM _ (fun batch => ?_) _) (fun _ => NoBadS.pure _) s
-  refine NoBadS.bind (NoBadS.of_state DigestBudgets.StateBound.get) fun lk => ?_
+  refine NoBadS.bind (NoBadS.of_state prims (StateBound.get (prims := prims) (c := .stream)))
+    fun lk => ?_
   rcases lk with ⟨label, k⟩
-  refine NoBadS.bind (NoBadS.lift (NoBad.of_class ((ClassBound.mapM _ 0
-    (fun job => DigestBudgets.inputShares_bound _ (by decide) job) _).mono (by simp)))) fun inputs => ?_
-  refine NoBadS.bind (NoBadS.lift (runJobs_noBad (ctx := ⟨i, keys, prss⟩) K _ _ _ _)) fun r => ?_
+  refine NoBadS.bind (NoBadS.lift (NoBad.of_class prims ((DigestBudgets.ClassBound.mapM _ 0
+    (fun job => DigestBudgets.inputShares_bound prims _ (by decide) job) _).mono
+        (by simp)))) fun inputs => ?_
+  refine NoBadS.bind (NoBadS.lift (runJobs_noBad prims K ⟨i, keys, prss⟩ _ _ _ _)) fun r => ?_
   rcases r with ⟨outputs, state⟩
-  exact NoBadS.bind (NoBadS.of_state (DigestBudgets.StateBound.set _)) fun _ => NoBadS.pure _
+  exact NoBadS.bind (NoBadS.of_state prims (StateBound.set _)) fun _ => NoBadS.pure _
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- One ceremony draws only under the keys of its own PRSS setup. -/
-theorem ceremonyRun_ok (i : C.Party) (keys : Keys C) (jobs : List Job) :
-    SOk (D := D) (ceremonyRun K circuits settings (fun ctx _ _ => realRunBuildingBlocks K ctx settings.mode) i keys jobs :
-      StateT (ℕ × ℕ) (PartyM C E RealSpec) _) := by
+theorem ceremonyRun_ok (i : C.Party) (keys : Tsig.Keys C) (jobs : List Job) :
+    SOk prims (D := D) (ceremonyRun (signHash prims) K circuits settings
+      (fun ctx _ _ => realRunBuildingBlocks (signHash prims) K ctx settings.mode) i keys jobs :
+      StateT (ℕ × ℕ) (PartyM (RoSpec hs C) C E RealSpec) _) := by
   intro post s Q hpost
-  obtain ⟨f, hf, hnb⟩ := ceremonyRun_split (D := D) K circuits settings i keys jobs
+  obtain ⟨f, hf, hnb⟩ := ceremonyRun_split prims (D := D) K circuits settings i keys jobs
   rw [hf, StateT.run_bind, StateT.run_lift, bind_assoc]
   simp only [pure_bind]
-  refine psafe_bind D _ _ _ _ (PSafe.mono D (fun prss P P' hP hprss => ?_) _ (fun _ hk => hk) (psafe_prssSetup i Q))
-  exact psafe_of_noBad (hnb prss s) post P' (fun N k hk => hP k (hprss k ⟨N, hk⟩)) fun a Q' _ => hpost a Q'
+  refine psafe_bind prims D _ _ _ _ (PSafe.mono prims D (fun prss P P' hP hprss => ?_) _
+    (fun _ hk => hk) (psafe_prssSetup prims i Q))
+  exact psafe_of_noBad prims (hnb prss s) post P' (fun N k hk => hP k
+      (hprss k ⟨N, hk⟩)) fun a Q' _ => hpost a Q'
 
-omit [Field E] [Algebra Bit E] in
-/-- The ceremonies of a tree with local steps between them draw only under derived keys. -/
-theorem ceremonyOutput_ok (lift : ∀ {α : Type}, OracleComp HashSpec α → StateT (ℕ × ℕ) (PartyM C E RealSpec) α)
-    (hlift : ∀ {α : Type} (oa : OracleComp HashSpec α), SOk (D := D) (lift oa)) (parameter : PublicParameter)
-    (run : List Job → StateT (ℕ × ℕ) (PartyM C E RealSpec) (Option (List (List Bit))))
-    (hrun : ∀ jobs, SOk (D := D) (run jobs)) (top : TopTree) (tree : Tree) :
-    SOk (D := D) (ceremonyOutput lift parameter run top tree) := by
-  cases tree with
-  | top =>
-    unfold ceremonyOutput
-    refine SOk.bind (hrun topJobs) fun out => ?_
-    rcases out with _ | outputs
-    · exact SOk.pure _
-    · exact SOk.bind (hlift _) fun _ => SOk.pure _
-  | bottom b =>
-    unfold ceremonyOutput
-    refine SOk.bind (hrun _) fun out => ?_
-    rcases out with _ | outputs
-    · exact SOk.pure _
-    refine SOk.bind (hlift _) fun root => ?_
-    refine SOk.bind (hlift _) fun base => ?_
-    refine SOk.bind (hlift _) fun found => ?_
-    rcases found with _ | ⟨randomness, encoding⟩
-    · exact SOk.pure _
-    refine SOk.bind (hrun _) fun out => ?_
-    rcases out with _ | values
-    · exact SOk.pure _
-    refine SOk.bind (hlift _) fun path => ?_
-    refine SOk.bind (hlift _) fun topRoot => ?_
-    split_ifs
-    · exact SOk.pure _
-    · exact SOk.pure _
+variable (D) in
+/-- A computation of a ceremony that draws only under keys that its own derive calls gave. -/
+def Safe (α : Type) : Type :=
+  {x : StateT (ℕ × ℕ) (PartyM (RoSpec hs C) C E RealSpec) α // SOk prims (D := D) x}
 
+variable (D) in
+/-- The computation of an element of `Safe`. -/
+def safeVal {α : Type} (x : Safe (E := E) prims D α) :
+    StateT (ℕ × ℕ) (PartyM (RoSpec hs C) C E RealSpec) α :=
+  x.1
+
+variable (D) in
+/-- The element of `Safe` of a computation with `SOk`. -/
+def safeMk {α : Type} (x : StateT (ℕ × ℕ) (PartyM (RoSpec hs C) C E RealSpec) α)
+    (h : SOk prims (D := D) x) : Safe (E := E) prims D α :=
+  ⟨x, h⟩
+
+instance : Monad (Safe (E := E) prims D) where
+  pure a := ⟨pure a, SOk.pure prims a⟩
+  bind x f := ⟨x.1 >>= fun a => (f a).1, SOk.bind prims x.2 fun a => (f a).2⟩
+
+instance : LawfulMonad (Safe (E := E) prims D) := LawfulMonad.mk'
+  (id_map := fun x => Subtype.ext (by
+    change (x.1 >>= fun b => pure (id b)) = x.1
+    simp))
+  (pure_bind := fun x f => Subtype.ext (by
+    change (pure x >>= fun b => (f b).1) = (f x).1
+    simp))
+  (bind_assoc := fun x f g => Subtype.ext (by
+    change ((x.1 >>= fun b => (f b).1) >>= fun c => (g c).1) =
+      x.1 >>= fun b => ((f b).1 >>= fun c => (g c).1)
+    simp))
+
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Field E] [Algebra Bit E] in
+variable (D) in
+/-- A computation of a ceremony with no call in class `stream` draws under no key. -/
+def quietSafe {α : Type} (x : DigestBudgets.Quiet (E := E) prims .stream α) :
+    Safe (E := E) prims D α :=
+  ⟨x.1, SOk.of_noBad prims (NoBadS.of_state prims x.2)⟩
+
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Field E] [Algebra Bit E] in
+variable (D) in
+/-- The ceremony hash with the lanes hash `signLanes` as computations that draw under no key. -/
+def safeHash : Tsig.Hash C (Safe (E := E) prims D) :=
+  mapHash (quietSafe prims D) (DigestBudgets.quietHash (E := E) prims (GameCount.signLanes prims)
+    (show HashClass.stream ≠ .signing by decide) fun x =>
+      DigestBudgets.noCall_of_onlySign prims (show HashClass.stream ≠ .signing by decide)
+        (GameCount.onlySign_signLanes prims x))
+
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Field E] [Algebra Bit E] in
+/-- The ceremonies of a tree on a hash of computations that draw under no key draw only under
+derived keys. -/
+theorem ceremonyOutput_ok (H : Tsig.Hash C (Safe (E := E) prims D)) (publicParam : PublicParam)
+    (run : List Job → StateT (ℕ × ℕ) (PartyM (RoSpec hs C) C E RealSpec) (Option (List (List Bit))))
+    (hrun : ∀ jobs, SOk prims (D := D) (run jobs)) (held : HeldTop) (tree : Tree) :
+    SOk prims (D := D) (ceremonyOutput (mapHash (safeVal prims D) H) publicParam run held tree) := by
+  have h : SOk prims (D := D) (safeVal prims D (ceremonyOutput H publicParam
+      (fun jobs => safeMk prims D (run jobs) (hrun jobs)) held tree)) :=
+    (ceremonyOutput H publicParam (fun jobs => safeMk prims D (run jobs) (hrun jobs)) held tree).2
+  rw [ceremonyOutput_map_monad (m := Safe (E := E) prims D) (safeVal prims D) (fun _ => rfl)
+    (fun _ _ => rfl) (hash := H)] at h
+  exact h
+
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- The program of an operator in a run of a tree draws only under keys that its own derive calls
 gave. -/
 theorem treeProgram_safe (i : C.Party) (operator : OperatorState C) (tree : Tree) :
-    SafeThen D (fun _ _ => True) (treeProgram K circuits settings i operator tree).run fun _ => False := by
-  have hnew : ∀ keys top tree, PSafe D (fun _ _ => True) (newTree K circuits settings i keys top tree)
-      fun _ => False := by
-    intro keys top tree
-    have hout := ceremonyOutput_ok (D := D) (fun oa => StateT.lift (ThresholdLeanXmss.oracleStep (tweakable oa)))
-      (fun oa => SOk.of_noBad (NoBadS.of_state (DigestBudgets.lift_tweakable_bound (by decide) oa)))
-      keys.parameter _ (fun jobs => ceremonyRun_ok K circuits settings i keys jobs) top tree
-    unfold newTree StateT.run'
-    rw [map_eq_bind_pure_comp, bind_assoc]
-    refine psafe_bind D _ _ _ _ (hout _ _ _ fun a Q' => ?_)
+    SafeThen prims D (fun _ _ => True) (treeProgram prims.hash K circuits settings i operator
+      tree).run fun _ => False := by
+  rw [← treeProgram_withLanes (GameCount.lanesAgree_signLanes prims) K circuits settings]
+  have hnew : ∀ keys held tree, PSafe prims D (fun _ _ => True) (newTree (signHash prims) K circuits
+      settings i keys held tree) fun _ => False := by
+    intro keys held tree
+    have hout := ceremonyOutput_ok prims (safeHash prims D) keys.publicParam _
+      (fun jobs => ceremonyRun_ok prims K circuits settings i keys jobs) held tree
+    unfold newTree newTreeWith StateT.run'
+    rw [ceremonyHash_withLanes, map_eq_bind_pure_comp, bind_assoc]
+    refine psafe_bind prims D _ _ _ _ (hout _ _ _ fun a Q' => ?_)
     simp only [Function.comp_apply, pure_bind]
     split
-    · exact (psafe_pure D _ _ _).2 trivial
-    · exact psafe_failure D _ _
-  refine SafeThen.imp D (fun _ _ _ => trivial) _ (?_ : PSafe D (fun _ _ => True) _ _)
+    · exact (psafe_pure prims D _ _ _).2 trivial
+    · exact psafe_failure prims D _ _
+  refine SafeThen.imp prims D (fun _ _ _ => trivial) _ (?_ : PSafe prims D (fun _ _ => True) _ _)
   cases tree with
   | top =>
     rcases hk : operator.keys with _ | keys
     · simp only [treeProgram, hk]
-      exact psafe_failure D _ _
+      exact psafe_failure prims D _ _
     · simp only [treeProgram, hk]
       exact hnew _ _ _
   | bottom b =>
     rcases hk : operator.keys with _ | keys <;> rcases ht : operator.top with _ | top
     · simp only [treeProgram, hk]
-      exact psafe_failure D _ _
+      exact psafe_failure prims D _ _
     · simp only [treeProgram, hk]
-      exact psafe_failure D _ _
+      exact psafe_failure prims D _ _
     · simp only [treeProgram, hk, ht]
-      exact psafe_failure D _ _
+      exact psafe_failure prims D _ _
     · simp only [treeProgram, hk, ht]
       exact hnew _ _ _
 
-/-- The program of an operator in one ceremony draws only under keys that its own derive calls gave. -/
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+/-- The program of an operator in one ceremony draws only under keys that its own derive calls
+gave. -/
 theorem ceremonyProgram_safe (i : C.Party) {σ : Type} (c : CeremonyStart C σ) :
-    SafeThen D (fun _ _ => True) (ceremonyProgram K circuits settings i c).run fun _ => False := by
-  refine SafeThen.imp D (fun _ _ _ => trivial) _ (?_ : PSafe D (fun _ _ => True) _ _)
+    SafeThen prims D (fun _ _ => True) (ceremonyProgram prims K circuits settings i c).run
+      fun _ => False := by
+  refine SafeThen.imp prims D (fun _ _ _ => trivial) _ (?_ : PSafe prims D (fun _ _ => True) _ _)
   unfold ceremonyProgram
   split
-  · refine psafe_bind D _ _ _ _ (ceremonyRun_ok K circuits settings i _ _ _ _ _ fun p Q' => ?_)
+  · have e : (fun (ctx : Context C) (_ : ℕ) (_ : List Job) =>
+        realRunBuildingBlocks (G := RealSpec) prims.hash K ctx settings.mode) =
+        fun ctx _ _ => realRunBuildingBlocks (G := RealSpec) (signHash prims) K ctx
+          settings.mode := by
+      funext ctx _ _
+      exact (realRunBuildingBlocks_withLanes (h := prims.hash) (L := GameCount.signLanes prims) K
+        ctx settings.mode).symm
+    rw [e, ← ceremonyRun_withLanes (h := prims.hash) (L := GameCount.signLanes prims)]
+    refine psafe_bind prims D _ _ _ _ (ceremonyRun_ok prims K circuits settings i _ _ _ _ _
+      fun p Q' => ?_)
     rcases p with ⟨_ | outputs, counters⟩
-    · exact psafe_failure D _ _
-    · exact (psafe_pure D _ _ _).2 trivial
-  · exact psafe_failure D _ _
+    · exact psafe_failure prims D _ _
+    · exact (psafe_pure prims D _ _ _).2 trivial
+  · exact psafe_failure prims D _ _
 
 end Trees
 
@@ -946,24 +1146,23 @@ end Draws
 
 section Leaves
 
-variable {C : Committee} {E : Type} [Field E] [Algebra Bit E]
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type} [Field E] [Algebra Bit E]
 
-attribute [local instance] inhabitedField
-
-variable (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings)
+variable (prims : Primitives hs C) (K : Constants C E) (circuits : Circuits) (settings : Settings)
 
 /-- One ceremony keeps the provenance of the hidden keys, also when an operator aborts. -/
 theorem ceremonyProvenance : CeremonyProvenance prims K circuits settings := by
   intro D net rounds c world hw r hr
-  exact Draws.executePhase_keepsProvenance D prims net rounds c.adversary _
-    (fun i _ => Draws.ceremonyProgram_safe K circuits settings i c) world hw r hr
+  exact Draws.executePhase_keepsProvenance prims D net rounds c.adversary _
+    (fun i _ => Draws.ceremonyProgram_safe prims K circuits settings i c) world hw r hr
 
 /-- The phase of a run of a tree keeps the provenance of the hidden keys, also when an operator
 aborts. -/
 theorem treePhaseProvenance : TreePhaseProvenance prims K circuits settings := by
   intro D net tree s
-  exact Draws.executePhase_keepsProvenance D prims net _ s.adversary _
-    (fun i _ => Draws.treeProgram_safe K circuits settings i (s.operators i) tree)
+  exact Draws.executePhase_keepsProvenance prims D net _ s.adversary _
+    (fun i _ => Draws.treeProgram_safe prims K circuits settings i (s.operators i) tree)
 
 end Leaves
 

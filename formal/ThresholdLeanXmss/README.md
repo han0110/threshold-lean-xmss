@@ -10,9 +10,9 @@ It imports Mathlib and VCVio, so it is a model for the proofs and not a specific
 The test vectors in `ThresholdLeanXmssTest/Bytes/Vectors.lean` compare its byte layouts and hashes with byte strings that the Rust code printed for the committee `t = 2`, `n = 3`.
 No theorem states that the Lean code and the Rust code compute the same values.
 
-The DKG is in `ThresholdLeanXmssDkg/`.
-It uses an earlier copy of the scheme on the leanXMSS statement of leanVM.
-No module imports both sides, because leanVM and EthLib define declarations with the same names.
+The DKG is in `ThresholdLeanXmssDkg/`, and it imports this folder.
+Its operators end with `Tsig.Keys`, a top tree and bottom trees of this folder.
+Its proofs compare it with the dealer `Tsig.dealerKeyGen` and with the game `Tsig.game` of this folder.
 
 ## Source
 
@@ -78,57 +78,72 @@ This bound is in the random-oracle model on bytes, not in the random-permutation
 It holds from any cache of the oracle that holds no trial input of either search.
 EthLib defines the two cache predicates, `CacheAvoids` in `EthLib/Cryptography/Proofs/QueryAvoidance.lean` with `IsTopTrialQuery` and `IsBottomTrialQuery` in `EthLib/Cryptography/Proofs/Xmss/SignatureFailure.lean`.
 
-### `ThresholdLeanXmssSecurity.dkgSecurityPreservation`
+### `ThresholdLeanXmss.Dkg.dkgSecurityPreservation`
 
-The theorem is in `ThresholdLeanXmssDkg/Proofs/SecurityPreservation.lean`, on the earlier scheme.
-It takes the open hop `SharedStep` as a premise, and it also assumes that the circuits of the DKG compute the fixed function `Th` (`CircuitsCompute`).
-Take a static coalition, fixed for the life of the keys.
-Then the real DKG gives an adversary no more than the earlier dealer gives the named forger `dkgReduction`.
-The difference is at most `dkgError` plus the PRF advantage of AES.
-The cost of `dkgReduction` is at most `q + dkgOverhead`, and this part needs no `SharedStep`.
-Both parts need a positive batch size, `0 < batchSize`.
+The theorem is in `ThresholdLeanXmssDkg/Proofs/SecurityPreservation/Theorem.lean`.
+It proves `DkgSecurityPreservationStatement` of `ThresholdLeanXmssDkg/Proofs/SecurityPreservation.lean`, with the hop `TypedSharedStep` as the premise of its win bound.
+It assumes that the circuits of the DKG compute the fixed function `Th` (`CircuitsCompute`).
+Its model is the random-oracle model on bytes from the table of `Th`.
+In this model, `H` is `Th` on the inputs that the MPC evaluates, a chain step or the commitment `c_e`, and a lazy random oracle on each other input.
 
-### `ThresholdLeanXmssSecurity.dkgCorrectness`
+Take a committee with `n <= 32`, a positive batch size and a static coalition `D`, fixed before the seed generation for the life of the keys.
+For each adversary `A`, the theorem names the forger `dkgReduction` and gives four clauses:
 
-The theorem is in `ThresholdLeanXmssDkg/Proofs/Correctness.lean`, with the premise `CircuitsCompute`.
-Take a static coalition.
-Honest operators can end with inconsistent seeds, a wrong tree output or a split after a vote.
+- If the hash calls and the round-2 requests of `A` are together at most `q`, then those of `dkgReduction` are together at most `q + dkgOverhead`.
+- If `A` makes at most `q` hash calls, then `dkgReduction` makes at most `q + dkgOverhead`.
+- If the forger of `A` makes at most `r` operator requests, then `dkgReduction` makes at most `r + (t - 1)`.
+- If the hop holds and `A` makes at most `q` hash calls, then the probability that `A` wins the game with the real DKG, `dkgGame`, is at most the advantage of `dkgReduction` in `Tsig.game` plus `dkgError` plus the PRF advantage of AES.
+
+Each cost bound holds on every path.
+The first three clauses do not need the hop.
+Under the hop `SharedStep` at the joint budget, `accepts_dkgGame_le_of_sharedStep` gives the same win bound for each `A` whose hash calls and round-2 requests are together at most `q`.
+The hop at the hash budget implies the hop at the joint budget (`SharedStepHash.sharedStep`).
+`Tsig.game` is the game of this folder with the dealer `Tsig.dealerKeyGen`, here with each hash as one query to the byte oracle.
+The hop `TypedSharedStep` is the hop `SharedStepHash` in the world where each setup hash has its own typed oracle, for the hash budget, at the fixed error `privacyStepError`.
+It states that the next real run of a tree becomes an emulated run.
+
+### `ThresholdLeanXmss.Dkg.dkgCorrectness`
+
+The theorem is in `ThresholdLeanXmssDkg/Proofs/Correctness/Theorem.lean`, and it proves `DkgCorrectnessStatement` of `ThresholdLeanXmssDkg/Proofs/Correctness.lean`.
+It has the premise `CircuitsCompute` and the same model.
+Take a committee with `n <= 32`, a positive batch size, a positive run limit, a static coalition and an adversary with at most `q` hash calls.
+The bad events are inconsistent honest seeds, a split of the honest operators after a vote, and an honest tree output before its vote that differs from the tree of the signing side.
+That tree is built on the seeds and the parameter of the game.
 The probability of these events is at most `dkgCorrectnessError` plus the PRF advantage.
 A common abort alone is no win.
-The theorem needs a positive batch size and a positive run limit, `0 < batchSize` and `0 < runLimit`.
 
-### `ThresholdLeanXmssSecurity.dkgCompleteness`
+### `ThresholdLeanXmss.Dkg.dkgCompleteness`
 
-The theorem is in `ThresholdLeanXmssDkg/Proofs/Completeness.lean`, with the premise `CircuitsCompute`.
-With no corrupt operator, some operator lacks an output with probability at most `dkgAbortError`.
-The outputs are within `dkgCompletenessError` of the outputs of the earlier dealer `dealerDkg` in statistical distance.
-The theorem needs a positive batch size and a positive run limit, `0 < batchSize` and `0 < runLimit`.
+The theorem is in `ThresholdLeanXmssDkg/Proofs/Completeness/Theorem.lean`, and it proves `DkgCompletenessStatement` of `ThresholdLeanXmssDkg/Proofs/Completeness.lean`.
+It has the premise `CircuitsCompute` and the same model.
+Take a committee with `n <= 32`, a positive batch size, a positive run limit and no corrupt operator.
+For each bottom tree `b`, some operator lacks its keys, the top tree or bottom tree `b` with probability at most `dkgAbortError`.
+The outputs of all operators are within `dkgCompletenessError` of the outputs of `Tsig.dealerKeyGen` with its bottom tree `b` in statistical distance.
 
 ### The boundary between the two sides
 
-The two signing theorems are about full-tree signing with the trusted dealer `Tsig.dealerKeyGen` on EthLib types.
+The two signing theorems are about full-tree signing with the trusted dealer `Tsig.dealerKeyGen`, with adaptive corruption.
 The forgery theorem bounds `Tsig.game` in the random-permutation model.
-The three DKG theorems are about the earlier scheme.
-`dkgSecurityPreservation` compares `dkgTsigGame` with the earlier `tsigGame` run by the named `dkgReduction`.
-Both games run in `world` with the fixed `Th` and AES, for a coalition fixed for the life of the keys.
-Its cost bound is proved, and its win bound needs `SharedStep`.
-`dkgCompleteness` compares the honest DKG outputs with the earlier `dealerDkg`, and `dkgCorrectness` is about the earlier `dkgTreeGame`.
+The three DKG theorems have one static coalition for the life of the keys, and they use the byte oracle with the table of the fixed `Th`.
+`dkgSecurityPreservation` compares `dkgGame` with `Tsig.game` run by the named `dkgReduction`.
+Its cost clauses are proved, and its win bound needs `TypedSharedStep`.
 
 ## What is not proved
 
-- This tree has no forgery bound for the earlier `tsigGame` in `signingWorld`.
-  That bound and its proof are in commit `7ddf2f3`.
-- No theorem transports an adversary, its budgets and its success probability from the earlier `tsigGame` to `Tsig.game`.
-- No theorem relates the outputs of the earlier dealer to `Tsig.dealerKeyGen`, also not up to encoding.
-- The hop `SharedStep` is open, so the win bound of `dkgSecurityPreservation` is conditional.
-- A bound of the real DKG from the EthLib bound needs three more steps.
-  They are `SharedStep`, a justification of the random-oracle heuristic for the fixed `Th`, and a game comparison.
+- The hop `TypedSharedStep` is open, so the win bound of `dkgSecurityPreservation` is conditional.
+- No theorem bounds a forgery in the system with the real DKG.
+  A bound from the bound of `stronglyUnforgeable` needs three more steps.
+  They are `TypedSharedStep`, a justification of the random-oracle heuristic for the fixed `Th`, and a step from the random-permutation model to the byte oracle for `Tsig.game`.
   The bound of the real DKG also stays conditional on a separate bound for `dkgReduction`.
+- To apply the signing bound to `dkgReduction`, its request budget `r + (t - 1)` must meet the cap `2^64`.
+- No theorem states that the circuits of the Rust crate compute Keccak-256 on a chain step and on the commitment.
+- No bound on the PRF advantage of AES-128 is proved.
 - Adaptive security is proved for trusted-dealer signing only.
   The DKG has a static coalition, and no text claims adaptive security for the system with the DKG.
 - No theorem covers the pruned keys of the Rust code (`--leaves`), which build trees with fewer than `2^16` keys.
 - The forgery guarantee says nothing beyond its caps of 32 operators and `2^64` operator requests.
-  The correctness theorem has neither cap.
+  The three DKG theorems say nothing beyond 32 operators.
+  The signing correctness theorem has neither cap.
 - No theorem covers another committee than `n = 2t - 1`.
 - No theorem states that the Lean model and the Rust crate compute the same values.
   The test vectors check one committee.
@@ -136,8 +151,5 @@ Its cost bound is proved, and its win bound needs `SharedStep`.
 
 ## Pins
 
-The signing side builds on EthLib at `48a333a41` and the DKG side on leanVM at `fdb31798`, the package `lean-xmss-security`.
-Both build on VCVio at `f1e63c78`.
-These three revisions were tested together, and they stay fixed until a change of the leanVM pin.
-When leanVM changes its pin, inspect the merged manifest and select one upstream EthLib revision for the workspace.
-Then test both sides and their controls from fresh dependency objects.
+Both sides build on EthLib at `48a333a41` and on VCVio at `f1e63c78`.
+These two revisions were tested together.

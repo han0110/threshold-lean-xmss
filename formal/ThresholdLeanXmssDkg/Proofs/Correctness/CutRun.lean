@@ -1,23 +1,24 @@
-import ThresholdLeanXmssDkg.Scheme
-import ThresholdLeanXmssDkg.Proofs.Correctness.Walk
+module
+
+public import ThresholdLeanXmssDkg.Proofs.Correctness.Walk
 
 /-!
 # The check start and the run of a ceremony that stops at a check
 
 `CheckStart` is the start of the check of one batch, and `checkFrom` is the real check from that
-start in `streamWorld`. `SoundCase` collects the premises of the batch check at a start, with the
-budget `CheckBudget`. `cutRun k` is the ceremony program of one operator that stops at the check of
-the batch with the tag `k` (`Paused.stop`). `CheckBad` is an accepted check with a wrong tuple or
-split copies. `OnPath` states that each output of a step with `H` fixed is an output of the program
-(`executeRounds_onPath`).
+start in `streamWorld`. `cutRun k` is the ceremony program of one operator that stops at the check
+of batch `k`. `CheckBad` is an accepted check with a wrong tuple or split copies.
 -/
 
-section
-open ThresholdLeanXmss
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ThresholdLeanXmss ThresholdLeanXmss.Dkg
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open ENNReal
+
+section
 
 noncomputable section
 
@@ -25,53 +26,59 @@ namespace ThresholdLeanXmssSecurity.DkgCorrectnessProof
 
 attribute [local instance] Classical.propDecidable
 
-variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
 
 attribute [local instance] inhabitedField
 
 /-! ## The game after the PRF hop -/
 
-variable (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
-  (budget : StartBudget)
+variable (prims : Primitives hs C) (K : Constants C E) (circuits : Circuits) (settings : Settings)
+    (runLimit : ℕ)
 
 /-- The start of the check of one batch, namely the inputs of `batchCheckOutputs`. -/
-structure CheckStart (C : Committee) (σ : Type) where
-  keys : C.Party → Keys C
+structure CheckStart (hs : OracleSpec ι) (C : Committee) (σ : Type) where
+  keys : C.Party → Tsig.Keys C
   prss : C.Party → PrssKeys C
   counts : List ℕ
   x : C.Party → List (Tuple C)
   L : ℕ
   tg : ℕ
   st : σ
-  world : StreamState C
+  world : StreamState hs C
 
 /-- The real check of one batch from its start, answered by `streamWorld`. -/
-def checkFrom (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpty) (c : CheckStart C net.State) :
-    ProbComp ((net.State × (C.Party → Option Unit)) × StreamState C) :=
-  (simulateQ (streamWorld prims D) (batchCheckRun K D net c.keys c.prss c.counts c.x c.L c.tg c.st)).run c.world
+def checkFrom (D : C.Coalition) (net : HybridAdversary (RoSpec hs C) C E PEmpty PEmpty)
+    (c : CheckStart hs C net.State) :
+    ProbComp ((net.State × (C.Party → Option Unit)) × StreamState hs C) :=
+  (simulateQ (streamWorld prims D) (batchCheckRun prims K D net c.keys c.prss c.counts c.x c.L c.tg
+      c.st)).run c.world
 
 /-- The honest view of the tuples. -/
-def honestTuples (D : C.Coalition) (x : C.Party → List (Tuple C)) : C.Party → Option (List (Tuple C)) :=
+def honestTuples (D : C.Coalition) (x : C.Party → List (Tuple C)) :
+    C.Party → Option (List (Tuple C)) :=
   fun i => if i ∈ D.1 then none else some (x i)
 
-/-- The counts of a check start fit the budget `q` of the game and the round bound `step`. The cache
-has the premises of the batch check with at most `2 q + 2 gameCoinKeys` charged inputs of the coin
-keys with the calls of the check, at most `2 gameCoinKeys` earlier expansion keys and at most
-`2 splitBudget` digest salts, and the batch count is a count of the ceremonies. -/
-def CheckBudget (q step : ℕ) {σ : Type} (c : CheckStart C σ) : Prop :=
-  ∃ (seen : Finset (Query C)) (expansionKeys : Finset HashOutput) (salts : Finset (List Bit)) (split : ℕ),
-    BatchCheckCache c.L c.world.1 seen expansionKeys salts split ∧
-    seen.card + checkRounds c.counts.sum * step ≤ 2 * q + 2 * gameCoinKeys circuits settings runLimit C ∧
+/-- The counts of a check start fit the budget `q` of the game and the round bound `step`.
+The cache has the premises of the batch check with at most `2 q + 2 gameCoinKeys` charged inputs
+of the coin keys with the calls of the check, at most `2 gameCoinKeys` earlier expansion keys
+and at most `2 splitBudget` digest salts, and the batch count is a count of the ceremonies. -/
+def CheckBudget (q step : ℕ) {σ : Type} (c : CheckStart hs C σ) : Prop :=
+  ∃ (seen : Finset ι) (expansionKeys : Finset Seed) (salts : Finset (List Bit)) (split : ℕ),
+    BatchCheckCache prims c.L c.world.1 seen expansionKeys salts split ∧
+    seen.card + checkRounds c.counts.sum * step ≤ 2 * q + 2 * gameCoinKeys circuits settings
+        runLimit C ∧
     expansionKeys.card ≤ 2 * gameCoinKeys circuits settings runLimit C ∧
     salts.card ≤ 2 * splitBudget settings runLimit C q ∧ checkRounds c.counts.sum * step ≤ q ∧
     c.counts.sum ∈ batchCounts circuits settings
 
-/-- A check that `batchCheckSound` bounds. The start has the premises of the batch check, and the
-honest copies of the tuples agree on a wrong tuple. -/
-def SoundCase (D : C.Coalition) (q step : ℕ) {σ : Type} (c : CheckStart C σ) : Prop :=
+/-- A check that `batchCheckSound` bounds.
+The start has the premises of the batch check, and the honest copies of the tuples agree on a
+wrong tuple. -/
+def SoundCase (D : C.Coalition) (q step : ℕ) {σ : Type} (c : CheckStart hs C σ) : Prop :=
   TupleInputs K c.counts D c.x ∧ WrongTuple D c.x ∧ MultVerifyAgree D (honestTuples D c.x) ∧
     PrssKeysAgree D c.prss ∧ StreamsFresh D c.L c.prss c.world.2 ∧
-    CheckBudget circuits settings runLimit q step c
+    CheckBudget prims circuits settings runLimit q step c
 
 end ThresholdLeanXmssSecurity.DkgCorrectnessProof
 
@@ -80,11 +87,12 @@ end
 end
 
 section
-open ThresholdLeanXmss
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ENNReal ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open ThresholdLeanXmss.Reduction.MapMonad (mapHash)
 
 noncomputable section
 
@@ -92,65 +100,81 @@ namespace ThresholdLeanXmssSecurity.DkgCorrectnessProof
 
 attribute [local instance] Classical.propDecidable
 
-variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
 
 attribute [local instance] inhabitedField
 
 /-! ## The program that stops at a check -/
 
-/-- The start of the check of one batch at one operator. It is the context of the ceremony, the
-tuples of the batch and the run state at the start of the check. -/
+/-- The start of the check of one batch at one operator.
+It is the context of the ceremony, the tuples of the batch and the run state at the start of the
+check. -/
 structure CheckPoint (C : Committee) where
   ctx : Context C
   tuples : List (Tuple C)
   state : RunState C
 
-/-- A program of one operator that stops at most one time at the start of a check. It ends with a
-value, or it stops with the start of the check and the rest of the program from the run state after
-the check. -/
-structure Paused (K : Constants C E) (α : Type) where
-  run : PartyM C E RealSpec (α ⊕ (CheckPoint C × (RunState C → PartyM C E RealSpec α)))
+/-- A program of one operator that stops at most one time at the start of a check.
+It ends with a value, or it stops with the start of the check and the rest of the program from
+the run state after the check. -/
+structure Paused (hash : Hash C (OracleComp (unifSpec + RoSpec hs C))) (K : Constants C E)
+    (α : Type) where
+  run : PartyM (RoSpec hs C) C E RealSpec (α ⊕ (CheckPoint C × (RunState C → PartyM
+      (RoSpec hs C) C E RealSpec α)))
 
 /-- The real check from a start, then the rest. -/
-def resumeAt (K : Constants C E) {α : Type} (point : CheckPoint C) (rest : RunState C → PartyM C E RealSpec α) :
-    PartyM C E RealSpec α :=
-  (check K point.ctx (realCheckBuildingBlocks K point.ctx) point.tuples).run point.state >>= fun r => rest r.2
+def resumeAt (hash : Hash C (OracleComp (unifSpec + RoSpec hs C))) (K : Constants C E) {α : Type}
+    (point : CheckPoint C) (rest : RunState C → PartyM (RoSpec hs C) C E RealSpec α) :
+    PartyM (RoSpec hs C) C E RealSpec α :=
+  (check hash K point.ctx (realCheckBuildingBlocks hash K point.ctx) point.tuples).run
+    point.state >>= fun r => rest r.2
 
 /-- A program that stops at a check, run to its end with the real check at the stop. -/
-def Paused.finish {K : Constants C E} {α : Type} (x : Paused K α) : PartyM C E RealSpec α :=
+def Paused.finish {hash : Hash C (OracleComp (unifSpec + RoSpec hs C))} {K : Constants C E}
+    {α : Type} (x : Paused hash K α) : PartyM (RoSpec hs C) C E RealSpec α :=
   x.run >>= fun o => match o with
     | .inl a => pure a
-    | .inr (point, rest) => resumeAt K point rest
+    | .inr (point, rest) => resumeAt hash K point rest
 
-instance (K : Constants C E) : Monad (Paused K) where
+instance (hash : Hash C (OracleComp (unifSpec + RoSpec hs C))) (K : Constants C E) :
+    Monad (Paused hash K) where
   pure a := ⟨pure (.inl a)⟩
   bind x f := ⟨x.run >>= fun o => match o with
     | .inl a => (f a).run
     | .inr (point, rest) => pure (.inr (point, fun s => rest s >>= fun a => (f a).finish))⟩
 
 /-- A program with no stop. -/
-def Paused.lift {K : Constants C E} {α : Type} (p : PartyM C E RealSpec α) : Paused K α :=
+def Paused.lift {hash : Hash C (OracleComp (unifSpec + RoSpec hs C))} {K : Constants C E}
+    {α : Type} (p : PartyM (RoSpec hs C) C E RealSpec α) : Paused hash K α :=
   ⟨Sum.inl <$> p⟩
 
-/-- The stop at the start of a check. The value is the run state after the check. -/
-def Paused.stop {K : Constants C E} (point : CheckPoint C) : Paused K (RunState C) :=
+/-- The stop at the start of a check.
+The value is the run state after the check. -/
+def Paused.stop {hash : Hash C (OracleComp (unifSpec + RoSpec hs C))} {K : Constants C E}
+    (point : CheckPoint C) : Paused hash K (RunState C) :=
   ⟨pure (.inr (point, pure))⟩
 
 /-- A program on the counters of the ceremonies that stops at most one time at a check. -/
-abbrev CutM (K : Constants C E) := StateT (ℕ × ℕ) (Paused K)
+abbrev CutM (hash : Hash C (OracleComp (unifSpec + RoSpec hs C))) (K : Constants C E) :=
+  StateT (ℕ × ℕ) (Paused hash K)
 
 /-- A program on the counters with no stop. -/
-def CutM.lift {K : Constants C E} {α : Type} (x : StateT (ℕ × ℕ) (PartyM C E RealSpec) α) : CutM K α :=
+def CutM.lift {hash : Hash C (OracleComp (unifSpec + RoSpec hs C))} {K : Constants C E}
+    {α : Type} (x : StateT (ℕ × ℕ) (PartyM (RoSpec hs C) C E RealSpec) α) : CutM hash K α :=
   StateT.mk fun s => Paused.lift (x.run s)
 
-variable (K : Constants C E) (circuits : Circuits) (settings : Settings)
+variable (hash : Hash C (OracleComp (unifSpec + RoSpec hs C))) (K : Constants C E)
+  (circuits : Circuits) (settings : Settings)
 
-/-- The part of `runJobs` before `verify`. It gives the tuples of the check, the outputs after
-`Rerand`, their count and the widths of the jobs. The code is the code of `runJobs` in
-`ThresholdLeanXmssDkg/Scheme.lean`. -/
-def runJobsHead {ι : Type} {G : OracleSpec ι} (buildingBlocks : RunBuildingBlocks C E G) (jobs : List Circuit)
+/-- The part of `runJobs` before `verify`.
+It gives the tuples of the check, the outputs after `Rerand`, their count and the widths of the
+jobs.
+The code is the code of `runJobs` in `ThresholdLeanXmssDkg/Run.lean`. -/
+def runJobsHead {κ : Type} {G : OracleSpec κ}
+    (buildingBlocks : RunBuildingBlocks hs C E G) (jobs : List Circuit)
     (inputs : List (C.Term → List Bit)) :
-    RunM C E G (List (Tuple C) × Shares C Bit × ℕ × List ℕ) := do
+    RunM hs C E G (List (Tuple C) × Shares C Bit × ℕ × List ℕ) := do
   let (wires, tuples) ← (List.range (depth jobs)).foldlM (init := (inputs, ([] : List (Tuple C))))
     fun (wires, tuples) layer => do
       let gates := jobs.zipIdx.flatMap fun (job, k) =>
@@ -167,44 +191,49 @@ def runJobsHead {ι : Type} {G : OracleSpec ι} (buildingBlocks : RunBuildingBlo
   let v : Shares C Bit := fun T g => match outputs[g]? with
     | some (k, a) => a.share (wires.getD k fun _ => []) K.publicTerm T | none => 0
   let v' ← buildingBlocks.rerand v outputs.length
-  pure (tuples ++ [⟨v, one K, v', outputs.length, .peer⟩], v', outputs.length, jobs.map (·.outputs.length))
+  pure (tuples ++ [⟨v, one K, v', outputs.length, .peer⟩], v', outputs.length, jobs.map
+      (·.outputs.length))
 
-/-- The batch with the tag `k` of a ceremony at operator `ctx.self`. It runs the batch up to its
-check, stops with the start of the check, and then opens the outputs as `runJobs` does. -/
-def cutBatch (ctx : Context C) (parameter : PublicParameter) (jobs : List Job) :
-    CutM K (Option (List (List Bit))) := do
+/-- The batch with the tag `k` of a ceremony at operator `ctx.self`.
+It runs the batch up to its check, stops with the start of the check, and then opens the outputs
+as `runJobs` does. -/
+def cutBatch (ctx : Context C) (parameter : PublicParam) (jobs : List Job) :
+    CutM hash K (Option (List (List Bit))) := do
   let (label, k) ← get
-  let inputs ← CutM.lift (StateT.lift (jobs.mapM (inputShares ctx)))
-  let (head, state) ← CutM.lift (StateT.lift ((runJobsHead K (realRunBuildingBlocks K ctx settings.mode)
+  let inputs ← CutM.lift (StateT.lift (jobs.mapM (inputShares hash ctx)))
+  let (head, state) ← CutM.lift (StateT.lift ((runJobsHead K
+      (realRunBuildingBlocks hash K ctx settings.mode)
     (jobs.map (circuits parameter ·.kind)) inputs).run ⟨fun _ => [], label, k⟩))
   let after ← StateT.lift (Paused.stop ⟨ctx, head.1, state⟩)
   let (opened, final) ← CutM.lift (StateT.lift
-    (((realRunBuildingBlocks K ctx settings.mode).output head.2.1 head.2.2.1).run after))
+    (((realRunBuildingBlocks hash K ctx settings.mode).output head.2.1 head.2.2.1).run after))
   set (final.label, k + 1)
-  pure (some (head.2.2.2.zipIdx.map fun (width, j) => vector width fun g => opened ((head.2.2.2.take j).sum + g)))
+  pure (some (head.2.2.2.zipIdx.map fun (width, j) => vector width fun g => opened
+      ((head.2.2.2.take j).sum + g)))
 
 /-- One ceremony at operator `i`, as in `newTree`, that stops at the check of the batch with the tag
 `k`. -/
-def cutRun (k : ℕ) (i : C.Party) (keys : Keys C) (jobs : List Job) : CutM K (Option (List (List Bit))) := do
-  let prss ← CutM.lift (StateT.lift (prssSetup i))
+def cutRun (k : ℕ) (i : C.Party) (keys : Tsig.Keys C) (jobs : List Job) :
+    CutM hash K (Option (List (List Bit))) := do
+  let prss ← CutM.lift (StateT.lift (prssSetup hash i))
   let ctx : Context C := ⟨i, keys, prss⟩
   batched settings.batchSize (fun js => do
     let (_, tag) ← get
-    if tag = k then cutBatch K circuits settings ctx keys.parameter js
-    else CutM.lift (realBatch K circuits settings.mode ctx keys.parameter js)) jobs
+    if tag = k then cutBatch hash K circuits settings ctx keys.publicParam js
+    else CutM.lift (realBatch hash K circuits settings.mode ctx keys.publicParam js)) jobs
 
-variable (prims : Primitives) (runLimit : ℕ) (budget : StartBudget)
+variable (prims : Primitives hs C)
 
 /-- An accepted check of batch `k` with a wrong tuple or split copies, from a start with fresh
-streams, with no global event at the start of the check and no collision of two history and digest
-cells at its end. -/
+streams, with no global event at the start of the check and no collision of two history and
+digest cells at its end. -/
 def CheckBad (D : C.Coalition) {σ : Type}
-    (r : Option (CheckStart C σ) × Option ((σ × (C.Party → Option Unit)) × StreamState C)) : Prop :=
+    (r : Option (CheckStart hs C σ) × Option ((σ × (C.Party → Option Unit)) × StreamState hs C)) :
+    Prop :=
   ∃ c out, r = (some c, some out) ∧ (∃ i, i ∉ D.1 ∧ out.1.2 i = some ()) ∧
-    (WrongTuple D c.x ∨ ¬ MultVerifyAgree D (honestTuples D c.x)) ∧ StreamsFresh D c.L c.prss c.world.2 ∧
-    ¬ GlobalEvent c.world ∧ ¬ DomainCollision SplitHashDomain out.2.1
-
-/-! ## The hops of a run -/
+    (WrongTuple D c.x ∨ ¬ MultVerifyAgree D (honestTuples D c.x)) ∧ StreamsFresh D c.L c.prss
+        c.world.2 ∧
+    ¬ GlobalEvent prims c.world ∧ ¬ DomainCollision prims SplitHashDomain out.2.1
 
 end ThresholdLeanXmssSecurity.DkgCorrectnessProof
 
@@ -213,11 +242,12 @@ end
 end
 
 section
-open ThresholdLeanXmss
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ENNReal ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open ThresholdLeanXmss.Reduction.MapMonad (mapHash)
 
 noncomputable section
 
@@ -225,7 +255,8 @@ namespace ThresholdLeanXmssSecurity.DkgCorrectnessProof
 
 attribute [local instance] Classical.propDecidable
 
-variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
 
 attribute [local instance] inhabitedField
 
@@ -233,30 +264,30 @@ attribute [local instance] inhabitedField
 
 section Paused
 
-variable {K : Constants C E}
+variable {hash : Hash C (OracleComp (unifSpec + RoSpec hs C))} {K : Constants C E}
 
-omit [Fintype E] [DecidableEq E] in
-theorem Paused.ext_run {α : Type} {x y : Paused K α} (h : x.run = y.run) : x = y := by
+omit [Fintype E] [DecidableEq E] [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem Paused.ext_run {α : Type} {x y : Paused hash K α} (h : x.run = y.run) : x = y := by
   cases x
   cases y
   cases h
   rfl
 
-omit [Fintype E] [DecidableEq E] in
-theorem Paused.run_pure {α : Type} (a : α) : (pure a : Paused K α).run = pure (.inl a) := rfl
+omit [Fintype E] [DecidableEq E] [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem Paused.run_pure {α : Type} (a : α) : (pure a : Paused hash K α).run = pure (.inl a) := rfl
 
-omit [Fintype E] [DecidableEq E] in
-theorem Paused.run_bind {α β : Type} (x : Paused K α) (f : α → Paused K β) :
+omit [Fintype E] [DecidableEq E] [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem Paused.run_bind {α β : Type} (x : Paused hash K α) (f : α → Paused hash K β) :
     (x >>= f).run = x.run >>= fun o => match o with
       | .inl a => (f a).run
       | .inr (point, rest) => pure (.inr (point, fun s => rest s >>= fun a => (f a).finish)) := rfl
 
-omit [Fintype E] [DecidableEq E] in
-theorem Paused.finish_pure {α : Type} (a : α) : (pure a : Paused K α).finish = pure a := by
+omit [Fintype E] [DecidableEq E] [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem Paused.finish_pure {α : Type} (a : α) : (pure a : Paused hash K α).finish = pure a := by
   simp [Paused.finish, Paused.run_pure]
 
-omit [Fintype E] [DecidableEq E] in
-theorem Paused.finish_bind {α β : Type} (x : Paused K α) (f : α → Paused K β) :
+omit [Fintype E] [DecidableEq E] [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem Paused.finish_bind {α β : Type} (x : Paused hash K α) (f : α → Paused hash K β) :
     (x >>= f).finish = x.finish >>= fun a => (f a).finish := by
   simp only [Paused.finish, Paused.run_bind, bind_assoc]
   refine bind_congr fun o => ?_
@@ -264,7 +295,8 @@ theorem Paused.finish_bind {α β : Type} (x : Paused K α) (f : α → Paused K
   · simp
   · simp [resumeAt, bind_assoc]
 
-instance (K : Constants C E) : LawfulMonad (Paused K) := LawfulMonad.mk'
+instance (hash : Hash C (OracleComp (unifSpec + RoSpec hs C))) (K : Constants C E) :
+    LawfulMonad (Paused hash K) := LawfulMonad.mk'
   (id_map := fun x => by
     refine Paused.ext_run ?_
     change (x >>= fun a => pure a).run = x.run
@@ -293,20 +325,24 @@ section CutHop
 
 variable (K : Constants C E) (circuits : Circuits) (settings : Settings)
 
-omit [Fintype E] [DecidableEq E] in
+omit [Fintype E] [DecidableEq E] [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- `runJobs` is `runJobsHead`, then `verify`, then `output`. -/
-theorem runJobs_eq_head {ι : Type} {G : OracleSpec ι} (buildingBlocks : RunBuildingBlocks C E G)
+theorem runJobs_eq_head {κ : Type} {G : OracleSpec κ} (buildingBlocks : RunBuildingBlocks
+    hs C E G)
     (jobs : List Circuit) (inputs : List (C.Term → List Bit)) :
     runJobs K buildingBlocks jobs inputs = runJobsHead K buildingBlocks jobs inputs >>= fun head =>
-      buildingBlocks.verify head.1 >>= fun _ => buildingBlocks.output head.2.1 head.2.2.1 >>= fun opened =>
-        pure (head.2.2.2.zipIdx.map fun (width, j) => vector width fun g => opened ((head.2.2.2.take j).sum + g)) := by
+      buildingBlocks.verify head.1 >>= fun _ => buildingBlocks.output head.2.1 head.2.2.1 >>= fun
+          opened =>
+        pure (head.2.2.2.zipIdx.map fun (width, j) => vector width fun g => opened
+            ((head.2.2.2.take j).sum + g)) := by
   unfold runJobs runJobsHead
   simp only [bind_assoc, pure_bind]
   rfl
 
-omit [Fintype E] [DecidableEq E] in
-theorem CutM.lift_run {α : Type} (x : StateT (ℕ × ℕ) (PartyM C E RealSpec) α) (s : ℕ × ℕ) :
-    (CutM.lift (K := K) x).run s = Paused.lift (x.run s) := rfl
+omit [Fintype E] [DecidableEq E] [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem CutM.lift_run (hash : Hash C (OracleComp (unifSpec + RoSpec hs C))) {α : Type}
+    (x : StateT (ℕ × ℕ) (PartyM (RoSpec hs C) C E RealSpec) α) (s : ℕ × ℕ) :
+    (CutM.lift (hash := hash) (K := K) x).run s = Paused.lift (x.run s) := rfl
 
 end CutHop
 
@@ -314,8 +350,9 @@ end CutHop
 
 section AbortHop
 
-omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
-theorem mem_support_optionT_bind {α β : Type} (x : PartyM C E RealSpec α) (f : α → PartyM C E RealSpec β)
+omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem mem_support_optionT_bind {α β : Type} (x : PartyM hs C E RealSpec α)
+    (f : α → PartyM hs C E RealSpec β)
     (o : Option β) (ho : o ∈ support (x >>= f).run) :
     o = none ∨ ∃ a, some a ∈ support x.run ∧ o ∈ support (f a).run := by
   rw [OptionT.run_bind, Option.elimM, mem_support_bind_iff] at ho
@@ -345,55 +382,30 @@ theorem closed_mapM {β γ : Type} (f : β → m γ) (hf : ∀ b, P (f b)) : ∀
     exact hbind _ _ (hf b) fun _ => hbind _ _ (closed_mapM f hf l) fun _ => hpure _
 
 include hpure hbind in
-theorem closed_batched (size : ℕ) (run : List Job → m (Option (List (List Bit)))) (hr : ∀ js, P (run js))
+theorem closed_batched (size : ℕ) (run : List Job → m (Option (List (List Bit)))) (hr : ∀ js, P
+    (run js))
     (jobs : List Job) : P (batched size run jobs) :=
   hbind _ _ (closed_mapM P hpure hbind run hr _) fun _ => hpure _
-
-omit [LawfulMonad m] in
-include hpure hbind in
-theorem closed_ceremonyOutput (lift : ∀ {β : Type}, OracleComp HashSpec β → m β)
-    (hl : ∀ {β : Type} (oa : OracleComp HashSpec β), P (lift oa))
-    (run : List Job → m (Option (List (List Bit)))) (hr : ∀ js, P (run js)) (parameter : PublicParameter)
-    (top : TopTree) (tree : Tree) : P (ceremonyOutput lift parameter run top tree) := by
-  cases tree with
-  | top =>
-    simp only [ceremonyOutput]
-    refine hbind _ _ (hr topJobs) fun o => ?_
-    rcases o with _ | outputs
-    · exact hpure _
-    · exact hbind _ _ (hl _) fun _ => hpure _
-  | bottom b =>
-    simp only [ceremonyOutput]
-    refine hbind _ _ (hr (bottomJobs b)) fun o => ?_
-    rcases o with _ | outputs
-    · exact hpure _
-    · refine hbind _ _ (hl _) fun root => hbind _ _ (hl _) fun base => hbind _ _ (hl _) fun g => ?_
-      rcases g with _ | ⟨randomness, encoding⟩
-      · exact hpure _
-      · refine hbind _ _ (hr _) fun o => ?_
-        rcases o with _ | values
-        · exact hpure _
-        · refine hbind _ _ (hl _) fun path => hbind _ _ (hl _) fun topRoot => ?_
-          split_ifs
-          · exact hpure _
-          · exact hpure _
 
 end Closed
 
 section AbortHopProof
 
-variable (K : Constants C E) (circuits : Circuits) (settings : Settings)
+variable (hash : Hash C (OracleComp (unifSpec + hs))) (K : Constants C E)
 
-omit [Fintype E] [DecidableEq E] in
-theorem output_run (ctx : Context C) (mode : ReshareMode) (v : Shares C Bit) (count : ℕ) (st : RunState C) :
-    ((realRunBuildingBlocks (G := RealSpec) K ctx mode).output v count).run st =
-      openRep K ctx v count >>= fun a => pure (a, st) := rfl
-
-omit [Fintype E] [DecidableEq E] in
-/-- The check with the count `0` makes no round and keeps the run state. -/
-theorem check_run_zero (ctx : Context C) (tuples : List (Tuple C)) (hcount : (tuples.map (·.count)).sum = 0)
+omit [Fintype E] [DecidableEq E] [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem output_run (ctx : Context C) (mode : ReshareMode) (v : Shares C Bit) (count : ℕ)
     (st : RunState C) :
-    (check (G := RealSpec) K ctx (realCheckBuildingBlocks K ctx) tuples).run st = pure ((), st) := by
+    ((realRunBuildingBlocks (G := RealSpec) hash K ctx mode).output v count).run st =
+      openRep hash K ctx v count >>= fun a => pure (a, st) := rfl
+
+omit [Fintype E] [DecidableEq E] [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+/-- The check with the count `0` makes no round and keeps the run state. -/
+theorem check_run_zero (ctx : Context C) (tuples : List (Tuple C)) (hcount : (tuples.map
+    (·.count)).sum = 0)
+    (st : RunState C) :
+    (check (G := RealSpec) hash K ctx (realCheckBuildingBlocks hash K ctx) tuples).run st = pure
+        ((), st) := by
   unfold check
   dsimp only
   rw [ite_eq_left hcount]
@@ -409,29 +421,40 @@ namespace ThresholdLeanXmssSecurity.DkgCorrectnessProof
 
 section Path
 
-variable {C : Committee} {E : Type} {ι : Type} {G : OracleSpec ι}
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type} {κ : Type} {G : OracleSpec κ}
 
 /-- The program that a step stands for. -/
-def stepProgram {α : Type} : Step C E G α → OracleComp (PartySpec C E G) (Option α)
+def stepProgram {α : Type} : Step hs C E G α → OracleComp (PartySpec hs C E G) (Option α)
   | .done out => pure out
   | .wait outbox resume =>
-    OracleComp.lift (OracleSpec.query (spec := PartySpec C E G) (Sum.inl (Sum.inr outbox))) >>= resume
-  | .call input resume => OracleComp.lift (OracleSpec.query (spec := PartySpec C E G) (Sum.inr input)) >>= resume
+    OracleComp.lift (OracleSpec.query (spec := PartySpec hs C E G) (Sum.inl
+        (Sum.inr outbox))) >>= resume
+  | .call input resume =>
+      OracleComp.lift (OracleSpec.query (spec := PartySpec hs C E G)
+          (Sum.inr input)) >>= resume
 
 /-- Each output of the step with `H` fixed to `h` is an output of the program with `H` fixed to
 `h`. -/
-def OnPath (h : Query C → HashOutput) {α : Type} (program : OracleComp (PartySpec C E G) (Option α))
-    (step : Step C E G α) : Prop :=
-  ∀ a, some a ∈ support (simulateQ (fixHash h) (stepProgram step)) → some a ∈ support (simulateQ (fixHash h) program)
+def OnPath (h : (t : ι) → hs.Range t) {α : Type} (program : OracleComp (PartySpec
+    (RoSpec hs C) C E G) (Option α))
+    (step : Step (RoSpec hs C) C E G α) : Prop :=
+  ∀ a, some a ∈ support (simulateQ (fixHash h) (stepProgram step)) → some a ∈ support (simulateQ
+      (fixHash h) program)
 
-theorem onPath_done_none (h : Query C → HashOutput) {α : Type} (program : OracleComp (PartySpec C E G) (Option α)) :
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem onPath_done_none (h : (t : ι) → hs.Range t) {α : Type} (program : OracleComp (PartySpec
+    (RoSpec hs C) C E G) (Option α)) :
     OnPath h program (.done none) := by
   intro a ha
   simp [stepProgram] at ha
 
-theorem simulateQ_fixHash_query_bind (h : Query C → HashOutput) {α : Type} (t : (PartySpec C E G).Domain)
-    (k : (PartySpec C E G).Range t → OracleComp (PartySpec C E G) α) :
-    simulateQ (fixHash h) (OracleComp.lift (OracleSpec.query (spec := PartySpec C E G) t) >>= k) =
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem simulateQ_fixHash_query_bind (h : (t : ι) → hs.Range t) {α : Type} (t : (PartySpec
+    (RoSpec hs C) C E G).Domain)
+    (k : (PartySpec (RoSpec hs C) C E G).Range t → OracleComp (PartySpec (RoSpec hs C) C E G) α) :
+    simulateQ (fixHash h) (OracleComp.lift (OracleSpec.query (spec := PartySpec
+        (RoSpec hs C) C E G) t) >>= k) =
       fixHash h t >>= fun r => simulateQ (fixHash h) (k r) := by
   simp [simulateQ_bind]
 
@@ -439,25 +462,29 @@ end Path
 
 section Walk
 
-variable {C : Committee} {E : Type} (prims : Primitives) (D : C.Coalition)
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type} (prims : Primitives hs C) (D : C.Coalition)
 
-/-- The local steps of an honest operator in `streamWorld` grow the hash cache, and they reach a step
-on the path of the program for each good `h` that agrees with the new cache. -/
-theorem advance_onPath {ι : Type} {G : OracleSpec ι} {α : Type} (oa : OracleComp (PartySpec C E G) (Option α)) :
+/-- The local steps of an honest operator in `streamWorld` grow the hash cache, and they reach a
+step on the path of the program for each good `h` that agrees with the new cache. -/
+theorem advance_onPath {κ : Type} {G : OracleSpec κ} {α : Type} (oa : OracleComp (PartySpec
+    (RoSpec hs C) C E G) (Option α)) :
     ∀ s z, z ∈ support ((simulateQ (streamWorld prims D) (free (advance oa))).run s) →
       s.1 ≤ z.2.1 ∧ ∀ h, Good prims h → Agrees h z.2.1 → OnPath h oa z.1 := by
   induction oa using OracleComp.inductionOn with
   | pure out =>
     intro s z hz
-    simp only [advance_pure, free, simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
+    simp only [advance_pure, free, simulateQ_pure, StateT.run_pure, support_pure,
+        Set.mem_singleton_iff] at hz
     subst hz
     exact ⟨le_rfl, fun h _ _ a ha => by simpa [stepProgram] using ha⟩
   | query_bind t k ih =>
     intro s z hz
     rcases t with (q | outbox) | input
     · change z ∈ support ((simulateQ (streamWorld prims D) (free (OracleComp.lift
-        (OracleSpec.query (spec := LocalSpec C) q) >>= fun r => advance (k r)))).run s) at hz
-      simp only [free, simulateQ_bind, simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query, id_map,
+        (OracleSpec.query (spec := LocalSpec hs C) q) >>= fun r => advance (k r)))).run s) at hz
+      simp only [free, simulateQ_bind, simulateQ_query, OracleQuery.cont_query,
+          OracleQuery.input_query, id_map,
         StateT.run_bind, mem_support_bind_iff] at hz
       obtain ⟨y, hy, hz⟩ := hz
       rw [simulateQ_HasQuery_query] at hy
@@ -466,41 +493,40 @@ theorem advance_onPath {ι : Type} {G : OracleSpec ι} {α : Type} (oa : OracleC
       refine ⟨hle₁.trans hle₂, fun h hg ha a hmem => ?_⟩
       rw [simulateQ_bind, simulateQ_spec_query, mem_support_bind_iff]
       exact ⟨y.1, hanswer h hg (ha.mono hle₂), hpath h hg ha a hmem⟩
-    · change z ∈ support ((simulateQ (streamWorld prims D) (free (pure (Step.wait outbox k)))).run s) at hz
+    · change z ∈ support ((simulateQ (streamWorld prims D) (free (pure
+        (Step.wait outbox k)))).run s) at hz
       simp only [free, simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
       subst hz
       exact ⟨le_rfl, fun _ _ _ _ ha => ha⟩
-    · change z ∈ support ((simulateQ (streamWorld prims D) (free (pure (Step.call input k)))).run s) at hz
+    · change z ∈ support ((simulateQ (streamWorld prims D) (free (pure
+        (Step.call input k)))).run s) at hz
       simp only [free, simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
       subst hz
       exact ⟨le_rfl, fun _ _ _ _ ha => ha⟩
 
-/-- A round of the honest operators in `streamWorld` grows the hash cache and keeps each honest
-step on the path of its program. -/
-theorem stepRound_onPath {α Ia : Type} (D' : C.Coalition) (A : Adversary C E Ia PEmpty PEmpty) (st : A.State)
-    (steps : C.Party → Step C E RealSpec α) (program : C.Party → OracleComp (PartySpec C E RealSpec) (Option α))
-    (s : HashCache C × HiddenCache C) (y : (A.State × (C.Party → Step C E RealSpec α) ×
-      (C.Party → C.Party → Option (Msg E))) × (HashCache C × HiddenCache C))
-    (hy : y ∈ support ((simulateQ (streamWorld prims D) (stepRound worldRoles D' A noFunctionality st steps)).run s)) :
-    s.1 ≤ y.2.1 ∧ ∀ h, Good prims h → Agrees h y.2.1 → (∀ i, i ∉ D'.1 → OnPath h (program i) (steps i)) →
+/-- A round of the honest operators in `streamWorld` grows the hash cache and keeps each honest step
+on the path of its program. -/
+theorem stepRound_onPath {α : Type} (D' : C.Coalition) (A : NetAdversary (RoSpec hs C) C E)
+    (st : A.State)
+    (steps : C.Party → Step (RoSpec hs C) C E RealSpec α) (program : C.Party → OracleComp
+        (PartySpec (RoSpec hs C) C E RealSpec) (Option α))
+    (s : hs.QueryCache × HiddenCache C) (y : (A.State × (C.Party → Step
+        (RoSpec hs C) C E RealSpec α) ×
+      (C.Party → C.Party → Option (Msg E))) × (hs.QueryCache × HiddenCache C))
+    (hy : y ∈ support ((simulateQ (streamWorld prims D) (stepRound worldRoles D' A st
+        steps)).run s)) :
+    s.1 ≤ y.2.1 ∧ ∀ h, Good prims h → Agrees h y.2.1 → (∀ i, i ∉ D'.1 → OnPath h (program i)
+        (steps i)) →
       ∀ i, i ∉ D'.1 → OnPath h (program i) (y.1.2.1 i) := by
-  have hcall : ∀ i, (steps i).callInput = none := fun i => by
-    rcases steps i with _ | _ | ⟨input, _⟩
-    · rfl
-    · rfl
-    · exact input.elim
-  have hno : ¬ ((∃ i, i ∉ D'.1 ∧ (steps i).callInput.isSome) ∧
-      ∀ i, i ∉ D'.1 → (steps i).callInput.isSome ∨ (steps i).isDone) := fun ⟨⟨i, _, hi⟩, _⟩ => by
-    rw [hcall i] at hi
-    cases hi
   unfold stepRound at hy
-  rw [ite_eq_right hno] at hy
   simp only [simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure, mem_support_bind_iff,
     support_pure, Set.mem_singleton_iff] at hy
   obtain ⟨a, ha, w, hw, rfl⟩ := hy
-  have hseq := sequenceFin_streamWorld prims D (fun j v c => j ∉ D'.1 → ∀ h, Good prims h → Agrees h c →
+  have hseq := sequenceFin_streamWorld prims D (fun j v c => j ∉ D'.1 → ∀ h, Good prims h → Agrees
+      h c →
       OnPath h (program j) (steps j) → OnPath h (program j) v) _
-    (fun j b c c' hq hle hj h hg hagree => hq hj h hg (hagree.mono hle)) (fun j s' y hy hj h hg hagree hon => ?_)
+    (fun j b c c' hq hle hj h hg hagree => hq hj h hg (hagree.mono hle))
+        (fun j s' y hy hj h hg hagree hon => ?_)
     a.2 w hw
   · exact ⟨(streamWorld_run_mono prims D _ s a ha).trans (streamWorld_run_mono prims D _ a.2 w hw),
       fun h hg hagree hon i hi => hseq i hi h hg hagree (hon i hi)⟩
@@ -520,8 +546,11 @@ theorem stepRound_onPath {α Ia : Type} (D' : C.Coalition) (A : Adversary C E Ia
     subst hy
     exact onPath_done_none h _
 
-theorem onPath_output {α : Type} (h : Query C → HashOutput) (program : OracleComp (PartySpec C E RealSpec) (Option α))
-    (step : Step C E RealSpec α) (hpath : OnPath h program step) (a : α) (ha : step.output = some a) :
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem onPath_output {α : Type} (h : (t : ι) → hs.Range t) (program : OracleComp (PartySpec
+    (RoSpec hs C) C E RealSpec) (Option α))
+    (step : Step (RoSpec hs C) C E RealSpec α) (hpath : OnPath h program step) (a : α)
+        (ha : step.output = some a) :
     some a ∈ support (simulateQ (fixHash h) program) := by
   rcases step with out | _ | _
   · cases ha
@@ -531,16 +560,18 @@ theorem onPath_output {α : Type} (h : Query C → HashOutput) (program : Oracle
 
 /-- The rounds of the honest operators in `streamWorld` give only outputs on the paths of their
 programs, from steps on these paths. -/
-theorem executeRounds_onPath {α Ia : Type} (D' : C.Coalition) (A : Adversary C E Ia PEmpty PEmpty)
-    (program : C.Party → OracleComp (PartySpec C E RealSpec) (Option α)) (fuel : ℕ) :
+theorem executeRounds_onPath {α : Type} (D' : C.Coalition) (A : NetAdversary (RoSpec hs C) C E)
+    (program : C.Party → OracleComp (PartySpec (RoSpec hs C) C E RealSpec) (Option α)) (fuel : ℕ) :
     ∀ st steps s z, z ∈ support ((simulateQ (streamWorld prims D)
-      (executeRounds worldRoles D' A noFunctionality fuel st steps)).run s) →
+      (executeRounds worldRoles D' A fuel st steps)).run s) →
       ∀ h, Good prims h → Agrees h z.2.1 → (∀ i, i ∉ D'.1 → OnPath h (program i) (steps i)) →
-        ∀ i, i ∉ D'.1 → ∀ a, z.1.2 i = some a → some a ∈ support (simulateQ (fixHash h) (program i)) := by
+        ∀ i, i ∉ D'.1 → ∀ a, z.1.2 i = some a → some a ∈ support (simulateQ (fixHash h)
+            (program i)) := by
   induction fuel with
   | zero =>
     intro st steps s z hz h _ _ hon i hi a ha
-    simp only [executeRounds, simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
+    simp only [executeRounds, simulateQ_pure, StateT.run_pure, support_pure,
+        Set.mem_singleton_iff] at hz
     subst hz
     exact onPath_output h _ _ (hon i hi) a ha
   | succ fuel ih =>

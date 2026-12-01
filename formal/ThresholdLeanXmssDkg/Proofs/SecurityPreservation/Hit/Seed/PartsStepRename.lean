@@ -1,26 +1,23 @@
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Seed.PartsStepDerive
+module
+
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Seed.PartsStepDerive
 
 /-!
 # The private commitments at the shifted addresses
 
-`pairRun` asks the commitments between honest operators in the private cache at the commit addresses
-of the unshifted parts. `pairShiftRun` asks them at the commit addresses of the shifted parts. The two
-runs have one law of the flag (`pairShiftRun_eq`).
-
-* `swapCommit R R'` swaps the commit cell with the reveal `R i j` and the commit cell with the reveal
-  `R' i j`, for each pair `(i, j)`, and keeps each other cell. It is an involution.
-* By `suffixAt_cellRw` the rewrite by the swap sends the suffix of `pairRun` to the suffix of
-  `pairShiftRun`. The rewrite changes only the keys of the private cache, so the state map that reads
-  the private cache through the swap commutes with each call (`run_map_state`).
-
-`CommitShift` is the commit side with the middle run `pairShiftRun`, so both runs ask one program.
-`commitSide_of_shift` gives `CommitSide` from it.
+`pairRun` asks the honest commitments in the private cache at the commit addresses of the
+unshifted parts, and `pairShiftRun` at those of the shifted parts. The swap `swapCommit` of the
+two commit cells of each pair sends one suffix to the other, so the two runs have one law of the
+flag. `commitSide_of_shift` gives `CommitSide` from `CommitShift`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ENNReal ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
 open OracleComp.ProgramLogic
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
 open ThresholdLeanXmssSecurity.DkgCorrectnessProof
 open ThresholdLeanXmssSecurity.DkgSecurityProof.SeedCompare
 open ThresholdLeanXmssSecurity.DkgSecurityProof.SeedNormal (commitAddress termAddress openAddress
@@ -34,31 +31,52 @@ attribute [local instance] Classical.propDecidable
 
 attribute [local irreducible] MonadAttach.support
 
-variable {C : Committee}
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee}
+
+/-! ## A state map of a run in law -/
+
+/-- A map of the state that commutes in law with each step of two handlers commutes in law with
+each run. -/
+theorem run_map_state_evalDist {κ : Type} {spec : OracleSpec κ} {σ τ α : Type}
+    (impl₁ : QueryImpl spec (StateT σ ProbComp)) (impl₂ : QueryImpl spec (StateT τ ProbComp))
+    (φ : σ → τ) (h : ∀ t s, (fun r => (r.1, φ r.2)) <$> (impl₁ t).run s =ᵈ (impl₂ t).run (φ s))
+    (oa : OracleComp spec α) (s : σ) :
+    (fun r => (r.1, φ r.2)) <$> (simulateQ impl₁ oa).run s =ᵈ (simulateQ impl₂ oa).run (φ s) := by
+  induction oa using OracleComp.inductionOn generalizing s with
+  | pure a => simp only [simulateQ_pure, StateT.run_pure, map_pure]; exact EvalDistEq.refl _
+  | query_bind t k ih =>
+    simp only [simulateQ_query_bind, StateT.run_bind, map_bind, OracleQuery.input_query,
+      OracleQuery.cont_query, liftM, monadLift_self]
+    refine (EvalDistEq.bind_right _ fun (r : spec.Range t × σ) => ih r.1 r.2).trans ?_
+    have e := (h t s).bind_left (fun p : spec.Range t × τ => (simulateQ impl₂ (k p.1)).run p.2)
+    rw [bind_map_left] at e
+    exact e
 
 /-! ## The swap of two commit cells of each pair -/
 
 section Swap
 
-variable (R R' : C.Party → C.Party → List HashOutput)
+variable (R R' : C.Party → C.Party → List Seed)
 
-/-- The commit cell of `(i, j)` with the reveal `R i j` goes to the reveal `R' i j` and back. Each other
-cell stays. -/
-def swapCommit : Query C → Query C
-  | .commit .seedGen i j r => .commit .seedGen i j (if r = R i j then R' i j else if r = R' i j then R i j else r)
+/-- The commit cell of `(i, j)` with the reveal `R i j` goes to the reveal `R' i j` and back. Each
+other cell stays. -/
+def swapCommit : SetupQuery C → SetupQuery C
+  | .commit .seedGen i j r =>
+      .commit .seedGen i j (if r = R i j then R' i j else if r = R' i j then R i j else r)
   | q => q
 
-theorem swapCommit_commit (i j : C.Party) (r : List HashOutput) :
+theorem swapCommit_commit (i j : C.Party) (r : List Seed) :
     swapCommit R R' (.commit .seedGen i j r) =
       .commit .seedGen i j (if r = R i j then R' i j else if r = R' i j then R i j else r) := rfl
 
-theorem swapCommit_of_not {q : Query C} (hq : ∀ i j r, q ≠ .commit .seedGen i j r) : swapCommit R R' q = q := by
+theorem swapCommit_of_not {q : SetupQuery C} (hq : ∀ i j r, q ≠ .commit .seedGen i j r) :
+    swapCommit R R' q = q := by
   unfold swapCommit
   split
   · next i j r => exact absurd rfl (hq i j r)
   · rfl
 
-theorem swapCommit_swapCommit (q : Query C) : swapCommit R R' (swapCommit R R' q) = q := by
+theorem swapCommit_swapCommit (q : SetupQuery C) : swapCommit R R' (swapCommit R R' q) = q := by
   by_cases hq : ∃ i j r, q = .commit .seedGen i j r
   · obtain ⟨i, j, r, rfl⟩ := hq
     rw [swapCommit_commit, swapCommit_commit]
@@ -73,7 +91,7 @@ theorem swapCommit_swapCommit (q : Query C) : swapCommit R R' (swapCommit R R' q
   · push Not at hq
     rw [swapCommit_of_not R R' hq, swapCommit_of_not R R' hq]
 
-theorem swapCommit_of_eq {i j : C.Party} (h : R i j = R' i j) (r : List HashOutput) :
+theorem swapCommit_of_eq {i j : C.Party} (h : R i j = R' i j) (r : List Seed) :
     swapCommit R R' (.commit .seedGen i j r) = .commit .seedGen i j r := by
   rw [swapCommit_commit]
   congr 1
@@ -84,71 +102,166 @@ theorem swapCommit_of_eq {i j : C.Party} (h : R i j = R' i j) (r : List HashOutp
     · rw [ite_eq_left h₂, h₂, h]
     · rw [ite_eq_right h₂]
 
-theorem pairCell_swapCommit (D : C.Coalition) (q : Query C) : PairCell D (swapCommit R R' q) ↔ PairCell D q := by
+theorem pairCell_swapCommit (prims : Primitives hs C) (D : C.Coalition) (q : SetupQuery C) :
+    PairCell prims D (prims.setupCell (swapCommit R R' q)) ↔ PairCell prims D (prims.setupCell q) := by
+  have key : ∀ q', PairCell prims D (prims.setupCell q') ↔
+      ∃ i j r, i ∉ D.1 ∧ j ∉ D.1 ∧ q' = .commit .seedGen i j r := fun q' =>
+    ⟨fun ⟨i, j, r, hi, hj, h⟩ => ⟨i, j, r, hi, hj, prims.setupCell_injective h⟩,
+      fun ⟨i, j, r, hi, hj, h⟩ => ⟨i, j, r, hi, hj, h ▸ rfl⟩⟩
+  rw [key, key]
   by_cases hq : ∃ i j r, q = .commit .seedGen i j r
   · obtain ⟨i, j, r, rfl⟩ := hq
     rw [swapCommit_commit]
     constructor
     · rintro ⟨i', j', r', hi, hj, h⟩
-      simp only [Query.commit.injEq, true_and] at h
+      simp only [SetupQuery.commit.injEq, true_and] at h
       exact ⟨i, j, r, h.1 ▸ hi, h.2.1 ▸ hj, rfl⟩
     · rintro ⟨i', j', r', hi, hj, h⟩
-      simp only [Query.commit.injEq, true_and] at h
+      simp only [SetupQuery.commit.injEq, true_and] at h
       exact ⟨i, j, _, h.1 ▸ hi, h.2.1 ▸ hj, rfl⟩
   · push Not at hq
     rw [swapCommit_of_not R R' hq]
 
-/-- The cache `p` read through the map `σ`. -/
-def renameCache (σ : Query C → Query C) (p : HashCache C) : HashCache C := QueryCache.ofFn fun q => p (σ q)
-
-theorem renameCache_apply (σ : Query C → Query C) (p : HashCache C) (q : Query C) : renameCache σ p q = p (σ q) := by
-  simp [renameCache]
-
-theorem renameCache_empty (σ : Query C → Query C) : renameCache σ (∅ : HashCache C) = ∅ := by
-  refine QueryCache.ext fun q => ?_
-  simp [renameCache]
-
-theorem renameCache_cacheQuery (σ : Query C → Query C) (hσ : ∀ q, σ (σ q) = q) (p : HashCache C) (q : Query C)
-    (u : HashOutput) : renameCache σ (p.cacheQuery (σ q) u) = (renameCache σ p).cacheQuery q u := by
-  refine QueryCache.ext fun q' => ?_
-  rw [renameCache_apply]
-  by_cases h : q' = q
-  · subst h
-    simp
-  · have h' : σ q' ≠ σ q := fun e => h (by rw [← hσ q', e, hσ q])
-    rw [QueryCache.cacheQuery_of_ne _ _ h', QueryCache.cacheQuery_of_ne _ _ h, renameCache_apply]
-
 end Swap
+
+/-! ## The private cache through a map of the setup queries -/
+
+section Rename
+
+variable [DecidableEq ι] (prims : Primitives hs C) (σ : SetupQuery C → SetupQuery C)
+
+/-- The cache `p` read through the map `σ` of the setup queries. At the cell of a setup query `q` it
+holds the seed of the cell of `σ q`. Each other cell stays. -/
+def renameCache (p : hs.QueryCache) : hs.QueryCache :=
+  QueryCache.ofFn fun c => if h : ∃ q, prims.setupCell q = c then
+    h.choose_spec ▸ (p (prims.setupCell (σ h.choose))).map (reseed prims (σ h.choose) h.choose)
+  else p c
+
+omit [DecidableEq ι] in
+theorem renameCache_setupCell (p : hs.QueryCache) (q : SetupQuery C) :
+    renameCache prims σ p (prims.setupCell q) =
+      (p (prims.setupCell (σ q))).map (reseed prims (σ q) q) := by
+  have key : ∀ (q' : SetupQuery C) (e : prims.setupCell q' = prims.setupCell q),
+      (e ▸ (p (prims.setupCell (σ q'))).map (reseed prims (σ q') q') :
+        Option (hs.Range (prims.setupCell q))) =
+        (p (prims.setupCell (σ q))).map (reseed prims (σ q) q) := by
+    intro q' e
+    obtain rfl := prims.setupCell_injective e
+    rfl
+  simp only [renameCache, QueryCache.ofFn_apply]
+  split
+  · exact key _ _
+  · rename_i hn
+    exact absurd ⟨q, rfl⟩ hn
+
+omit [DecidableEq ι] in
+theorem renameCache_of_not (p : hs.QueryCache) {c : ι} (h : ∀ q, prims.setupCell q ≠ c) :
+    renameCache prims σ p c = p c := by
+  simp only [renameCache, QueryCache.ofFn_apply]
+  rw [dite_eq_right]
+  rintro ⟨q, hq⟩
+  exact absurd hq (h q)
+
+omit [DecidableEq ι] in
+theorem renameCache_empty : renameCache prims σ (∅ : hs.QueryCache) = ∅ := by
+  refine QueryCache.ext fun c => ?_
+  by_cases hc : ∃ q, prims.setupCell q = c
+  · obtain ⟨q, rfl⟩ := hc
+    rw [renameCache_setupCell]
+    rfl
+  · push Not at hc
+    rw [renameCache_of_not prims σ _ hc]
+
+theorem renameCache_cacheQuery (hσ : ∀ q, σ (σ q) = q) (p : hs.QueryCache) (q : SetupQuery C)
+    (u : hs.Range (prims.setupCell (σ q))) :
+    renameCache prims σ (p.cacheQuery (prims.setupCell (σ q)) u) =
+      (renameCache prims σ p).cacheQuery (prims.setupCell q) (reseed prims (σ q) q u) := by
+  refine QueryCache.ext fun c => ?_
+  by_cases hc : ∃ q', prims.setupCell q' = c
+  · obtain ⟨q', rfl⟩ := hc
+    rw [renameCache_setupCell]
+    by_cases h : q' = q
+    · subst h
+      simp
+    · have h' : prims.setupCell (σ q') ≠ prims.setupCell (σ q) := fun e =>
+        h (by rw [← hσ q', prims.setupCell_injective e, hσ q])
+      rw [QueryCache.cacheQuery_of_ne _ _ h',
+        QueryCache.cacheQuery_of_ne _ _ (prims.setupCell_injective.ne h), renameCache_setupCell]
+  · push Not at hc
+    rw [renameCache_of_not prims σ _ hc, QueryCache.cacheQuery_of_ne _ _ (Ne.symm (hc _)),
+      QueryCache.cacheQuery_of_ne _ _ (Ne.symm (hc _)), renameCache_of_not prims σ _ hc]
+
+end Rename
 
 /-! ## The private world through the swap -/
 
 section World
 
-variable (prims : Primitives) (D : C.Coalition) (X : Query C) (σ : Query C → Query C)
+variable [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] (prims : Primitives hs C)
+  (D : C.Coalition) (Y : ι) (σ : SetupQuery C → SetupQuery C)
+
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+/-- The rewrite of a free call of `H` at the cell of a setup query `q`. -/
+theorem cellRw_setupCell (q : SetupQuery C) :
+    cellRw prims σ (.inr (.inr (.inl (prims.setupCell q)))) = reseed prims (σ q) q <$>
+      (liftM (OracleSpec.query (spec := WorldSpec (RoSpec hs C))
+        (.inr (.inr (.inl (prims.setupCell (σ q)))))) : OracleComp (WorldSpec (RoSpec hs C)) _) := by
+  change free (liftComp (roCell prims σ (prims.setupCell q)) (LocalSpec hs C)) = _
+  rw [roCell_setupCell, liftComp_map]
+  unfold free
+  rw [simulateQ_map]
+  rw [show (simulateQ (fun t => query (spec := WorldSpec (RoSpec hs C)) (.inr t))
+      (liftComp (query (spec := RoSpec hs C) (.inl (prims.setupCell (σ q))) :
+        OracleComp (RoSpec hs C) _) (LocalSpec hs C))) =
+      (liftM (OracleSpec.query (spec := WorldSpec (RoSpec hs C))
+        (.inr (.inr (.inl (prims.setupCell (σ q)))))) :
+          OracleComp (WorldSpec (RoSpec hs C)) _) from free_liftComp_query _]
 
 /-- The state map that reads the private cache through `σ`. -/
-def renameState (s : PairState C) : PairState C := (s.1, renameCache σ s.2.1, s.2.2)
+def renameState (s : PairState hs C) : PairState hs C := (s.1, renameCache prims σ s.2.1, s.2.2)
 
-theorem pairWorld_rename (hσ : ∀ q, σ (σ q) = q) (hpair : ∀ q, PairCell D (σ q) ↔ PairCell D q)
-    (hfix : ∀ q, ¬ PairCell D q → σ q = q) (t : (WorldSpec C).Domain) (s : PairState C) :
-    (fun r => (r.1, renameState σ r.2)) <$> ((pairWorld prims D X ∘ₛ cellRw σ) t).run s =
-      (pairWorld prims D X t).run (renameState σ s) := by
-  rcases t with ((u | q | x) | p) | (u | q | x)
-  all_goals simp only [QueryImpl.apply_compose, cellRw, simulateQ_query, OracleQuery.cont_query,
-    OracleQuery.input_query, id_map]
-  all_goals try (simp only [pairWorld, renameState, StateT.run_mk, Functor.map_map]; done)
-  by_cases hq : PairCell D q
-  · rw [pairWorld_private prims D X ((hpair q).2 hq), pairWorld_private prims D X hq, Functor.map_map]
+theorem pairWorld_rename (hσ : ∀ q, σ (σ q) = q)
+    (hpair : ∀ q, PairCell prims D (prims.setupCell (σ q)) ↔ PairCell prims D (prims.setupCell q))
+    (hfix : ∀ q, ¬ PairCell prims D (prims.setupCell q) → σ q = q)
+    (t : (WorldSpec (RoSpec hs C)).Domain) (s : PairState hs C) :
+    (fun r => (r.1, renameState prims σ r.2)) <$> ((pairWorld prims D Y ∘ₛ cellRw prims σ) t).run s =ᵈ
+      (pairWorld prims D Y t).run (renameState prims σ s) := by
+  rcases t with ((u | q | x) | p) | (u | c | x)
+  all_goals try (rw [QueryImpl.apply_compose]
+                 change (fun r => (r.1, renameState prims σ r.2)) <$>
+                   (simulateQ (pairWorld prims D Y) (liftM (OracleSpec.query _))).run s =ᵈ _
+                 rw [simulateQ_spec_query]
+                 simp only [pairWorld, renameState, StateT.run_mk, Functor.map_map]
+                 exact EvalDistEq.refl _)
+  rw [QueryImpl.apply_compose]
+  by_cases hc : PairCell prims D c
+  · obtain ⟨i, j, r, hi, hj, rfl⟩ := hc
+    set q : SetupQuery C := .commit .seedGen i j r
+    have hq : PairCell prims D (prims.setupCell q) := ⟨i, j, r, hi, hj, rfl⟩
+    rw [cellRw_setupCell, simulateQ_map, simulateQ_spec_query, StateT.run_map, Functor.map_map,
+      pairWorld_private prims D ((hpair q).2 hq) Y, pairWorld_private prims D hq Y, Functor.map_map]
     simp only [renameState]
-    rw [randomOracle.run_eq, randomOracle.run_eq, renameCache_apply]
-    cases σ q |> s.2.1 with
-    | some v => simp
+    rw [randomOracle.run_eq, randomOracle.run_eq, renameCache_setupCell]
+    cases hv : s.2.1 (prims.setupCell (σ q)) with
+    | some v =>
+      simp only [Option.map_some, map_pure]
+      exact EvalDistEq.refl _
     | none =>
-      simp only [map_bind, map_pure]
-      refine bind_congr fun a => ?_
-      rw [renameCache_cacheQuery σ hσ]
-  · rw [hfix q hq, pairWorld_shared prims D X hq, pairWorld_shared prims D X hq, Functor.map_map]
-    rfl
+      simp only [Option.map_none, map_bind, map_pure, renameCache_cacheQuery prims σ hσ]
+      have e := (SampleableType.map_uniformSample_evalDistEq_of_bijective
+        ((prims.setupEquiv (σ q)).trans (prims.setupEquiv q).symm).bijective).bind_left
+          (fun v => (pure (v, s.1, (renameCache prims σ s.2.1).cacheQuery (prims.setupCell q) v,
+            s.2.2) : ProbComp _))
+      rw [bind_map_left] at e
+      exact e
+  · have hkeep : ∀ q, prims.setupCell q = c → σ q = q := fun q hq => hfix q (hq ▸ hc)
+    have e : cellRw prims σ (.inr (.inr (.inl c))) =
+        liftM (OracleSpec.query (spec := WorldSpec (RoSpec hs C)) (.inr (.inr (.inl c)))) := by
+      change free (liftComp (roCell prims σ c) (LocalSpec hs C)) = _
+      rw [roCell_of_keep prims σ c hkeep, free_liftComp_query]
+    rw [e, simulateQ_spec_query, pairWorld_shared prims D hc Y, pairWorld_shared prims D hc Y,
+      Functor.map_map]
+    exact EvalDistEq.refl _
 
 end World
 
@@ -156,41 +269,44 @@ end World
 
 section Runs
 
-variable {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
+variable [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] {E : Type} [Field E] [Fintype E]
+  [DecidableEq E] [Algebra Bit E]
 
 attribute [local instance] inhabitedField
 
-variable (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
+variable (prims : Primitives hs C) (K : Constants C E) (circuits : Circuits) (settings : Settings)
+  (runLimit : ℕ)
 
 /-- The middle run with the commit addresses of the shifted parts. -/
-def pairShiftRun (D : C.Coalition) (A : DkgTsigAdversary C E) (T : C.Term) (δ : {k // k ∈ C.holders T} → HashOutput) :
-    ProbComp Bool := do
-  let x ← (simulateQ (loggedWorld prims D) (dealtPrefix D A)).run ((∅, ∅), [])
-  let z ← (simulateQ (pairWorld prims D (hiddenInput (shiftBy T δ x.1.2.2) T))
-    (suffixAt K circuits settings runLimit ⟨true, fun _ => 0⟩ D A x.1 (commitAddress (shiftBy T δ x.1.2.2))
-      (termAddress D (shiftBy T δ x.1.2.2)))).run
-      (x.2, ∅, (x.2.1.1 (hiddenInput (shiftBy T δ x.1.2.2) T)).isSome)
+def pairShiftRun (D : C.Coalition) (A : Adversary (RoSpec hs C) C E) (T : C.Term)
+    (δ : {k // k ∈ C.holders T} → Seed) : ProbComp Bool := do
+  let x ← (simulateQ (loggedWorld prims D) (dealtPrefix A)).run ((∅, ∅), [])
+  let z ← (simulateQ (pairWorld prims D (prims.setupCell (hiddenInput (shiftBy T δ x.1.2.2) T)))
+    (suffixAt prims K circuits settings runLimit ⟨true, fun _ => 0⟩ D A x.1
+      (commitAddress (shiftBy T δ x.1.2.2)) (termAddress D (shiftBy T δ x.1.2.2)))).run
+      (x.2, ∅, (x.2.1.1 (prims.setupCell (hiddenInput (shiftBy T δ x.1.2.2) T))).isSome)
   pure z.2.2.2
 
-/-- The commit side with the middle run at the shifted commit addresses. For a term `T` with no corrupt
-holder and each shift `δ` of its holders, the touch at the shifted hidden cell in the run on the shifted
-parts has at most the probability of the touch in `pairShiftRun`. The two runs ask one program. They
-differ only in the commitments between honest operators, which the run on the shifted parts asks in
-the shared cache and `pairShiftRun` asks in the private cache. The bound is a mean over the run from the
-empty start. -/
+/-- For a term `T` with no corrupt holder and each shift `δ` of its holders, the touch at the
+shifted hidden cell in the run on the shifted parts has at most the probability of the touch in
+`pairShiftRun`. The two runs differ only in the cache that holds the honest commitments. -/
 def CommitShift : Prop :=
-  ∀ (D : C.Coalition) (A : DkgTsigAdversary C E) (T : C.Term) (δ : {k // k ∈ C.holders T} → HashOutput),
-    ¬ KnownTo D.1 T →
+  ∀ (D : C.Coalition) (A : Adversary (RoSpec hs C) C E) (T : C.Term)
+    (δ : {k // k ∈ C.holders T} → Seed), ¬ KnownTo D.1 T →
     Pr{let b ← shiftRun prims K circuits settings runLimit D A T δ}[b = true] ≤
       Pr{let b ← pairShiftRun prims K circuits settings runLimit D A T δ}[b = true]
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Field E] [Fintype E] [DecidableEq E]
+  [Algebra Bit E] in
 theorem revealTo_ne_nil (phase : Phase) (c : Parts C) (i j : C.Party) : revealTo phase c i j ≠ [] := by
   simp [revealTo]
 
-/-- The reveal of a sender to a receiver does not change under the shift of a term that one of them does
-not hold. -/
-theorem revealTo_shiftAll_of_not (T : C.Term) (c : C.Party → HashOutput) (parts : C.Party → Parts C) (k j : C.Party)
-    (h : k ∉ C.holders T ∨ j ∉ C.holders T) :
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Field E] [Fintype E] [DecidableEq E]
+  [Algebra Bit E] in
+/-- The reveal of a sender to a receiver does not change under the shift of a term that one of them
+does not hold. -/
+theorem revealTo_shiftAll_of_not (T : C.Term) (c : C.Party → Seed) (parts : C.Party → Parts C)
+    (k j : C.Party) (h : k ∉ C.holders T ∨ j ∉ C.holders T) :
     revealTo .seedGen (shiftAll T c parts k) k j = revealTo .seedGen (parts k) k j := by
   unfold revealTo
   rw [SeedNormal.shiftAll_parameter, SeedNormal.shiftAll_pair]
@@ -202,18 +318,19 @@ theorem revealTo_shiftAll_of_not (T : C.Term) (c : C.Party → HashOutput) (part
   · exact h hT'.2.1
   · exact h hT'.2.2
 
-omit [Fintype E] [DecidableEq E] in
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Fintype E] [DecidableEq E] in
 /-- The rewrite by the swap sends the suffix of `pairRun` to the suffix of `pairShiftRun`. -/
-theorem suffixAt_swap (D : C.Coalition) (A : DkgTsigAdversary C E) (x : PrefixOut C A.net.State) (T : C.Term)
-    (δ : {k // k ∈ C.holders T} → HashOutput) (hT : ¬ KnownTo D.1 T) :
-    simulateQ (cellRw (swapCommit (fun i j => revealTo .seedGen (x.2.2 i) i j)
+theorem suffixAt_swap (D : C.Coalition) (A : Adversary (RoSpec hs C) C E)
+    (x : PrefixOut hs C A.net.State) (T : C.Term) (δ : {k // k ∈ C.holders T} → Seed)
+    (hT : ¬ KnownTo D.1 T) :
+    simulateQ (cellRw prims (swapCommit (fun i j => revealTo .seedGen (x.2.2 i) i j)
         (fun i j => revealTo .seedGen (shiftBy T δ x.2.2 i) i j)))
-      (suffixAt K circuits settings runLimit ⟨true, fun _ => 0⟩ D A x (commitAddress x.2.2)
+      (suffixAt prims K circuits settings runLimit ⟨true, fun _ => 0⟩ D A x (commitAddress x.2.2)
         (termAddress D (shiftBy T δ x.2.2))) =
-      suffixAt K circuits settings runLimit ⟨true, fun _ => 0⟩ D A x (commitAddress (shiftBy T δ x.2.2))
-        (termAddress D (shiftBy T δ x.2.2)) := by
-  rw [suffixAt_cellRw K circuits settings runLimit _ D A x _ _ (fun i inbox k hk => ?_) (fun l => rfl) (fun l => rfl)
-    (fun l => rfl) (fun q hq => ?_)]
+      suffixAt prims K circuits settings runLimit ⟨true, fun _ => 0⟩ D A x
+        (commitAddress (shiftBy T δ x.2.2)) (termAddress D (shiftBy T δ x.2.2)) := by
+  rw [suffixAt_cellRw prims K circuits settings runLimit _ D A x _ _ (fun i inbox k hk => ?_)
+    (fun l => rfl) (fun l => rfl) (fun l => rfl) (fun q hq => ?_)]
   · congr 1
     funext a b
     simp only [commitAddress, swapCommit_commit, ite_true]
@@ -229,12 +346,14 @@ theorem suffixAt_swap (D : C.Coalition) (A : DkgTsigAdversary C E) (x : PrefixOu
     subst e
     simp [isSeedGenQuery] at hq
 
-omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Field E] [Fintype E] [DecidableEq E]
+  [Algebra Bit E] in
 /-- The swap keeps each cell that is no commitment cell between two honest operators. -/
 theorem swapCommit_fix (D : C.Coalition) (parts : C.Party → Parts C) (T : C.Term)
-    (δ : {k // k ∈ C.holders T} → HashOutput) (hT : ¬ KnownTo D.1 T) (q : Query C) (hq : ¬ PairCell D q) :
-    swapCommit (fun i j => revealTo .seedGen (parts i) i j) (fun i j => revealTo .seedGen (shiftBy T δ parts i) i j) q =
-      q := by
+    (δ : {k // k ∈ C.holders T} → Seed) (hT : ¬ KnownTo D.1 T) (q : SetupQuery C)
+    (hq : ¬ PairCell prims D (prims.setupCell q)) :
+    swapCommit (fun i j => revealTo .seedGen (parts i) i j)
+      (fun i j => revealTo .seedGen (shiftBy T δ parts i) i j) q = q := by
   by_cases hc : ∃ i j r, q = .commit .seedGen i j r
   · obtain ⟨i, j, r, rfl⟩ := hc
     refine swapCommit_of_eq _ _ ?_ _
@@ -249,28 +368,31 @@ theorem swapCommit_fix (D : C.Coalition) (parts : C.Party → Parts C) (T : C.Te
 
 omit [Fintype E] [DecidableEq E] in
 /-- `pairShiftRun` and `pairRun` have one law of the flag. -/
-theorem pairShiftRun_eq (D : C.Coalition) (A : DkgTsigAdversary C E) (T : C.Term)
-    (δ : {k // k ∈ C.holders T} → HashOutput) (hT : ¬ KnownTo D.1 T) :
+theorem pairShiftRun_eq (D : C.Coalition) (A : Adversary (RoSpec hs C) C E) (T : C.Term)
+    (δ : {k // k ∈ C.holders T} → Seed) (hT : ¬ KnownTo D.1 T) :
     Pr{let b ← pairShiftRun prims K circuits settings runLimit D A T δ}[b = true] =
       Pr{let b ← pairRun prims K circuits settings runLimit D A T δ}[b = true] := by
   unfold pairShiftRun pairRun
   rw [DkgSecurityProof.prEvent_bind_wp, DkgSecurityProof.prEvent_bind_wp]
   refine congrArg _ (funext fun x => ?_)
   simp only [bind_pure_comp, prEvent_map]
-  rw [← suffixAt_swap K circuits settings runLimit D A x.1 T δ hT, ← QueryImpl.simulateQ_compose]
+  rw [← suffixAt_swap prims K circuits settings runLimit D A x.1 T δ hT,
+    ← QueryImpl.simulateQ_compose]
   set σ := swapCommit (fun i j => revealTo .seedGen (x.1.2.2 i) i j)
     (fun i j => revealTo .seedGen (shiftBy T δ x.1.2.2 i) i j)
-  have h := run_map_state _ _ (renameState σ)
-    (pairWorld_rename prims D (hiddenInput (shiftBy T δ x.1.2.2) T) σ (swapCommit_swapCommit _ _)
-      (pairCell_swapCommit _ _ D) (swapCommit_fix D x.1.2.2 T δ hT))
-    (suffixAt K circuits settings runLimit ⟨true, fun _ => 0⟩ D A x.1 (commitAddress x.1.2.2)
+  have h := run_map_state_evalDist _ _ (renameState prims σ)
+    (pairWorld_rename prims D (prims.setupCell (hiddenInput (shiftBy T δ x.1.2.2) T)) σ
+      (swapCommit_swapCommit _ _) (pairCell_swapCommit _ _ prims D)
+      (swapCommit_fix prims D x.1.2.2 T δ hT))
+    (suffixAt prims K circuits settings runLimit ⟨true, fun _ => 0⟩ D A x.1 (commitAddress x.1.2.2)
       (termAddress D (shiftBy T δ x.1.2.2)))
-    (x.2, ∅, (x.2.1.1 (hiddenInput (shiftBy T δ x.1.2.2) T)).isSome)
-  have e : renameState σ ((x.2, ∅, (x.2.1.1 (hiddenInput (shiftBy T δ x.1.2.2) T)).isSome) : PairState C) =
-      (x.2, ∅, (x.2.1.1 (hiddenInput (shiftBy T δ x.1.2.2) T)).isSome) := by
+    (x.2, ∅, (x.2.1.1 (prims.setupCell (hiddenInput (shiftBy T δ x.1.2.2) T))).isSome)
+  have e : renameState prims σ ((x.2, ∅,
+      (x.2.1.1 (prims.setupCell (hiddenInput (shiftBy T δ x.1.2.2) T))).isSome) : PairState hs C) =
+      (x.2, ∅, (x.2.1.1 (prims.setupCell (hiddenInput (shiftBy T δ x.1.2.2) T))).isSome) := by
     simp only [renameState, renameCache_empty]
   rw [e] at h
-  rw [← h, prEvent_map]
+  rw [← h.prEvent_eq, prEvent_map]
   rfl
 
 omit [Fintype E] [DecidableEq E] in

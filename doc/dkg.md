@@ -890,7 +890,7 @@ The seed generation and each whole run of a tree end with one vote on an assumed
 - With the broadcast channel, all honest operators commit the same result or all abort, unless $H$ collides.
 - All operators of a ceremony must run the same version of the code. Two versions with different vote contents give different votes, so the ceremony aborts at the vote.
 - The proof of concept has no broadcast channel and no clock for its rounds, and no proof covers that.
-- The Lean claims have the vote, with the differences of rows B24 to B30 of [`formal/doc/differences.md`](../formal/doc/differences.md).
+- The Lean claims have the vote, with the differences of rows B24 to B27 and B30 of [`formal/doc/differences.md`](../formal/doc/differences.md).
 
 #### Retry
 

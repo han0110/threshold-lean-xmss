@@ -1,22 +1,28 @@
-import ThresholdLeanXmssDkg.Proofs.Correctness.Game
-import ThresholdLeanXmssDkg.Proofs.SeedGenAlias
-import ThresholdLeanXmssDkg.Proofs.Correctness.VoteSupport
+module
+
+public import ThresholdLeanXmssDkg.Proofs.Correctness.Game
+public import ThresholdLeanXmssDkg.Proofs.SeedGen.SeedGenAlias
+public import ThresholdLeanXmssDkg.Proofs.Correctness.VoteSupport
 
 /-!
 # The hops of the flag and of the seeds
 
-`flagFirstHop` proves `FlagFirstHopW`. When the flag of `dkgTreeGame` is set, `firstRunWith` has a
-first bad record (`FlagRecorded`), for each readiness test. The converse does not hold, because a start
-that is not ready makes a record while the flag stays false. `seedsHop` proves `SeedsHopW`. The seeds
-differ after the seed generation with probability at most `seedGenHashError C q`.
+`flagFirstHop` proves `FlagFirstHopW`.
+When the flag of `dkgTreeGame` is set, `firstRunWith` has a first bad record, for each readiness
+test.
+`seedsHop` proves `SeedsHopW`.
+The seeds differ after the seed generation with probability at most `seedGenHashError C q`.
 -/
 
-section
-open ThresholdLeanXmss
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity SeedHitProof
+open OracleComp OracleSpec ThresholdLeanXmss ThresholdLeanXmss.Dkg
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open ENNReal
+
+section
 
 noncomputable section
 
@@ -24,38 +30,41 @@ namespace ThresholdLeanXmssSecurity.DkgCorrectnessProof
 
 attribute [local instance] Classical.propDecidable
 
-variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
 
 attribute [local instance] inhabitedField
 
-variable (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
+variable (prims : Primitives hs C) (K : Constants C E) (circuits : Circuits) (settings : Settings)
+    (runLimit : ℕ)
 
 /-! ## The relation of the two games -/
 
 /-- The record of the first bad event is set when the flag is set. -/
-def FlagRecorded {σ : Type} (s : FirstState C σ) : Prop := s.real.flag = true → s.first ≠ none
+def FlagRecorded {σ : Type} (s : FirstState hs C σ) : Prop := s.real.flag = true → s.first ≠ none
 
-/-- `y` is `x` with the record, from the state `s`. The real state of `y` has the law of the state
-of `x` under `streamWorld`, and `y` keeps `FlagRecorded`. -/
-def TracksAt (D : C.Coalition) {σ α : Type} (x : RealM C σ α) (y : FirstM C σ α) (s : FirstState C σ) : Prop :=
+/-- `y` is `x` with the record, from the state `s`.
+The real state of `y` has the law of the state of `x` under `streamWorld`, and `y` keeps
+`FlagRecorded`. -/
+def TracksAt (D : C.Coalition) {σ α : Type} (x : WorldM hs C σ α) (y : FirstM hs C σ α)
+    (s : FirstState hs C σ) : Prop :=
   simulateQ (streamWorld prims D) (x.run s.real) = (fun r => (r.1, r.2.real)) <$> y.run s ∧
     ∀ w, FlagRecorded s → ∀ z ∈ support ((y.run s).run w), FlagRecorded z.1.2
 
 /-- `y` is `x` with the record, from each state. -/
-def Tracks (D : C.Coalition) {σ α : Type} (x : RealM C σ α) (y : FirstM C σ α) : Prop :=
+def Tracks (D : C.Coalition) {σ α : Type} (x : WorldM hs C σ α) (y : FirstM hs C σ α) : Prop :=
   ∀ s, TracksAt prims D x y s
 
-omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
 theorem tracks_pure (D : C.Coalition) {σ α : Type} (a : α) :
-    Tracks (C := C) prims D (pure a : RealM C σ α) (pure a) := by
+    Tracks prims D (pure a : WorldM hs C σ α) (pure a) := by
   intro s
   refine ⟨by simp, fun w hs z hz => ?_⟩
   simp at hz
   rw [hz]
   exact hs
 
-theorem tracks_bind (D : C.Coalition) {σ α β : Type} {x : RealM C σ α} {y : FirstM C σ α}
-    {f : α → RealM C σ β} {g : α → FirstM C σ β} (hxy : Tracks prims D x y)
+theorem tracks_bind (D : C.Coalition) {σ α β : Type} {x : WorldM hs C σ α} {y : FirstM hs C σ α}
+    {f : α → WorldM hs C σ β} {g : α → FirstM hs C σ β} (hxy : Tracks prims D x y)
     (hfg : ∀ a, Tracks prims D (f a) (g a)) : Tracks prims D (x >>= f) (y >>= g) := by
   intro s
   constructor
@@ -68,46 +77,57 @@ theorem tracks_bind (D : C.Coalition) {σ α β : Type} {x : RealM C σ α} {y :
     obtain ⟨u, hu, hz⟩ := hz
     exact (hfg u.1.1 u.1.2).2 u.2 ((hxy s).2 w hs u hu) z hz
 
-theorem tracks_lift (D : C.Coalition) {σ α : Type} (oa : OracleComp (WorldSpec C) α) :
-    Tracks prims D (StateT.lift oa : RealM C σ α) (inStream prims D oa) := by
+theorem tracks_lift (D : C.Coalition) {σ α : Type} (oa : OracleComp (WorldSpec (RoSpec hs C)) α) :
+    Tracks prims D (StateT.lift oa : WorldM hs C σ α) (inStream prims D oa) := by
   intro s
   refine ⟨by simp [inStream], fun w hs z hz => ?_⟩
-  simp only [inStream, StateT.run_lift, StateT.run_bind, StateT.run_pure, support_bind, support_pure,
-    Set.mem_iUnion, Set.mem_singleton_iff] at hz
+  simp only [inStream, StateT.run_lift, StateT.run_bind, StateT.run_pure, support_bind,
+    support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hz
   obtain ⟨u, -, rfl⟩ := hz
   exact hs
 
-theorem tracks_get_bind (D : C.Coalition) {σ α : Type} {f : RealState C σ → RealM C σ α}
-    {g : FirstState C σ → FirstM C σ α} (h : ∀ s, TracksAt prims D (f s.real) (g s) s) :
+theorem tracks_get_bind (D : C.Coalition) {σ α : Type} {f : RealState C σ → WorldM hs C σ α}
+    {g : FirstState hs C σ → FirstM hs C σ α} (h : ∀ s, TracksAt prims D (f s.real) (g s) s) :
     Tracks prims D (get >>= f) (get >>= g) := by
   intro s
   simpa [TracksAt] using h s
 
-omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
 theorem tracks_map_get (D : C.Coalition) {σ α : Type} (f : RealState C σ → α) :
-    Tracks prims D (f <$> (get : RealM C σ _)) ((fun s => f s.real) <$> (get : FirstM C σ _)) := by
+    Tracks prims D (f <$> (get : WorldM hs C σ _))
+      ((fun s => f s.real) <$> (get : FirstM hs C σ _)) := by
   rw [map_eq_bind_pure_comp, map_eq_bind_pure_comp]
   exact tracks_get_bind prims D fun s => tracks_pure prims D _ s
+
+theorem tracks_modify (D : C.Coalition) {σ : Type} (f : RealState C σ → RealState C σ)
+    (g : FirstState hs C σ → FirstState hs C σ) (real : ∀ s, (g s).real = f s.real)
+    (recorded : ∀ s, FlagRecorded s → FlagRecorded (g s)) :
+    Tracks prims D (modify f : WorldM hs C σ Unit) (modify g) := by
+  intro s
+  refine ⟨by simp [real], fun w hs z hz => ?_⟩
+  simp only [StateT.run_modify, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
+  rw [hz]
+  exact recorded s hs
 
 /-! ## The runs of a tree -/
 
 omit [Fintype E] [DecidableEq E] in
-theorem tracks_treeRun (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpty)
-    (ready : RealState C net.State → StreamState C → Prop) (tree : Tree) :
-    Tracks prims D (treeRun K circuits settings (wrongOutput D) D net tree)
+theorem tracks_treeRun (D : C.Coalition) (net : NetAdversary (RoSpec hs C) C E)
+    (ready : RealState C net.State → StreamState hs C → Prop) (tree : Tree) :
+    Tracks prims D (treeRun worldRoles prims.hash circuits settings D
+        (treeProgram prims.hash K circuits settings) net (wrongOutput prims.hash.toHash D) tree)
       (firstTreeRunWith prims K circuits settings D net ready tree) := by
   intro s
   constructor
   · simp [treeRun, firstTreeRunWith, firstTreeRunOf, streamTreeRun, inStream]
   · intro w hs z hz
-    simp only [firstTreeRunWith, firstTreeRunOf, inStream, StateT.run_bind, StateT.run_get, pure_bind,
-      StateT.run_lift, bind_assoc, StateT.run_set, StateT.run_pure, mem_support_bind_iff, support_pure,
-      Set.mem_singleton_iff] at hz
+    simp only [firstTreeRunWith, firstTreeRunOf, inStream, StateT.run_bind, StateT.run_get,
+      pure_bind, StateT.run_lift, bind_assoc, StateT.run_set, StateT.run_pure,
+      mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hz
     obtain ⟨x, -, y, hy, rfl⟩ := hz
-    have hsplit := Vote.voteRound_split_run worldRoles D net x.1.1.1 x.1.1.2 (treeVote tree) (streamWorld prims D)
-      x.2 y hy
+    have hsplit := Vote.voteRound_split_run worldRoles D net x.1.1.1 x.1.1.2
+      (treeVote prims.hash tree) (streamWorld prims D) x.2 y hy
     intro hflag
-    simp only [hsplit, Bool.or_false, Bool.or_eq_true] at hflag
+    simp only [afterRun, hsplit, Bool.or_false, Bool.or_eq_true] at hflag
     rcases hflag with hflag | hbad
     · cases hfirst : s.first with
       | none => exact absurd hfirst (hs hflag)
@@ -115,9 +135,11 @@ theorem tracks_treeRun (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpty
     · simp [hbad]
 
 omit [Fintype E] [DecidableEq E] in
-theorem tracks_treeRuns (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpty)
-    (ready : RealState C net.State → StreamState C → Prop) (tree : Tree) (count : ℕ) :
-    Tracks prims D (treeRuns K circuits settings runLimit (wrongOutput D) D net tree count)
+theorem tracks_treeRuns (D : C.Coalition) (net : NetAdversary (RoSpec hs C) C E)
+    (ready : RealState C net.State → StreamState hs C → Prop) (tree : Tree) (count : ℕ) :
+    Tracks prims D (treeRuns worldRoles prims.hash circuits settings D runLimit
+        (treeProgram prims.hash K circuits settings) net (wrongOutput prims.hash.toHash D) tree
+        count)
       (firstTreeRunsWith prims K circuits settings runLimit D net ready tree count) := by
   induction count with
   | zero => exact tracks_pure prims D ()
@@ -125,259 +147,128 @@ theorem tracks_treeRuns (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpt
     refine tracks_get_bind prims D fun s => ?_
     by_cases h : mayRun runLimit D s.real tree
     · simp only [h, ↓reduceIte]
-      exact tracks_bind prims D (tracks_treeRun prims K circuits settings D net ready tree) (fun _ => ih) s
+      exact tracks_bind prims D (tracks_treeRun prims K circuits settings D net ready tree)
+        (fun _ => ih) s
     · simp only [h, ↓reduceIte]
       exact tracks_pure prims D () s
 
-/-! ## The computations of the world as monad maps -/
-
-/-- A computation of the world on the real state. It keeps the state. -/
-def realHom (σ : Type) : OracleComp (WorldSpec C) →ᵐ RealM C σ where
-  toFun _ oa := StateT.lift oa
-  toFun_pure' a := by ext; simp
-  toFun_bind' _ _ := by ext; simp
-
-/-- A computation of the world on the state of `firstRunWith`, answered by `streamWorld`. -/
-def firstHom (D : C.Coalition) (σ : Type) : OracleComp (WorldSpec C) →ᵐ FirstM C σ where
-  toFun _ oa := inStream prims D oa
-  toFun_pure' a := by ext; simp [inStream]
-  toFun_bind' _ _ := by ext; simp [inStream]
-
-theorem hmap_dealtWith_hom {m n : Type → Type} [Monad m] [Monad n] [LawfulMonad m] [LawfulMonad n]
-    (h : m →ᵐ n) (lift : ∀ {β : Type}, OracleComp (RoSpec C) β → m β) (parameter : PublicParameter)
-    (keys : C.Party → Keys C) (top : TopTree) (value : Point → m Digest) :
-    Dealt.hmap h (dealtWith lift parameter keys top value) =
-      dealtWith (fun oa => h (lift oa)) parameter keys top (fun x => h (value x)) := by
-  unfold Dealt.hmap dealtWith
-  congr 1
-  funext b
-  rw [hom_map, hom_referenceTree]
-
-theorem hom_operatorAnswer {m n : Type → Type} [Monad m] [Monad n] [LawfulMonad m] [LawfulMonad n]
-    (h : m →ᵐ n) (lift : ∀ {β : Type}, OracleComp (RoSpec C) β → m β) (value : Point → m Digest)
-    (operator : OperatorState C) (e : KeyIndex) (q : TsigQuery C) (st : TsigState C) :
-    h ((operatorAnswer lift value operator e q).run st) =
-      (operatorAnswer (fun oa => h (lift oa)) (fun x => h (value x)) operator e q).run st := by
-  unfold operatorAnswer
-  split
-  · rw [ownAnswer_run, ownAnswer_run, hom_tsigOracles, hmap_dealtWith_hom]
-  · simp
-
-theorem hom_honestSignature {m n : Type → Type} [Monad m] [Monad n] [LawfulMonad m] [LawfulMonad n]
-    (h : m →ᵐ n) (lift : ∀ {β : Type}, OracleComp (RoSpec C) β → m β) (dealt : Dealt C m) (e : KeyIndex)
-    (message : Message) :
-    h (honestSignature lift dealt e message) =
-      honestSignature (fun oa => h (lift oa)) (Dealt.hmap h dealt) e message := by
-  unfold honestSignature
-  rw [MonadHom.mmap_bind]
-  congr 1
-  funext tree
-  rcases tree with _ | tree
-  · exact h.toFun_pure' _
-  · simp only [MonadHom.mmap_bind]
-    congr 1
-    funext ρ
-    congr 1
-    funext r
-    rcases r with _ | ⟨randomness, encoding⟩
-    · exact h.toFun_pure' _
-    · simp only [MonadHom.mmap_bind, hom_sequenceFin, MonadHom.mmap_pure]
-      congr 2
-      funext l
-      split <;> simp [Dealt.hmap]
-
-theorem hom_forgeryWins {m n : Type → Type} [Monad m] [Monad n] [LawfulMonad m] [LawfulMonad n]
-    (h : m →ᵐ n) (lift : ∀ {β : Type}, OracleComp (RoSpec C) β → m β) (dealt : Dealt C m) (st : TsigState C)
-    (forgery : Forgery) :
-    h (forgeryWins lift dealt st forgery) = forgeryWins (fun oa => h (lift oa)) (Dealt.hmap h dealt) st forgery := by
-  unfold forgeryWins
-  simp only [MonadHom.mmap_bind]
-  congr 1
-  funext verified
-  split_ifs
-  · simp
-  · simp [hom_honestSignature]
-
-/-- `canonicalDealt` in the world. -/
-def worldDealt (D : C.Coalition) (operators : C.Party → OperatorState C) (parameter : PublicParameter)
-    (top : TopTree) : Dealt C (OracleComp (WorldSpec C)) :=
-  { dealtWith (m := OracleComp (WorldSpec C)) (fun oa => free (liftComp oa _)) parameter
-      (fun i => ((operators i).keys).getD noKeys) top
-      (fun x => free (liftComp (prfValue (gameSeeds D fun i => (operators i).keys) x) _)) with
-    bottom := fun b => pure (heldBottom D operators b) }
-
-/-- The win test on the real state is a computation of the world. It keeps the real state. -/
-theorem forgeryWins_canonicalDealt (D : C.Coalition) {σ : Type} (operators : C.Party → OperatorState C)
-    (parameter : PublicParameter) (top : TopTree) (st : TsigState C) (forgery : Forgery) :
-    forgeryWins (m := RealM C σ) realLift (canonicalDealt D operators parameter top) st forgery =
-      realHom σ (forgeryWins (fun oa => free (liftComp oa _)) (worldDealt D operators parameter top) st forgery) := by
-  rw [hom_forgeryWins]
-  have : Dealt.hmap (realHom σ) (worldDealt D operators parameter top) = canonicalDealt D operators parameter top := by
-    unfold Dealt.hmap worldDealt canonicalDealt
-    congr 1
-  rw [this]
-  rfl
-
 /-! ## The signing phase -/
 
-theorem tracks_modify (D : C.Coalition) {σ : Type} (f : RealState C σ → RealState C σ)
-    (g : FirstState C σ → FirstState C σ) (real : ∀ s, (g s).real = f s.real)
-    (recorded : ∀ s, FlagRecorded s → FlagRecorded (g s)) :
-    Tracks prims D (modify f : RealM C σ Unit) (modify g) := by
-  intro s
-  refine ⟨by simp [real], fun w hs z hz => ?_⟩
-  simp only [StateT.run_modify, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-  rw [hz]
-  exact recorded s hs
-
-/-- `y` is `x` with the record, from each state of the signing game. -/
-def TracksSign (D : C.Coalition) {σ α : Type} (x : StateT (TsigState C) (RealM C σ) α)
-    (y : StateT (TsigState C) (FirstM C σ) α) : Prop :=
-  ∀ st, Tracks prims D (x.run st) (y.run st)
-
-theorem tracksSign_pure (D : C.Coalition) {σ α : Type} (a : α) :
-    TracksSign (C := C) prims D (pure a : StateT (TsigState C) (RealM C σ) α) (pure a) :=
-  fun _ => tracks_pure prims D _
-
-theorem tracksSign_bind (D : C.Coalition) {σ α β : Type} {x : StateT (TsigState C) (RealM C σ) α}
-    {y : StateT (TsigState C) (FirstM C σ) α} {f : α → StateT (TsigState C) (RealM C σ) β}
-    {g : α → StateT (TsigState C) (FirstM C σ) β} (hxy : TracksSign prims D x y)
-    (hfg : ∀ a, TracksSign prims D (f a) (g a)) : TracksSign prims D (x >>= f) (y >>= g) := fun st =>
-  tracks_bind prims D (hxy st) fun r => hfg r.1 r.2
-
-theorem tracksSign_lift (D : C.Coalition) {σ α : Type} {x : RealM C σ α} {y : FirstM C σ α}
-    (hxy : Tracks prims D x y) :
-    TracksSign prims D (StateT.lift x : StateT (TsigState C) (RealM C σ) α) (StateT.lift y) := fun _ =>
-  tracks_bind prims D hxy fun _ => tracks_pure prims D _
-
-theorem tracksSign_get_bind (D : C.Coalition) {σ α : Type}
-    {f : RealState C σ → StateT (TsigState C) (RealM C σ) α}
-    {g : FirstState C σ → StateT (TsigState C) (FirstM C σ) α}
-    (h : ∀ s st, TracksAt prims D ((f s.real).run st) ((g s).run st) s) :
-    TracksSign prims D (StateT.lift get >>= f) (StateT.lift get >>= g) := by
-  intro st s
-  simpa [TracksAt] using h s st
-
-/-- A run of an oracle program keeps `TracksSign` when each oracle keeps it. -/
-theorem tracksSign_simulateQ (D : C.Coalition) {σ ι α : Type} {spec : OracleSpec ι}
-    (implx : QueryImpl spec (StateT (TsigState C) (RealM C σ)))
-    (imply : QueryImpl spec (StateT (TsigState C) (FirstM C σ)))
-    (h : ∀ t, TracksSign prims D (implx t) (imply t)) (oa : OracleComp spec α) :
-    TracksSign prims D (simulateQ implx oa) (simulateQ imply oa) := by
+/-- A run of an oracle program keeps `Tracks` when each oracle keeps it. -/
+theorem tracks_simulateQ (D : C.Coalition) {σ κ α : Type} {spec : OracleSpec κ}
+    (implx : QueryImpl spec (WorldM hs C σ)) (imply : QueryImpl spec (FirstM hs C σ))
+    (h : ∀ t, Tracks prims D (implx t) (imply t)) (oa : OracleComp spec α) :
+    Tracks prims D (simulateQ implx oa) (simulateQ imply oa) := by
   induction oa using OracleComp.inductionOn with
-  | pure a => simpa using tracksSign_pure prims D a
+  | pure a => simpa using tracks_pure prims D a
   | query_bind t k ih =>
     simp only [simulateQ_bind, simulateQ_query]
-    exact tracksSign_bind prims D (by simpa using h t) ih
+    exact tracks_bind prims D (by simpa using h t) ih
 
 omit [Fintype E] [DecidableEq E] in
-theorem tracks_treeRequest (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpty)
-    (ready : RealState C net.State → StreamState C → Prop) (b : Fin (2 ^ layerHeight)) :
-    Tracks prims D (treeRequest K circuits settings runLimit (wrongOutput D) D net b)
+theorem tracks_treeRequest (D : C.Coalition) (net : NetAdversary (RoSpec hs C) C E)
+    (ready : RealState C net.State → StreamState hs C → Prop) (b : Fin (2 ^ LAYER_HEIGHT)) :
+    Tracks prims D (treeRequest worldRoles prims.hash circuits settings D runLimit
+        (treeProgram prims.hash K circuits settings) net (wrongOutput prims.hash.toHash D) b)
       (firstTreeRequestWith prims K circuits settings runLimit D net ready b) := by
-  refine tracks_bind prims D (tracks_treeRuns prims K circuits settings runLimit D net ready _ 1) fun _ => ?_
+  refine tracks_bind prims D (tracks_treeRuns prims K circuits settings runLimit D net ready _ 1)
+    fun _ => ?_
   refine tracks_get_bind prims D fun s => ?_
   rcases heldBottom D s.real.operators b with _ | tree
   · exact tracks_pure prims D _ s
   · exact tracks_bind prims D (tracks_lift prims D _) (fun _ => tracks_pure prims D _) s
 
-theorem tracksSign_signRequest (D : C.Coalition) {σ : Type} (i : C.Party) (e : KeyIndex) (q : TsigQuery C) :
-    TracksSign prims D (signRequest D (σ := σ) i e q) (firstSignRequest prims D i e q) := by
-  refine tracksSign_bind prims D (tracksSign_lift prims D (tracks_modify prims D _ _ (fun _ => rfl)
-    fun s hs => hs)) fun _ => ?_
-  refine tracksSign_get_bind prims D fun s st => ?_
-  have key := tracks_lift prims D (σ := σ) ((operatorAnswer (m := OracleComp (WorldSpec C))
-    (fun oa => free (liftComp oa _)) (fun x => free (liftComp (prfValue (gameSeeds D fun j =>
-      (s.real.operators j).keys) x) _)) (s.real.operators i) e q).run st) s
-  rw [show StateT.lift _ = realHom σ _ from rfl, show inStream prims D _ = firstHom prims D σ _ from rfl,
-    hom_operatorAnswer, hom_operatorAnswer] at key
-  exact key
+theorem tracks_signRequest (D : C.Coalition) {σ : Type} (i : C.Party) (leafIndex : LeafIndex)
+    (request : Tsig.Request C) :
+    Tracks prims D (signRequest worldRoles prims.hash D (σ := σ) i leafIndex request)
+      (firstSignRequest prims D i leafIndex request) := by
+  refine tracks_bind prims D (tracks_modify prims D _ _ (fun _ => rfl) fun s hs => hs) fun _ => ?_
+  refine tracks_get_bind prims D fun s => ⟨?_, fun w hs z hz => ?_⟩
+  · simp [firstLift, inStream]
+  · simp only [firstLift, inStream, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind,
+      StateT.run_set, StateT.run_pure, mem_support_bind_iff, support_pure,
+      Set.mem_singleton_iff] at hz
+    obtain ⟨x, -, rfl⟩ := hz
+    exact hs
 
 omit [Fintype E] [DecidableEq E] in
-theorem tracksSign_oracles (D : C.Coalition) (A : DkgTsigAdversary C E)
-    (ready : RealState C A.net.State → StreamState C → Prop) (q : TsigQuery C) :
-    TracksSign prims D (realOracles K circuits settings runLimit (wrongOutput D) D A q)
-      (firstOraclesWith prims K circuits settings runLimit D A ready q) := by
-  rcases q with i | b | ⟨i, J, e, message⟩ | ⟨i, J, e, message, parts⟩
-  · exact tracksSign_pure prims D _
-  · exact tracksSign_lift prims D (tracks_treeRequest prims K circuits settings runLimit D A.net ready b)
-  · exact tracksSign_signRequest prims D i e _
-  · exact tracksSign_signRequest prims D i e _
+theorem tracks_oracles (D : C.Coalition) (net : NetAdversary (RoSpec hs C) C E)
+    (ready : RealState C net.State → StreamState hs C → Prop) (request : Tsig.Request C) :
+    Tracks prims D (realOracles worldRoles prims.hash circuits settings D runLimit
+        (treeProgram prims.hash K circuits settings) net (wrongOutput prims.hash.toHash D) request)
+      (firstOraclesOf prims runLimit D net (streamTreeRun prims K circuits settings D net) ready
+        request) := by
+  rcases request with i | b | ⟨i, J, e, message⟩ | ⟨i, J, e, message, parts⟩
+  · exact tracks_pure prims D _
+  · exact tracks_treeRequest prims K circuits settings runLimit D net ready b
+  · exact tracks_signRequest prims D i e _
+  · exact tracks_signRequest prims D i e _
 
 omit [Fintype E] [DecidableEq E] in
-/-- The run of `A.forge` in `dkgSigning` and in `firstSigningWith`. -/
-theorem tracksSign_forge (D : C.Coalition) (A : DkgTsigAdversary C E)
-    (ready : RealState C A.net.State → StreamState C → Prop) (pk : PublicKey) (top : TopTree) :
-    TracksSign prims D
-      (simulateQ ((fun t => StateT.lift (StateT.lift (worldRoles.adversary (OracleComp.lift (OracleSpec.query t))))
-          : QueryImpl (LocalSpec C) (StateT (TsigState C) (RealM C A.net.State))) +
-        (realOracles K circuits settings runLimit (wrongOutput D) D A +
-          (fun q => match q with
-            | .read => StateT.lift ((·.adversary) <$> (get : RealM C A.net.State _))
-            | .write state => StateT.lift (modify fun s : RealState C A.net.State => { s with adversary := state })
-            : QueryImpl (StateSpec A.net.State) (StateT (TsigState C) (RealM C A.net.State)))))
-        (A.forge pk top))
-      (simulateQ ((fun t => StateT.lift (inStream prims D (worldRoles.adversary (OracleComp.lift (OracleSpec.query t))))
-          : QueryImpl (LocalSpec C) (StateT (TsigState C) (FirstM C A.net.State))) +
-        (firstOraclesWith prims K circuits settings runLimit D A ready +
-          (fun q => match q with
-            | .read => StateT.lift ((·.real.adversary) <$> (get : FirstM C A.net.State _))
-            | .write state => StateT.lift (modify fun s : FirstState C A.net.State =>
-                { s with real := { s.real with adversary := state } })
-            : QueryImpl (StateSpec A.net.State) (StateT (TsigState C) (FirstM C A.net.State)))))
-        (A.forge pk top)) := by
-  refine tracksSign_simulateQ prims D _ _ (fun t => ?_) _
-  rcases t with t | q | q
-  · exact tracksSign_lift prims D (tracks_lift prims D _)
-  · exact tracksSign_oracles prims K circuits settings runLimit D A ready q
+/-- The run of `A.forge` in `signingPhase` and in `firstSigningWith`. -/
+theorem tracks_forge (D : C.Coalition) (A : Adversary (RoSpec hs C) C E)
+    (ready : RealState C A.net.State → StreamState hs C → Prop) (out : Tsig.PublicOutput) :
+    Tracks prims D
+      (simulateQ (forgeImpl worldRoles prims.hash circuits settings D runLimit
+        (treeProgram prims.hash K circuits settings) A (wrongOutput prims.hash.toHash D))
+        (A.forge out))
+      (simulateQ (firstForgeImpl prims runLimit D A
+        (streamTreeRun prims K circuits settings D A.net) ready) (A.forge out)) := by
+  refine tracks_simulateQ prims D _ _ (fun t => ?_) _
+  rcases t with t | request | q
+  · exact tracks_lift prims D _
+  · exact tracks_oracles prims K circuits settings runLimit D A.net ready request
   · rcases q with _ | state
-    · exact tracksSign_lift prims D (tracks_map_get prims D (·.adversary))
-    · exact tracksSign_lift prims D (tracks_modify prims D _ _ (fun _ => rfl) fun s hs => hs)
+    · exact tracks_map_get prims D (·.adversary)
+    · exact tracks_modify prims D _ _ (fun _ => rfl) fun s hs => hs
 
-/-- A computation that ends with a computation of the world on the real state has the law of the flag
-of the computation without that end. -/
-theorem drop_winTest (D : C.Coalition) {σ β : Type} (fs : FirstState C σ) (w : StreamState C) {X : RealM C σ β}
-    {Y : FirstM C σ β} (h : simulateQ (streamWorld prims D) (X.run fs.real) = (fun r => (r.1, r.2.real)) <$> Y.run fs)
-    (W : β → RealState C σ → OracleComp (WorldSpec C) Bool) :
+/-- A computation that ends with a computation of the world on the real state has the law of the
+flag of the computation without that end. -/
+theorem drop_winTest (D : C.Coalition) {σ β : Type} (fs : FirstState hs C σ) (w : StreamState hs C)
+    {X : WorldM hs C σ β} {Y : FirstM hs C σ β}
+    (h : simulateQ (streamWorld prims D) (X.run fs.real) = (fun r => (r.1, r.2.real)) <$> Y.run fs)
+    (W : β → RealState C σ → OracleComp (WorldSpec (RoSpec hs C)) Bool) :
     (fun r => r.1.2.real.flag) <$> ((Y >>= fun _ => pure ()).run fs).run w =ᵈ
       (fun r => r.1.2.flag) <$> (simulateQ (streamWorld prims D)
-        ((X >>= fun p => get >>= fun s => realHom σ (W p s)).run fs.real)).run w := by
+        ((X >>= fun p => get >>= fun s => (StateT.lift (W p s) : WorldM hs C σ Bool)).run
+          fs.real)).run w := by
   simp only [StateT.run_bind]
   rw [simulateQ_bind, h]
   simp only [bind_map_left, map_bind, StateT.run_bind]
   refine EvalDistEq.bind_right _ fun a => ?_
-  simp only [realHom]
   simp
   rw [evalDistEq_iff_evalDist_eq]
   simp
 
 omit [Fintype E] [DecidableEq E] in
-/-- The signing phase without the win test keeps the law of the flag. The win test only reads the
-real state. -/
-theorem signing_flag (D : C.Coalition) (A : DkgTsigAdversary C E)
-    (ready : RealState C A.net.State → StreamState C → Prop) (fs : FirstState C A.net.State)
-    (w : StreamState C) :
-    (fun r => r.1.2.real.flag) <$> ((firstSigningWith prims K circuits settings runLimit D A ready).run fs).run w =ᵈ
+/-- The signing phase without the win test keeps the law of the flag.
+The win test only reads the real state. -/
+theorem signing_flag (D : C.Coalition) (A : Adversary (RoSpec hs C) C E)
+    (ready : RealState C A.net.State → StreamState hs C → Prop) (fs : FirstState hs C A.net.State)
+    (w : StreamState hs C) :
+    (fun r => r.1.2.real.flag) <$>
+        ((firstSigningWith prims K circuits settings runLimit D A ready).run fs).run w =ᵈ
       (fun r => r.1.2.flag) <$> (simulateQ (streamWorld prims D)
-        ((dkgSigning K circuits settings runLimit (wrongOutput D) D A).run fs.real)).run w := by
-  unfold firstSigningWith firstSigningOf dkgSigning
+        ((signingPhase worldRoles prims.hash circuits settings D runLimit
+          (treeProgram prims.hash K circuits settings) A (wrongOutput prims.hash.toHash D)).run
+            fs.real)).run w := by
+  unfold firstSigningWith firstSigningOf signingPhase
   simp only [StateT.run_bind, StateT.run_get, pure_bind]
-  rcases topHolder D fs.real.operators with _ | ⟨keys, top⟩
+  rcases topHolder D fs.real with _ | out
   · simp
-  · simp only [forgeryWins_canonicalDealt]
-    exact drop_winTest prims D fs w (tracksSign_forge prims K circuits settings runLimit D A ready
-      ⟨top.root, keys.parameter⟩ top ⟨D.1, fun _ => none, [], fun _ => none⟩ fs).1 _
+  · exact drop_winTest prims D fs w
+      (tracks_forge prims K circuits settings runLimit D A ready out fs).1 _
 
 omit [Fintype E] [DecidableEq E] in
 /-- The signing phase without the win test keeps `FlagRecorded`. -/
-theorem signing_recorded (D : C.Coalition) (A : DkgTsigAdversary C E)
-    (ready : RealState C A.net.State → StreamState C → Prop) (fs : FirstState C A.net.State)
-    (w : StreamState C) (hs : FlagRecorded fs) :
+theorem signing_recorded (D : C.Coalition) (A : Adversary (RoSpec hs C) C E)
+    (ready : RealState C A.net.State → StreamState hs C → Prop) (fs : FirstState hs C A.net.State)
+    (w : StreamState hs C) (hs : FlagRecorded fs) :
     ∀ z ∈ support (((firstSigningWith prims K circuits settings runLimit D A ready).run fs).run w),
       FlagRecorded z.1.2 := by
   unfold firstSigningWith firstSigningOf
   simp only [StateT.run_bind, StateT.run_get, pure_bind]
-  rcases topHolder D fs.real.operators with _ | ⟨keys, top⟩
+  rcases topHolder D fs.real with _ | out
   · intro z hz
     simp only [StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
     rw [hz]
@@ -387,23 +278,27 @@ theorem signing_recorded (D : C.Coalition) (A : DkgTsigAdversary C E)
     obtain ⟨u, hu, hz⟩ := hz
     simp only [StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
     rw [hz]
-    exact (tracksSign_forge prims K circuits settings runLimit D A ready ⟨top.root, keys.parameter⟩ top
-      ⟨D.1, fun _ => none, [], fun _ => none⟩ fs).2 w hs u hu
+    exact (tracks_forge prims K circuits settings runLimit D A ready out fs).2 w hs u hu
 
 omit [Fintype E] [DecidableEq E] in
 /-- The runs of the top tree and the signing phase keep the law of the flag. -/
-theorem afterSetup_flag (D : C.Coalition) (A : DkgTsigAdversary C E)
-    (ready : RealState C A.net.State → StreamState C → Prop) (fs : FirstState C A.net.State)
-    (w : StreamState C) :
+theorem afterSetup_flag (D : C.Coalition) (A : Adversary (RoSpec hs C) C E)
+    (ready : RealState C A.net.State → StreamState hs C → Prop) (fs : FirstState hs C A.net.State)
+    (w : StreamState hs C) :
     (do
-      let x ← ((firstTreeRunsWith prims K circuits settings runLimit D A.net ready .top runLimit).run fs).run w
+      let x ← ((firstTreeRunsWith prims K circuits settings runLimit D A.net ready .top
+        runLimit).run fs).run w
       let a ← ((firstSigningWith prims K circuits settings runLimit D A ready).run x.1.2).run x.2
       pure a.1.2.real.flag) =ᵈ
     (do
       let x ← (simulateQ (streamWorld prims D)
-        ((treeRuns K circuits settings runLimit (wrongOutput D) D A.net .top runLimit).run fs.real)).run w
+        ((treeRuns worldRoles prims.hash circuits settings D runLimit
+          (treeProgram prims.hash K circuits settings) A.net (wrongOutput prims.hash.toHash D)
+            .top runLimit).run fs.real)).run w
       let a ← (simulateQ (streamWorld prims D)
-        ((dkgSigning K circuits settings runLimit (wrongOutput D) D A).run x.1.2)).run x.2
+        ((signingPhase worldRoles prims.hash circuits settings D runLimit
+          (treeProgram prims.hash K circuits settings) A (wrongOutput prims.hash.toHash D)).run
+            x.1.2)).run x.2
       pure a.1.2.flag) := by
   rw [(tracks_treeRuns prims K circuits settings runLimit D A.net ready .top runLimit fs).1]
   simp only [StateT.run_map, bind_map_left, bind_pure_comp]
@@ -416,21 +311,30 @@ omit [Fintype E] [DecidableEq E] in
 /-- The flag of `dkgTreeGame` in `streamWorld` comes with a first bad record of `firstRunWith`. -/
 theorem flagFirstHop : FlagFirstHopW prims K circuits settings runLimit (C := C) (E := E) := by
   intro D A ready
-  have law : Pr{let r ← (simulateQ (streamWorld prims D) (dkgTreeGame K circuits settings runLimit D A)).run (∅, ∅)}[
-      r.1 = true] = Pr{let r ← firstRunWith prims K circuits settings runLimit D A ready}[r.1.real.flag = true] := by
-    have hd : (fun r => r.1.real.flag) <$> firstRunWith prims K circuits settings runLimit D A ready =ᵈ
-        (fun r => r.1) <$>
-          (simulateQ (streamWorld prims D) (dkgTreeGame K circuits settings runLimit D A)).run (∅, ∅) := by
-      unfold firstRunWith firstRunOf dkgTreeGame dkgTsigRun
-      simp only [simulateQ_map, simulateQ_bind, StateT.run_bind, StateT.run_map, map_bind]
+  have law : Pr{let r ← (simulateQ (streamWorld prims D)
+      (World.dkgTreeGame prims.hash circuits settings D runLimit K A.liftStreams)).run (∅, ∅)}[
+      r.1 = true] = Pr{let r ← (firstRunWith prims K circuits settings runLimit D A.liftStreams
+        ready)}[r.1.real.flag = true] := by
+    have hd : (fun r => r.1.real.flag) <$>
+          firstRunWith prims K circuits settings runLimit D A.liftStreams ready =ᵈ
+        (fun r => r.1) <$> (simulateQ (streamWorld prims D)
+          (World.dkgTreeGame prims.hash circuits settings D runLimit K A.liftStreams)).run
+            (∅, ∅) := by
+      unfold firstRunWith firstRunOf World.dkgTreeGame dkgTsigRun gameRun realExecution
+      simp only [simulateQ_map, simulateQ_bind, StateT.run_bind, StateT.run_map, map_bind,
+        bind_assoc]
       refine EvalDistEq.bind_right _ fun u => ?_
-      simp only [StateT.run_get, pure_bind, StateT.run_pure, map_pure, simulateQ_pure, bind_assoc]
-      exact EvalDistEq.bind_right _ fun t => afterSetup_flag prims K circuits settings runLimit D A ready _ t.2
+      refine EvalDistEq.bind_right _ fun u' => ?_
+      simp only [StateT.run_get, pure_bind, StateT.run_pure, map_pure, simulateQ_pure]
+      exact EvalDistEq.bind_right _ fun t =>
+        afterSetup_flag prims K circuits settings runLimit D A.liftStreams ready _ t.2
     have h := hd.prEvent_eq (· = true)
     rw [prEvent_map, prEvent_map] at h
     exact h.symm
-  have mono : Pr{let r ← firstRunWith prims K circuits settings runLimit D A ready}[r.1.real.flag = true] ≤
-      Pr{let r ← firstRunWith prims K circuits settings runLimit D A ready}[r.1.first ≠ none] := by
+  have mono : Pr{let r ← (firstRunWith prims K circuits settings runLimit D A.liftStreams
+      ready)}[r.1.real.flag = true] ≤
+      Pr{let r ← (firstRunWith prims K circuits settings runLimit D A.liftStreams ready)}[
+        r.1.first ≠ none] := by
     refine prEvent_mono_of_support _ _ _ fun r hr hflag => ?_
     unfold firstRunWith firstRunOf at hr
     simp only [StateT.run_bind, support_bind, Set.mem_iUnion] at hr
@@ -438,8 +342,9 @@ theorem flagFirstHop : FlagFirstHopW prims K circuits settings runLimit (C := C)
     simp only [StateT.run_get, support_pure, Set.mem_singleton_iff] at hv
     simp only [StateT.run_pure, support_pure, Set.mem_singleton_iff] at hr
     subst hv hr
-    refine signing_recorded prims K circuits settings runLimit D A ready y.1.2 y.2
-      ((tracks_treeRuns prims K circuits settings runLimit D A.net ready .top runLimit _).2 _ ?_ y hy) x hx hflag
+    refine signing_recorded prims K circuits settings runLimit D A.liftStreams ready y.1.2 y.2
+      ((tracks_treeRuns prims K circuits settings runLimit D A.liftStreams.net ready .top
+        runLimit _).2 _ ?_ y hy) x hx hflag
     intro hstart
     simp only at hstart
     simp [hstart]
@@ -454,11 +359,10 @@ end
 end
 
 section
-open ThresholdLeanXmss
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ThresholdLeanXmss ThresholdLeanXmss.Dkg ENNReal
 
 noncomputable section
 
@@ -470,94 +374,132 @@ attribute [local instance] Classical.propDecidable
 
 section NoStream
 
-variable {C : Committee} {E : Type} {ι : Type} {G : OracleSpec ι}
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type} {κ : Type} {G : OracleSpec κ} (prims : Primitives hs C)
 
-theorem hashQuery_noStreamKey (phase : Phase) (q : Query C) (hq : SetupCell phase q) :
-    IsQueryBoundP (hashQuery q) (fun t => FreeStreamKey (C := C) (.inr (.inr t))) 0 := by
-  show IsQueryBoundP (liftM ((RoSpec C).query (.inl q)) : OracleComp (RoSpec C) _) _ 0
-  rw [isQueryBoundP_query_iff]
-  intro h
-  cases q <;> first | exact h.elim | exact hq.elim
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+/-- A setup hash at an input other than a stream key reads no stream-key cell. -/
+theorem setupCall_noStreamKey (q : SetupQuery C) (hq : ∀ k, q ≠ .streamKey k) :
+    IsQueryBoundP (liftStreams (C := C) (prims.setupEquiv q <$> prims.setupQuery q))
+      (fun t => FreeStreamKey prims (.inr t)) 0 := by
+  have h : AllQueriesSatisfy (prims.setupEquiv q <$> prims.setupQuery q) fun t => match t with
+      | .inl _ => True
+      | .inr c => c = prims.setupCell q := by
+    rw [map_eq_bind_pure_comp]
+    exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 rfl)
+      fun _ => allQueriesSatisfy_pure _ _
+  have hall : AllQueriesSatisfy (liftStreams (C := C) (prims.setupEquiv q <$> prims.setupQuery q))
+      fun t => ¬ FreeStreamKey prims (.inr t) := by
+    refine AllQueriesSatisfy.simulateQ h fun t ht => ?_
+    rcases t with n | c
+    · exact (allQueriesSatisfy_query_iff _ _).2 fun h => h
+    · refine (allQueriesSatisfy_query_iff _ _).2 ?_
+      rintro ⟨k, hk⟩
+      exact hq k (prims.setupCell_injective (hk.trans ht)).symm
+  exact (isQueryBoundP_congr_pred fun t => not_not).1
+    ((isQueryBoundP_zero_iff _ (fun t => ¬ FreeStreamKey prims (.inr t))).2 hall)
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 theorem deriveKeys_noStreamKey (phase : Phase) (i : C.Party) (view : C.Party → Parts C) :
-    IsQueryBoundP (deriveKeys phase i view) (fun t => FreeStreamKey (C := C) (.inr (.inr t))) 0 := by
-  have rest : ∀ parameter : HashOutput, IsQueryBoundP (do
-      let term ← C.terms.mapM fun T => if i ∈ C.holders T then
-        hashQuery (.derive phase .term ((C.parties.filter (· ∈ C.holders T)).map fun j => (view j).term T))
-        else pure 0
-      let pair ← C.parties.mapM fun j => if h : j = i then pure 0 else
-        let p := C.pairOf i j (Ne.symm h)
-        hashQuery (.derive phase .pair [(view p.1.1).pair p.1.2, (view p.1.2).pair p.1.1])
-      pure (parameter, fun T : C.Term => term.getD (C.terms.idxOf T) 0, fun j : C.Party => pair.getD j.val 0) :
-        OracleComp (RoSpec C) (HashOutput × (C.Term → HashOutput) × (C.Party → HashOutput))) (fun t => FreeStreamKey (C := C) (.inr (.inr t))) 0 := fun parameter => by
-    refine isQueryBoundP_bind_zero _ _ ?_ fun _ => isQueryBoundP_bind_zero _ _ ?_ fun _ =>
-      isQueryBoundP_pure _ _ _
+    IsQueryBoundP (deriveKeys prims.hash phase i view)
+      (fun t => FreeStreamKey prims (.inr t)) 0 := by
+  have hD : ∀ kind parts, IsQueryBoundP (prims.hash.derive phase kind parts)
+      (fun t => FreeStreamKey prims (.inr t)) 0 := fun kind parts => by
+    change IsQueryBoundP (liftStreams (prims.real.derive phase kind parts)) _ 0
+    rw [prims.derive_eq]
+    exact setupCall_noStreamKey prims _ fun _ h => by cases h
+  unfold deriveKeys
+  dsimp only
+  split_ifs <;>
+    refine isQueryBoundP_bind_zero (p := fun t => FreeStreamKey prims (.inr t)) _ _ ?_ fun _ => ?_
+  · exact hD _ _
+  rotate_left
+  · exact isQueryBoundP_pure _ _ _
+  all_goals
+    refine isQueryBoundP_bind_zero (p := fun t => FreeStreamKey prims (.inr t)) _ _ ?_ fun _ => ?_
     · refine isQueryBoundP_mapM_zero _ _ _ fun T _ => ?_
       split_ifs
-      · exact hashQuery_noStreamKey phase _ rfl
+      · exact hD _ _
       · exact isQueryBoundP_pure _ _ _
+    refine isQueryBoundP_bind_zero (p := fun t => FreeStreamKey prims (.inr t)) _ _ ?_ fun _ => ?_
     · refine isQueryBoundP_mapM_zero _ _ _ fun j _ => ?_
       split_ifs
       · exact isQueryBoundP_pure _ _ _
-      · exact hashQuery_noStreamKey phase _ rfl
-  unfold deriveKeys
-  split_ifs
-  · exact isQueryBoundP_bind_zero _ _ (hashQuery_noStreamKey phase _ rfl) rest
-  · exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_pure _ _ _) rest
+      · exact hD _ _
+    exact isQueryBoundP_pure _ _ _
 
-theorem oracleStep_noStreamKey {β : Type} (oa : OracleComp (RoSpec C) β)
-    (h : IsQueryBoundP oa (fun t => FreeStreamKey (C := C) (.inr (.inr t))) 0) :
-    IsQueryBoundP (oracleStep oa : PartyM C E G β).run (PartyFree (E := E) (G := G) (FreeStreamKey (C := C))) 0 :=
-  isQueryBoundP_localStep _ _ (isQueryBoundP_liftComp_ro _ oa h)
-
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 theorem commitRevealEcho_noStreamKey (phase : Phase) (i : C.Party) (own : Parts C) :
-    IsQueryBoundP (commitRevealEcho phase i own : PartyM C E G _).run
-      (PartyFree (E := E) (G := G) (FreeStreamKey (C := C))) 0 := by
-  have hx : ∀ outbox : Mail C E, ¬ PartyFree (E := E) (G := G) (FreeStreamKey (C := C)) (.inl (.inr outbox)) :=
-    fun _ h => h
+    IsQueryBoundP (commitRevealEcho prims.hash phase i own : PartyM (RoSpec hs C) C E G _).run
+      (PartyFree (E := E) (G := G) (FreeStreamKey prims)) 0 := by
+  have hx : ∀ outbox : Mail C E,
+      ¬ PartyFree (E := E) (G := G) (FreeStreamKey prims) (.inl (.inr outbox)) := fun _ h => h
+  have hC : ∀ i j reveal, IsQueryBoundP (prims.hash.commit phase i j reveal)
+      (fun t => FreeStreamKey prims (.inr t)) 0 := fun i j reveal => by
+    change IsQueryBoundP (liftStreams (prims.real.commit phase i j reveal)) _ 0
+    rw [prims.commit_eq]
+    exact setupCall_noStreamKey prims _ fun _ h => by cases h
+  have hS : ∀ keys, IsQueryBoundP (prims.hash.sharedKeys phase keys)
+      (fun t => FreeStreamKey prims (.inr t)) 0 := fun keys => by
+    change IsQueryBoundP (liftStreams (prims.real.sharedKeys phase keys)) _ 0
+    rw [prims.sharedKeys_eq]
+    exact setupCall_noStreamKey prims _ fun _ h => by cases h
   unfold commitRevealEcho
-  refine isQueryBoundP_partyBind _ _ _ (oracleStep_noStreamKey _
-    (isQueryBoundP_mapM_zero _ _ _ fun j _ => hashQuery_noStreamKey phase _ rfl)) fun commitments => ?_
+  refine isQueryBoundP_partyBind _ _ _ (isQueryBoundP_localStep _ _
+    (isQueryBoundP_mapM_zero _ _ _ fun j _ => hC _ _ _)) fun commitments => ?_
   refine isQueryBoundP_partyBind _ _ _ (isQueryBoundP_exchange _ hx _) fun committed => ?_
   refine isQueryBoundP_partyBind _ _ _ (isQueryBoundP_exchange _ hx _) fun revealed => ?_
-  refine isQueryBoundP_partyBind _ _ _ (oracleStep_noStreamKey _
-    (isQueryBoundP_mapM_zero _ _ _ fun j _ => hashQuery_noStreamKey phase _ rfl)) fun opens => ?_
+  refine isQueryBoundP_partyBind _ _ _ (isQueryBoundP_localStep _ _
+    (isQueryBoundP_mapM_zero _ _ _ fun j _ => hC _ _ _)) fun opens => ?_
   refine isQueryBoundP_partyBind _ _ _ (isQueryBoundP_require _ _) fun _ => ?_
-  refine isQueryBoundP_partyBind _ _ _ (oracleStep_noStreamKey _ (deriveKeys_noStreamKey phase i _)) fun keys => ?_
-  refine isQueryBoundP_partyBind _ _ _ (oracleStep_noStreamKey _
-    (isQueryBoundP_mapM_zero _ _ _ fun j _ => hashQuery_noStreamKey phase _ rfl)) fun shared => ?_
+  refine isQueryBoundP_partyBind _ _ _ (isQueryBoundP_localStep _ _
+    (deriveKeys_noStreamKey prims phase i _)) fun keys => ?_
+  refine isQueryBoundP_partyBind _ _ _ (isQueryBoundP_localStep _ _
+    (isQueryBoundP_mapM_zero _ _ _ fun j _ => hS _)) fun shared => ?_
   refine isQueryBoundP_partyBind _ _ _ (isQueryBoundP_exchange _ hx _) fun received => ?_
   refine isQueryBoundP_partyBind _ _ _ (isQueryBoundP_require _ _) fun _ => ?_
   exact isQueryBoundP_partyPure _ _
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- An operator of the seed generation makes no `PRG` call and hashes no stream key. -/
 theorem seedGen_noStreamKey (i : C.Party) :
-    IsQueryBoundP (seedGen i : PartyM C E RealSpec (Keys C)).run
-      (PartyFree (E := E) (G := RealSpec) (FreeStreamKey (C := C))) 0 := by
-  unfold seedGen seedGenWith
+    IsQueryBoundP (setupKeys prims .seedGen i : PartyM (RoSpec hs C) C E RealSpec
+        (Tsig.Keys C)).run
+      (PartyFree (E := E) (G := RealSpec) (FreeStreamKey prims)) 0 := by
+  unfold setupKeys setupWith
   refine isQueryBoundP_partyBind _ _ _ (isQueryBoundP_localStep _ _
     (isQueryBoundP_liftComp_prob_of_sample _ (fun _ h => h) _)) fun own => ?_
-  exact isQueryBoundP_partyBind _ _ _ (commitRevealEcho_noStreamKey .seedGen i own) fun _ =>
+  exact isQueryBoundP_partyBind _ _ _ (commitRevealEcho_noStreamKey prims .seedGen i own) fun _ =>
     isQueryBoundP_partyPure _ _
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- The real seed generation makes no free stream call under a hidden name. -/
-theorem seedGen_noHidden (D : C.Coalition) (A : Adversary C E Unit PEmpty PEmpty) (x : C.Party → Unit)
-    (z : Aux) :
-    IsQueryBoundP (realExecution D A noFunctionality setupRounds
-      (fun i (_ : Unit) => (seedGen i : PartyM C E RealSpec (Keys C))) x z) (FreeHiddenStream D) 0 :=
-  (isQueryBoundP_bind (n := 0) (m := 0) (isQueryBoundP_adversary_noStreamKey _ 0) fun st _ =>
-    executePhase_free _ (fun _ h => h) D A noFunctionality setupRounds st _ fun i _ =>
-      seedGen_noStreamKey i).of_imp (freeStreamKey_of_freeHiddenStream D)
+theorem seedGen_noHidden (D : C.Coalition) (A : NetAdversary (RoSpec hs C) C E)
+    (x : C.Party → Unit) :
+    IsQueryBoundP (realExecution D A setupRounds
+      (fun i (_ : Unit) => (setupKeys prims .seedGen i : PartyM (RoSpec hs C) C E RealSpec
+        (Tsig.Keys C))) x) (FreeHiddenStream D) 0 := by
+  unfold realExecution
+  refine (isQueryBoundP_bind (n := 0) (m := 0) (isQueryBoundP_adversary_noStreamKey prims _ 0)
+    fun st _ => ?_).of_imp (freeStreamKey_of_freeHiddenStream prims D)
+  rw [← hybridExecutePhase_real worldRoles D
+    (⟨A, fun _ l => l.elim⟩ : HybridAdversary (RoSpec hs C) C E PEmpty PEmpty) noFunctionality]
+  exact executePhase_free _ (fun _ h => h) D
+    (⟨A, fun _ l => l.elim⟩ : HybridAdversary (RoSpec hs C) C E PEmpty PEmpty) noFunctionality
+    setupRounds st _ fun i _ =>
+    seedGen_noStreamKey prims i
 
 /-- The real seed generation in the stream world is its run in the ordinary world, and the hidden
 table does not change. -/
-theorem streamWorld_seedGen (prims : Primitives) (D : C.Coalition) (A : Adversary C E Unit PEmpty PEmpty)
-    (x : C.Party → Unit) (z : Aux) (cache : HashCache C) (table : HiddenCache C) :
-    (simulateQ (streamWorld prims D) (realExecution D A noFunctionality setupRounds
-      (fun i (_ : Unit) => (seedGen i : PartyM C E RealSpec (Keys C))) x z)).run (cache, table) =
-      (fun r => (r.1, (r.2, table))) <$> (simulateQ (worldAnswer prims) (realExecution D A noFunctionality
-        setupRounds (fun i (_ : Unit) => (seedGen i : PartyM C E RealSpec (Keys C))) x z)).run cache :=
-  streamWorld_run_of_noHidden prims D _ (seedGen_noHidden D A x z) cache table
+theorem streamWorld_seedGen (D : C.Coalition) (A : NetAdversary (RoSpec hs C) C E)
+    (x : C.Party → Unit) (cache : hs.QueryCache) (table : HiddenCache C) :
+    (simulateQ (streamWorld prims D) (realExecution D A setupRounds
+      (fun i (_ : Unit) => (setupKeys prims .seedGen i : PartyM (RoSpec hs C) C E RealSpec
+        (Tsig.Keys C))) x)).run (cache, table) =
+      (fun r => (r.1, (r.2, table))) <$> (simulateQ (prims.worldAnswer) (realExecution D A
+        setupRounds (fun i (_ : Unit) => (setupKeys prims .seedGen i : PartyM (RoSpec hs C) C E
+          RealSpec (Tsig.Keys C))) x)).run cache :=
+  streamWorld_run_of_noHidden prims D _ (seedGen_noHidden prims D A x) cache table
 
 end NoStream
 
@@ -565,12 +507,15 @@ end NoStream
 
 section Consistent
 
-variable {C : Committee} {E : Type}
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type}
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- Outputs that are dealt keys of one dealing never differ. -/
-theorem seedsDiffer_of_dealt (D : C.Coalition) (parameter : PublicParameter) (seeds : C.Term → HashOutput)
-    (pairs : C.Pair → HashOutput) (out : C.Party → Option (Keys C))
-    (hout : ∀ i, ∀ k ∈ out i, k = dealtKeys parameter seeds pairs i) : seedsDiffer D out = false := by
+theorem seedsDiffer_of_dealt (D : C.Coalition) (parameter : PublicParam) (seeds : C.Term → Seed)
+    (pairs : C.Pair → Seed) (out : C.Party → Option (Tsig.Keys C))
+    (hout : ∀ i, ∀ k ∈ out i, k = dealtKeys parameter seeds pairs i) :
+    seedsDiffer D out = false := by
   obtain ⟨hseeds, hpairs⟩ := keysAgree_of_dealt D parameter seeds pairs out hout
   rw [seedsDiffer, decide_eq_false_iff_not]
   rintro ⟨i, j, ki, kj, hi, hj, hki, hkj, hdiff⟩
@@ -582,19 +527,23 @@ theorem seedsDiffer_of_dealt (D : C.Coalition) (parameter : PublicParameter) (se
 
 /-- The seeds differ after the real seed generation with probability at most `seedGenHashError`.
 The proof uses the distance claim of the setup at the distinguisher that reads only the outputs. -/
-theorem seedGenConsistent (prims : Primitives) (D : C.Coalition) (A : Adversary C E Unit PEmpty PEmpty)
-    (x : C.Party → Unit) (z : Aux) (q : ℕ)
-    (hq : IsQueryBounded A (fun _ => pure true : Distinguisher C A.State (Keys C)) setupRounds q) :
-    (Pr{let r ← runWorld prims (realExecution D A noFunctionality setupRounds
-        (fun i (_ : Unit) => (seedGen i : PartyM C E RealSpec (Keys C))) x z)}[
-      seedsDiffer D r.1.2 = true]).toReal ≤ seedGenHashError C q := by
-  let f : A.State × (C.Party → Option (Keys C)) → Bool := fun r => seedsDiffer D r.2
-  have hq' : IsQueryBounded A (fun r => pure (f r) : Distinguisher C A.State (Keys C)) setupRounds q := by
-    obtain ⟨start, step, final, hsum, hs, hr, ha, -⟩ := hq
-    exact ⟨start, step, final, hsum, hs, hr, ha, fun _ => isQueryBoundP_pure _ _ _⟩
-  have hd := setupSecurityDistance (C := C) (E := E) prims .seedGen D A x z (fun r => pure (f r)) q hq'
-  have hideal : f <$> (seedGenIdealProjection D <$> setupCommonGame .seedGen D A x z) =
-      (fun _ => false) <$> setupCommonGame .seedGen D A x z := by
+theorem seedGenConsistent [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
+    (prims : Primitives hs C) (D : C.Coalition) (A : NetAdversary (RoSpec hs C) C E)
+    (x : C.Party → Unit) (q : ℕ)
+    (hq : IsQueryBounded prims A (fun _ => pure true : Distinguisher hs C A.State (Tsig.Keys C))
+      setupRounds q) :
+    (Pr{let r ← prims.runWorld (realExecution D A setupRounds
+        (fun i (_ : Unit) => (setupKeys prims .seedGen i : PartyM (RoSpec hs C) C E RealSpec
+          (Tsig.Keys C))) x)}[seedsDiffer D r.1.2 = true]).toReal ≤ seedGenHashError C q := by
+  let f : A.State × (C.Party → Option (Tsig.Keys C)) → Bool := fun r => seedsDiffer D r.2
+  have hq' : IsQueryBounded prims A (fun r => pure (f r) : Distinguisher hs C A.State
+      (Tsig.Keys C)) setupRounds q := by
+    obtain ⟨start, step, final, hsum, hs, hr, -⟩ := hq
+    exact ⟨start, step, final, hsum, hs, hr, fun _ => isQueryBoundP_pure _ _ _⟩
+  have hd := setupSecurityDistance (C := C) (E := E) prims .seedGen D A x (fun r => pure (f r)) q
+    hq'
+  have hideal : f <$> (seedGenIdealProjection D <$> setupCommonGame prims .seedGen D A x) =
+      (fun _ => false) <$> setupCommonGame prims .seedGen D A x := by
     unfold setupCommonGame
     simp only [map_bind, map_pure]
     refine bind_congr fun st => bind_congr fun s => ?_
@@ -608,7 +557,8 @@ theorem seedGenConsistent (prims : Primitives) (D : C.Coalition) (A : Adversary 
     · simp only [Option.mem_def, Option.some.injEq] at hk
       rw [← hk]
     · simp only [Option.mem_def, reduceCtorEq] at hk
-  rw [distinguish_pure, distinguish_pure, hideal, accepts_map, accepts_map, setupHashError_seedGen] at hd
+  rw [distinguish_pure, distinguish_pure, hideal, accepts_map, accepts_map,
+    setupHashError_seedGen] at hd
   simp only [Bool.false_eq_true, prEvent_false, ENNReal.toReal_zero, sub_zero] at hd
   exact (le_abs_self _).trans hd
 
@@ -618,112 +568,104 @@ end Consistent
 
 section Keep
 
-variable {C : Committee} {σ : Type}
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} {σ : Type}
 
 /-- The record of a first bad event is not the seeds. -/
-def SeedsFree (first : Option (Stage × StreamState C)) : Prop := ∀ world, first ≠ some (.seeds, world)
+def SeedsFree (first : Option (Stage × StreamState hs C)) : Prop :=
+  ∀ world, first ≠ some (.seeds, world)
 
-theorem seedsFree_none : SeedsFree (C := C) none := fun _ h => by cases h
+theorem seedsFree_none : SeedsFree (hs := hs) (C := C) none := fun _ h => by cases h
 
-theorem seedsFree_orElse {a b : Option (Stage × StreamState C)} (ha : SeedsFree a) (hb : SeedsFree b) :
-    SeedsFree (a <|> b) := by
+theorem seedsFree_orElse {a b : Option (Stage × StreamState hs C)} (ha : SeedsFree a)
+    (hb : SeedsFree b) : SeedsFree (a <|> b) := by
   cases a with
   | none => exact hb
   | some _ => exact ha
 
 /-- A computation of the game that keeps `SeedsFree` on the record of the first bad event. -/
-def KeepsFree {α : Type} (m : FirstM C σ α) : Prop :=
+def KeepsFree {α : Type} (m : FirstM hs C σ α) : Prop :=
   ∀ s world, SeedsFree s.first → ∀ z ∈ support ((m.run s).run world), SeedsFree z.1.2.first
 
-theorem keepsFree_pure {α : Type} (a : α) : KeepsFree (C := C) (σ := σ) (pure a) := by
+theorem keepsFree_pure {α : Type} (a : α) : KeepsFree (hs := hs) (C := C) (σ := σ) (pure a) := by
   intro s world hs z hz
   simp only [StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
   subst hz
   exact hs
 
-theorem keepsFree_bind {α β : Type} {m : FirstM C σ α} {f : α → FirstM C σ β} (hm : KeepsFree m)
-    (hf : ∀ a, KeepsFree (f a)) : KeepsFree (m >>= f) := by
+theorem keepsFree_bind {α β : Type} {m : FirstM hs C σ α} {f : α → FirstM hs C σ β}
+    (hm : KeepsFree m) (hf : ∀ a, KeepsFree (f a)) : KeepsFree (m >>= f) := by
   intro s world hs z hz
   simp only [StateT.run_bind, mem_support_bind_iff] at hz
   obtain ⟨y, hy, hz⟩ := hz
   exact hf y.1.1 y.1.2 y.2 (hm s world hs y hy) z hz
 
-theorem keepsFree_get_bind {β : Type} {f : FirstState C σ → FirstM C σ β}
+theorem keepsFree_get_bind {β : Type} {f : FirstState hs C σ → FirstM hs C σ β}
     (hf : ∀ s, SeedsFree s.first → KeepsFree (f s)) : KeepsFree (get >>= f) := by
   intro s world hs z hz
   simp only [StateT.run_bind, StateT.run_get, pure_bind] at hz
   exact hf s hs s world hs z hz
 
-theorem keepsFree_lift {α : Type} (x : StateT (StreamState C) ProbComp α) :
-    KeepsFree (C := C) (σ := σ) (StateT.lift x) := by
+theorem keepsFree_lift {α : Type} (x : StateT (StreamState hs C) ProbComp α) :
+    KeepsFree (hs := hs) (C := C) (σ := σ) (StateT.lift x) := by
   intro s world hs z hz
-  simp only [StateT.run_lift, StateT.run_bind, mem_support_bind_iff, StateT.run_pure, support_pure,
-    Set.mem_singleton_iff] at hz
+  simp only [StateT.run_lift, StateT.run_bind, mem_support_bind_iff, StateT.run_pure,
+    support_pure, Set.mem_singleton_iff] at hz
   obtain ⟨y, -, rfl⟩ := hz
   exact hs
 
-theorem keepsFree_get : KeepsFree (C := C) (σ := σ) get := by
+theorem keepsFree_get : KeepsFree (hs := hs) (C := C) (σ := σ) get := by
   intro s world hs z hz
   simp only [StateT.run_get] at hz
   subst hz
   exact hs
 
-theorem keepsFree_set (s' : FirstState C σ) (h : SeedsFree s'.first) : KeepsFree (set s' : FirstM C σ Unit) := by
+theorem keepsFree_set (s' : FirstState hs C σ) (h : SeedsFree s'.first) :
+    KeepsFree (set s' : FirstM hs C σ Unit) := by
   intro s world hs z hz
   simp only [StateT.run_set] at hz
   subst hz
   exact h
 
-theorem keepsFree_modify (f : FirstState C σ → FirstState C σ) (h : ∀ s, SeedsFree s.first → SeedsFree (f s).first) :
-    KeepsFree (modify f : FirstM C σ Unit) := by
+theorem keepsFree_modify (f : FirstState hs C σ → FirstState hs C σ)
+    (h : ∀ s, SeedsFree s.first → SeedsFree (f s).first) :
+    KeepsFree (modify f : FirstM hs C σ Unit) := by
   intro s world hs z hz
   simp only [StateT.run_modify] at hz
   subst hz
   exact h s hs
 
-/-- A computation of the signing phase that keeps `SeedsFree` from each state of the signing game. -/
-def KeepsFreeT {α : Type} (m : StateT (TsigState C) (FirstM C σ) α) : Prop := ∀ t, KeepsFree (m.run t)
-
-theorem keepsFreeT_lift {α : Type} {m : FirstM C σ α} (hm : KeepsFree m) :
-    KeepsFreeT (StateT.lift m : StateT (TsigState C) (FirstM C σ) α) := fun t => by
-  rw [StateT.run_lift]
-  exact keepsFree_bind hm fun _ => keepsFree_pure _
-
-theorem keepsFreeT_bind {α β : Type} {m : StateT (TsigState C) (FirstM C σ) α}
-    {f : α → StateT (TsigState C) (FirstM C σ) β} (hm : KeepsFreeT m) (hf : ∀ a, KeepsFreeT (f a)) :
-    KeepsFreeT (m >>= f) := fun t => by
-  rw [StateT.run_bind]
-  exact keepsFree_bind (hm t) fun y => hf y.1 y.2
-
-theorem keepsFreeT_simulateQ {ι : Type} {spec : OracleSpec ι} (impl : QueryImpl spec (StateT (TsigState C) (FirstM C σ)))
-    (h : ∀ q, KeepsFreeT (impl q)) {α : Type} (oa : OracleComp spec α) : KeepsFreeT (simulateQ impl oa) := by
+theorem keepsFree_simulateQ {κ : Type} {spec : OracleSpec κ}
+    (impl : QueryImpl spec (FirstM hs C σ)) (h : ∀ q, KeepsFree (impl q)) {α : Type}
+    (oa : OracleComp spec α) : KeepsFree (simulateQ impl oa) := by
   induction oa using OracleComp.inductionOn with
-  | pure a => exact fun t => by rw [simulateQ_pure, StateT.run_pure]; exact keepsFree_pure _
+  | pure a => rw [simulateQ_pure]; exact keepsFree_pure _
   | query_bind q k ih =>
-    intro t
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query, id_map,
-      StateT.run_bind]
-    exact keepsFree_bind (h q t) fun y => ih y.1 y.2
+    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query,
+      id_map]
+    exact keepsFree_bind (h q) fun y => ih y
 
 end Keep
 
 section Game
 
-variable {C : Committee} {E : Type} [Field E] [Algebra Bit E]
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type} [Field E] [Algebra Bit E]
 
 attribute [local instance] inhabitedField
 
-variable (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
+variable (prims : Primitives hs C) (K : Constants C E) (circuits : Circuits) (settings : Settings)
+    (runLimit : ℕ)
 
 omit [Field E] [Algebra Bit E] in
-theorem firstTreeRunOf_keepsFree (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpty) (run : RunOf C net.State)
-    (ready : RealState C net.State → StreamState C → Prop) (tree : Tree) :
-    KeepsFree (firstTreeRunOf prims D net run ready tree) := by
+theorem firstTreeRunOf_keepsFree (D : C.Coalition) (net : NetAdversary (RoSpec hs C) C E)
+    (run : RunOf hs C net.State) (ready : RealState C net.State → StreamState hs C → Prop)
+    (tree : Tree) : KeepsFree (firstTreeRunOf prims D net run ready tree) := by
   unfold firstTreeRunOf
   refine keepsFree_get_bind fun s hs => keepsFree_bind (keepsFree_lift _) fun before =>
     keepsFree_bind (keepsFree_lift _) fun r => ?_
   rcases r with ⟨⟨state, outputs⟩, bad⟩
-  refine keepsFree_bind (keepsFree_lift _) fun after => keepsFree_bind (keepsFree_lift _) fun v => ?_
+  refine keepsFree_bind (keepsFree_lift _) fun after => keepsFree_bind (keepsFree_lift _)
+    fun v => ?_
   rcases v with ⟨state, ok⟩
   refine keepsFree_set _ ?_
   refine seedsFree_orElse (seedsFree_orElse hs ?_) ?_
@@ -737,9 +679,9 @@ theorem firstTreeRunOf_keepsFree (D : C.Coalition) (net : Adversary C E Unit PEm
     · exact seedsFree_none
 
 omit [Field E] [Algebra Bit E] in
-theorem firstTreeRunsOf_keepsFree (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpty)
-    (run : RunOf C net.State) (ready : RealState C net.State → StreamState C → Prop) (tree : Tree) :
-    ∀ count, KeepsFree (firstTreeRunsOf prims runLimit D net run ready tree count)
+theorem firstTreeRunsOf_keepsFree (D : C.Coalition) (net : NetAdversary (RoSpec hs C) C E)
+    (run : RunOf hs C net.State) (ready : RealState C net.State → StreamState hs C → Prop)
+    (tree : Tree) : ∀ count, KeepsFree (firstTreeRunsOf prims runLimit D net run ready tree count)
   | 0 => keepsFree_pure _
   | count + 1 => by
     unfold firstTreeRunsOf
@@ -750,8 +692,9 @@ theorem firstTreeRunsOf_keepsFree (D : C.Coalition) (net : Adversary C E Unit PE
     · exact keepsFree_pure _
 
 omit [Field E] [Algebra Bit E] in
-theorem firstTreeRequestOf_keepsFree (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpty)
-    (run : RunOf C net.State) (ready : RealState C net.State → StreamState C → Prop) (b : Fin (2 ^ layerHeight)) :
+theorem firstTreeRequestOf_keepsFree (D : C.Coalition) (net : NetAdversary (RoSpec hs C) C E)
+    (run : RunOf hs C net.State) (ready : RealState C net.State → StreamState hs C → Prop)
+    (b : Fin (2 ^ LAYER_HEIGHT)) :
     KeepsFree (firstTreeRequestOf prims runLimit D net run ready b) := by
   unfold firstTreeRequestOf
   refine keepsFree_bind (firstTreeRunsOf_keepsFree prims runLimit D net run ready _ 1) fun _ =>
@@ -760,75 +703,41 @@ theorem firstTreeRequestOf_keepsFree (D : C.Coalition) (net : Adversary C E Unit
   · exact keepsFree_bind (keepsFree_lift _) fun _ => keepsFree_pure _
   · exact keepsFree_pure _
 
-/-- `StateT.lift` from the stream world into the game, as a monad map. -/
-def streamLift (C : Committee) (σ : Type) : StateT (StreamState C) ProbComp →ᵐ FirstM C σ where
-  toFun _ x := StateT.lift x
-  toFun_pure' a := StateT.ext fun s => by simp
-  toFun_bind' x f := StateT.ext fun s => by simp
-
-/-- The local oracles of the honest operators in the stream world. -/
-def streamLocal (D : C.Coalition) {β : Type} (oa : OracleComp (RoSpec C) β) : StateT (StreamState C) ProbComp β :=
-  simulateQ (streamWorld prims D) (free (liftComp oa _))
-
-/-- The answer of an honest operator keeps the state of the game. It is `tsigOracles` under the map
-`streamLift`. -/
-theorem operatorAnswer_keepsFree {σ : Type} (D : C.Coalition) (operators : C.Party → OperatorState C)
-    (operator : OperatorState C) (e : KeyIndex) (q : TsigQuery C) :
-    KeepsFreeT (operatorAnswer (m := FirstM C σ) (firstLift prims D) (firstValue prims D operators) operator e q) := by
-  intro t
-  unfold operatorAnswer
-  split
-  · rename_i keys top _ _ _ _
-    rw [ownAnswer_run]
-    let value : Point → StateT (StreamState C) ProbComp Digest :=
-      fun x => streamLocal prims D (prfValue (gameSeeds D fun i => (operators i).keys) x)
-    let dealt := dealtWith (fun oa => streamLocal prims D oa) keys.parameter (fun _ => keys) top value
-    have hdealt : SeedHitProof.Dealt.hmap (streamLift C σ) dealt =
-        dealtWith (m := FirstM C σ) (fun oa => firstLift prims D oa) keys.parameter (fun _ => keys) top
-          (firstValue prims D operators) := by
-      simp only [SeedHitProof.Dealt.hmap, dealt, dealtWith, SeedHitProof.hom_map, SeedHitProof.hom_referenceTree]
-      rfl
-    rw [← hdealt]
-    have hom := SeedHitProof.hom_tsigOracles (streamLift C σ) (fun oa => streamLocal prims D oa) dealt q
-      { t with trees := fun b => some (operator.bottom b) }
-    change KeepsFree ((tsigOracles (fun oa => streamLift C σ (streamLocal prims D oa))
-      (SeedHitProof.Dealt.hmap (streamLift C σ) dealt) q).run _)
-    rw [← hom]
-    exact keepsFree_lift _
-  · exact keepsFree_pure _
-
-theorem firstSignRequest_keepsFree (D : C.Coalition) {σ : Type} (i : C.Party) (e : KeyIndex) (q : TsigQuery C) :
-    KeepsFreeT (firstSignRequest (σ := σ) prims D i e q) := by
+omit [Field E] [Algebra Bit E] in
+theorem firstSignRequest_keepsFree (D : C.Coalition) {σ : Type} (i : C.Party)
+    (leafIndex : LeafIndex) (request : Tsig.Request C) :
+    KeepsFree (firstSignRequest (σ := σ) prims D i leafIndex request) := by
   unfold firstSignRequest
-  refine keepsFreeT_bind (keepsFreeT_lift (keepsFree_modify _ fun s hs => hs)) fun _ =>
-    keepsFreeT_bind (keepsFreeT_lift keepsFree_get) fun s => ?_
-  exact operatorAnswer_keepsFree prims D _ _ e q
+  refine keepsFree_bind (keepsFree_modify _ fun s hs => hs) fun _ =>
+    keepsFree_get_bind fun s hs => keepsFree_bind (keepsFree_lift _) fun r =>
+      keepsFree_bind (keepsFree_set _ hs) fun _ => keepsFree_pure _
 
 omit [Field E] [Algebra Bit E] in
-theorem firstOraclesOf_keepsFree (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpty)
-    (run : RunOf C net.State) (ready : RealState C net.State → StreamState C → Prop) (q : TsigQuery C) :
-    KeepsFreeT (firstOraclesOf prims runLimit D net run ready q) := by
-  rcases q with i | b | ⟨i, J, e, message⟩ | ⟨i, J, e, message, parts⟩
-  · exact fun t => keepsFree_pure _
-  · exact keepsFreeT_lift (firstTreeRequestOf_keepsFree prims runLimit D net run ready b)
+theorem firstOraclesOf_keepsFree (D : C.Coalition) (net : NetAdversary (RoSpec hs C) C E)
+    (run : RunOf hs C net.State) (ready : RealState C net.State → StreamState hs C → Prop)
+    (request : Tsig.Request C) :
+    KeepsFree (firstOraclesOf prims runLimit D net run ready request) := by
+  rcases request with i | b | ⟨i, J, e, message⟩ | ⟨i, J, e, message, parts⟩
+  · exact keepsFree_pure _
+  · exact firstTreeRequestOf_keepsFree prims runLimit D net run ready b
   · exact firstSignRequest_keepsFree prims D i e _
   · exact firstSignRequest_keepsFree prims D i e _
 
 omit [Field E] [Algebra Bit E] in
-theorem firstSigningOf_keepsFree (D : C.Coalition) (A : DkgTsigAdversary C E) (run : RunOf C A.net.State)
-    (ready : RealState C A.net.State → StreamState C → Prop) :
+theorem firstSigningOf_keepsFree (D : C.Coalition) (A : Adversary (RoSpec hs C) C E)
+    (run : RunOf hs C A.net.State) (ready : RealState C A.net.State → StreamState hs C → Prop) :
     KeepsFree (firstSigningOf prims runLimit D A run ready) := by
   unfold firstSigningOf
   refine keepsFree_get_bind fun s _ => ?_
   split
-  · refine keepsFree_bind (keepsFreeT_simulateQ _ (fun q => ?_) _ _) fun _ => keepsFree_pure _
-    rcases q with t | q | q
-    · exact keepsFreeT_lift (keepsFree_lift _)
-    · exact firstOraclesOf_keepsFree prims runLimit D A.net run ready q
-    · rcases q with _ | state
-      · exact keepsFreeT_lift (keepsFree_bind keepsFree_get fun _ => keepsFree_pure _)
-      · exact keepsFreeT_lift (keepsFree_modify _ fun s hs => hs)
   · exact keepsFree_pure _
+  · refine keepsFree_bind (keepsFree_simulateQ _ (fun t => ?_) _) fun _ => keepsFree_pure _
+    rcases t with t | request | q
+    · exact keepsFree_lift _
+    · exact firstOraclesOf_keepsFree prims runLimit D A.net run ready request
+    · rcases q with _ | state
+      · exact keepsFree_bind keepsFree_get fun _ => keepsFree_pure _
+      · exact keepsFree_modify _ fun s hs => hs
 
 end Game
 
@@ -836,42 +745,56 @@ end Game
 
 section Hop
 
-variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
 
 attribute [local instance] inhabitedField
 
-variable (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
+variable (prims : Primitives hs C) (K : Constants C E) (circuits : Circuits) (settings : Settings)
+    (runLimit : ℕ)
 
-/-- An event after a continuation that needs the event `q` of the first draw has probability at most
-that of `q`. -/
-theorem prEvent_bind_le_of_imp {α β : Type} (mx : ProbComp α) (f : α → ProbComp β) (p : β → Prop) (q : α → Prop)
-    (h : ∀ a, ¬ q a → ∀ z ∈ support (f a), ¬ p z) : Pr{let z ← mx >>= f}[p z] ≤ Pr{let a ← mx}[q a] := by
-  refine (prEvent_bind_mono_of_forall_le mx f pure p q fun a => ?_).trans (le_of_eq (by rw [bind_pure]))
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+/-- An event after a continuation that needs the event `q` of the first draw has probability at
+most that of `q`. -/
+theorem prEvent_bind_le_of_imp {α β : Type} (mx : ProbComp α) (f : α → ProbComp β) (p : β → Prop)
+    (q : α → Prop) (h : ∀ a, ¬ q a → ∀ z ∈ support (f a), ¬ p z) :
+    Pr{let z ← mx >>= f}[p z] ≤ Pr{let a ← mx}[q a] := by
+  refine (prEvent_bind_mono_of_forall_le mx f pure p q fun a => ?_).trans
+    (le_of_eq (by rw [bind_pure]))
   by_cases ha : q a
   · exact (prEvent_le_one _).trans (le_of_eq (by simp [ha]))
   · rw [prEvent_eq_zero_of_forall_mem_support _ _ (h a ha)]
     exact bot_le
 
-omit [Fintype E] [DecidableEq E] [Field E] [Algebra Bit E] in
 /-- The first record of `firstRunOf` is the seeds with probability at most `seedGenHashError`, for
-each run and each readiness test. The record of the seeds comes before each run, so no run is read. -/
-theorem seedsHopOf (D : C.Coalition) (A : DkgTsigAdversary C E) (q : ℕ) (run : RunOf C A.net.State)
-    (ready : RealState C A.net.State → StreamState C → Prop) (bounded : DkgTsigBounded circuits settings runLimit A q) :
-    (Pr{let r ← firstRunOf prims runLimit D A run ready}[∃ world, r.1.first = some (.seeds, world)]).toReal ≤
-      seedGenHashError C q := by
-  obtain ⟨start, step, forge, hsum, hstart, hround, -⟩ := bounded
-  have hrounds : setupRounds * step ≤ dkgTsigRounds circuits settings runLimit * step :=
+each run and each readiness test.
+The record of the seeds comes before each run, so no run is read. -/
+theorem seedsHopOf (D : C.Coalition) (A : Adversary hs C E) (q : ℕ)
+    (run : RunOf hs C A.net.State) (ready : RealState C A.net.State → StreamState hs C → Prop)
+    (bounded : DkgTsigHashBounded circuits settings runLimit A q) :
+    (Pr{let r ← firstRunOf prims runLimit D A.liftStreams run ready}[
+      ∃ world, r.1.first = some (.seeds, world)]).toReal ≤ seedGenHashError C q := by
+  have bounded' := (dkgTsigHashBounded_liftStreams_iff circuits settings runLimit A q).2
+    ((dkgTsigHashBounded_iff_hashBounded circuits settings runLimit A q).1 bounded)
+  obtain ⟨start, step, forge, hsum, hstart, hround, -⟩ := bounded'
+  have hrounds : setupRounds * step ≤ gameRounds circuits settings runLimit * step :=
     Nat.mul_le_mul_right _ (Nat.le_add_right _ _)
-  have hq : IsQueryBounded A.net (fun _ => pure true : Distinguisher C A.net.State (Keys C)) setupRounds q :=
-    ⟨start, step, 0, by omega,
-      fun x z => isQueryBoundP_of_queryCostAtMost (hstart x z) fun _ ht =>
-        one_le_ownCost (exists_inClass ht).choose_spec,
-      fun st sent => isQueryBoundP_of_queryCostAtMost (hround st sent) fun _ ht =>
-        one_le_ownCost (exists_inClass ht).choose_spec,
-      fun _ l => l.elim, fun _ => isQueryBoundP_pure _ _ _⟩
-  have hc := seedGenConsistent (E := E) prims D A.net (fun _ => ()) [] q hq
-  rw [probEvent_runWorld_fst prims _ (fun r : A.net.State × (C.Party → Option (Keys C)) =>
-    seedsDiffer D r.2 = true), StateT.run'_eq, prEvent_map] at hc
+  have hcost : ∀ t : (LocalSpec hs C).Domain, prims.Counted t →
+      1 ≤ ownCost (hs := RoSpec hs C) t := fun t ht => by
+    rcases t with _ | _
+    · exact ht.elim
+    · exact le_rfl
+  have hq : IsQueryBounded prims A.liftStreams.net
+      (fun _ => pure true : Distinguisher hs C A.liftStreams.net.State (Tsig.Keys C)) setupRounds
+        q :=
+    ⟨start, step, 0, by omega, isQueryBoundP_of_queryCostAtMost hstart hcost,
+      fun st sent => isQueryBoundP_of_queryCostAtMost (hround st sent) hcost,
+      fun _ => isQueryBoundP_pure _ _ _⟩
+  have hc := seedGenConsistent (E := E) prims D A.liftStreams.net (fun _ => ()) q hq
+  rw [probEvent_runWorld_fst prims _ (fun r : A.liftStreams.net.State × (C.Party → Option
+    (Tsig.Keys C)) => seedsDiffer D r.2 = true), StateT.run'_eq, prEvent_map] at hc
+  have hprog : (fun i (_ : Unit) => (seedGen prims.hash i : PartyM (RoSpec hs C) C E RealSpec
+      (Tsig.Keys C))) = fun i (_ : Unit) => setupKeys prims .seedGen i := rfl
   unfold firstRunOf
   rw [StateT.run_bind]
   refine (ENNReal.toReal_mono (prEvent_ne_top _) (prEvent_bind_le_of_imp _ _ _
@@ -879,21 +802,24 @@ theorem seedsHopOf (D : C.Coalition) (A : DkgTsigAdversary C E) (q : ℕ) (run :
   · rintro ⟨⟨state, keys⟩, world⟩ hdiffer z hz
     simp only [StateT.run_bind, StateT.run_get, pure_bind, mem_support_bind_iff] at hz
     obtain ⟨t, ht, hz⟩ := hz
-    have hsplit := Vote.voteRound_split_run worldRoles D A.net state keys seedVote (streamWorld prims D) world t ht
+    have hsplit := Vote.voteRound_split_run_map worldRoles D A.liftStreams.net state keys
+      (fun k : Tsig.Keys C => prims.hash.voteSeed k.publicParam) (streamWorld prims D) world t ht
     have hflag : (seedState D t.1.1 keys t.1.2).flag = false := by
-      simpa [seedState, startState, hsplit] using hdiffer
+      simpa [seedState, hsplit] using hdiffer
     simp only [hflag, Bool.false_eq_true, ite_false] at hz
     obtain ⟨y, hy, hz⟩ := hz
     simp only [StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
     subst hz
     obtain ⟨x, hx, hy⟩ := hy
-    have hruns := firstTreeRunsOf_keepsFree prims runLimit D A.net run ready .top runLimit _ _ seedsFree_none x hx
-    exact fun ⟨w, hw⟩ => firstSigningOf_keepsFree prims runLimit D A run ready _ _ hruns y hy w hw
-  · rw [streamWorld_seedGen, prEvent_map]
+    have hruns := firstTreeRunsOf_keepsFree prims runLimit D A.liftStreams.net run ready .top
+      runLimit _ _ seedsFree_none x hx
+    exact fun ⟨w, hw⟩ =>
+      firstSigningOf_keepsFree prims runLimit D A.liftStreams run ready _ _ hruns y hy w hw
+  · rw [hprog, streamWorld_seedGen, prEvent_map]
     exact hc
 
-omit [Fintype E] [DecidableEq E] in
-/-- The first bad event of `firstRunWith` is the seeds with probability at most `seedGenHashError`. -/
+/-- The first bad event of `firstRunWith` is the seeds with probability at most
+`seedGenHashError`. -/
 theorem seedsHop : SeedsHopW prims K circuits settings runLimit (C := C) (E := E) := by
   intro D A q ready bounded
   unfold firstProbWith firstRunWith
@@ -902,7 +828,5 @@ theorem seedsHop : SeedsHopW prims K circuits settings runLimit (C := C) (E := E
 end Hop
 
 end ThresholdLeanXmssSecurity.DkgCorrectnessProof
-
-end
 
 end

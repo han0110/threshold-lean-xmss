@@ -1,51 +1,55 @@
-import ThresholdLeanXmssDkg.Proofs.Correctness.Ceremony.Statements
-import ThresholdLeanXmssDkg.Proofs.Correctness.CutWalk
+module
+
+public import ThresholdLeanXmssDkg.Proofs.Correctness.Ceremony.Statements
+public import ThresholdLeanXmssDkg.Proofs.Correctness.CutWalk
 
 /-!
 # The end counters, the check with the count zero and the monitor
 
-`ceremonyCounters` proves `CeremonyCounters`. Each batch of a ceremony adds `jobLabel` to the label
-and one to the tag, so the end counters of an honest result are `endCounters` of the job list, at the
-parameter of the game. `zeroCheck` proves `ZeroCheck`. The tuples of the first honest operator are the
-first input of the honest tuples, and their counts are zero. `monitorProvenance` proves
-`MonitorProvenance`. The monitor calls `H` on the free copy only, so the hidden cache stays and the
-hash cache grows.
+This module proves `CeremonyCounters`, `ZeroCheck` and `MonitorProvenance`.
+The end counters of an honest result are `endCounters` of the job list.
+In a check with the count zero, the tuples of the first honest operator have counts zero.
+The monitor calls `H` on the free copy only, so the hidden cache stays and the hash cache grows.
 -/
 
-section
-open ThresholdLeanXmss
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ThresholdLeanXmss ThresholdLeanXmss.Dkg
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open ENNReal
+
+section
 
 noncomputable section
 
 namespace ThresholdLeanXmssSecurity.DkgCorrectnessProof
 
-open ThresholdLeanXmssSecurity.SigningSelectionProof (NoCall noCall_iff)
 open GameCount (MonitorCall)
 
 attribute [local instance] Classical.propDecidable
 
-variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)] {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
 
 attribute [local instance] inhabitedField
 
-variable (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings)
+variable (prims : Primitives hs C) (K : Constants C E) (circuits : Circuits) (settings : Settings)
 
 /-! ## The end counters -/
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Fintype E] [DecidableEq E] in
 /-- The real batches of a ceremony add `jobLabel` of each batch to the label and their number to the
 tag. -/
-theorem mapM_realBatch_counters {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
-    (K : Constants C E) (circuits : Circuits) (settings : Settings)
-    (ctx : Context C) (parameter : PublicParameter) :
+theorem mapM_realBatch_counters (ctx : Context C) (parameter : PublicParam) :
     ∀ (l : List (List Job)) (st : ℕ × ℕ) (r : List (Option (List (List Bit))) × (ℕ × ℕ)),
-      some r ∈ support ((l.mapM (realBatch K circuits settings.mode ctx parameter)).run st).run →
+      some r ∈ support ((l.mapM (realBatch prims.hash K circuits settings.mode ctx parameter)).run
+        st).run →
         r.2 = (st.1 + (l.map (jobLabel circuits parameter)).sum, st.2 + l.length)
   | [], st, r, hr => by
-    simp only [List.mapM_nil, StateT.run_pure, OptionT.run_pure, support_pure, Set.mem_singleton_iff,
+    simp only [List.mapM_nil, StateT.run_pure, OptionT.run_pure, support_pure,
+        Set.mem_singleton_iff,
       Option.some.injEq] at hr
     subst hr
     simp
@@ -56,42 +60,48 @@ theorem mapM_realBatch_counters {E : Type} [Field E] [Fintype E] [DecidableEq E]
     rw [StateT.run_bind] at hr
     rcases mem_support_optionT_bind _ _ _ hr with h | ⟨q, hq, hr⟩
     · cases h
-    simp only [StateT.run_pure, OptionT.run_pure, support_pure, Set.mem_singleton_iff, Option.some.injEq] at hr
+    simp only [StateT.run_pure, OptionT.run_pure, support_pure, Set.mem_singleton_iff,
+        Option.some.injEq] at hr
     subst hr
-    have h₁ := realBatch_support K circuits settings ctx parameter b st p hp
-    have h₂ := mapM_realBatch_counters K circuits settings ctx parameter l p.2 q hq
+    have h₁ := realBatch_support K circuits settings prims ctx parameter b st p hp
+    have h₂ := mapM_realBatch_counters ctx parameter l p.2 q hq
     rw [h₂, h₁]
     simp only [List.map_cons, List.sum_cons, List.length_cons, Prod.mk.injEq]
     constructor <;> ring
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Fintype E] [DecidableEq E] in
 /-- Each result of the program of one ceremony has the end counters of the job list at the parameter
 of the keys of the operator. -/
-theorem ceremonyProgram_counters (i : C.Party) {σ : Type} (s : CeremonyStart C σ) (keys : Keys C)
+theorem ceremonyProgram_counters (i : C.Party) {σ : Type} (s : CeremonyStart C σ)
+    (keys : Tsig.Keys C)
     (hk : s.keys i = some keys) (o : CeremonyResult)
-    (ho : some o ∈ support (ceremonyProgram K circuits settings i s).run) :
-    o.2 = endCounters circuits settings keys.parameter s.counters s.jobs := by
+    (ho : some o ∈ support (ceremonyProgram prims K circuits settings i s).run) :
+    o.2 = endCounters circuits settings keys.publicParam s.counters s.jobs := by
   unfold ceremonyProgram at ho
   rw [hk] at ho
   rcases mem_support_optionT_bind _ _ _ ho with h | ⟨p, hp, ho⟩
   · cases h
   rcases p with ⟨_ | outputs, st⟩
   · simp at ho
-  simp only [Option.elim, OptionT.run_pure, support_pure, Set.mem_singleton_iff, Option.some.injEq] at ho
+  simp only [Option.elim, OptionT.run_pure, support_pure, Set.mem_singleton_iff,
+      Option.some.injEq] at ho
   subst ho
   rw [CheckTiming.ceremonyRun_run_keys] at hp
   rcases mem_support_optionT_bind _ _ _ hp with h | ⟨prss, -, hp⟩
   · cases h
   rcases mem_support_optionT_bind _ _ _ hp with h | ⟨q, hq, hp⟩
   · cases h
-  simp only [OptionT.run_pure, support_pure, Set.mem_singleton_iff, Option.some.injEq, Prod.mk.injEq] at hp
+  simp only [OptionT.run_pure, support_pure, Set.mem_singleton_iff, Option.some.injEq,
+      Prod.mk.injEq] at hp
   rw [hp.2]
-  exact mapM_realBatch_counters K circuits settings _ _ _ _ _ hq
+  exact mapM_realBatch_counters prims K circuits settings _ _ _ _ _ hq
 
+omit [Fintype E] [DecidableEq E] in
 /-- `CeremonyCounters`. -/
 theorem ceremonyCounters : CeremonyCounters prims K circuits settings := by
   intro D net rounds ℓ c world ready r hr i o hi ho
-  have hr' : r.1 ∈ support (executePhase worldRoles D net noFunctionality rounds c.adversary fun i =>
-      ceremonyProgram K circuits settings i c) := by
+  have hr' : r.1 ∈ support (executePhase worldRoles D net rounds c.adversary fun i =>
+      ceremonyProgram prims K circuits settings i c) := by
     refine support_simulateQ_run'_subset (streamWorld prims D) _ world ?_
     rw [StateT.run'_eq, support_map]
     exact ⟨r, hr, rfl⟩
@@ -100,7 +110,7 @@ theorem ceremonyCounters : CeremonyCounters prims K circuits settings := by
   · unfold ceremonyProgram at hprog
     rw [hk] at hprog
     simp at hprog
-  · rw [ceremonyProgram_counters K circuits settings i c keys hk o hprog,
+  · rw [ceremonyProgram_counters prims K circuits settings i c keys hk o hprog,
       parameter_eq_gameParameter D c.keys ready.1 i hi keys hk]
 
 /-! ## The check with the count zero -/
@@ -140,12 +150,13 @@ theorem tupleAt_count_zero (views : C.Party → Option (List (Tuple C)))
   dsimp only
   rcases hm : (firstInput views)[m]? with _ | τ
   · rfl
-  · have hmem : τ.count ∈ (firstInput views).map (·.count) := List.mem_map.2 ⟨τ, List.mem_of_getElem? hm, rfl⟩
+  · have hmem : τ.count ∈ (firstInput views).map (·.count) := List.mem_map.2 ⟨τ,
+      List.mem_of_getElem? hm, rfl⟩
     simpa using List.sum_eq_zero_iff.1 hzero τ.count hmem
 
-omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
+omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- `ZeroCheck`. -/
-theorem zeroCheck : ZeroCheck (C := C) (E := E) := by
+theorem zeroCheck : ZeroCheck (hs := hs) (C := C) (E := E) := by
   intro D σ α r world start hstop hsum
   unfold jointStop at hstop
   split_ifs at hstop with hall
@@ -155,7 +166,8 @@ theorem zeroCheck : ZeroCheck (C := C) (E := E) := by
     subst hstop
     dsimp only at hsum ⊢
     have hfirst := firstInput_honestTuples D (fun i => (stopPoint i (r.2 i)).tuples) j hj
-    have hzero : ((firstInput (honestTuples D fun i => (stopPoint i (r.2 i)).tuples)).map (·.count)).sum = 0 := by
+    have hzero : ((firstInput (honestTuples D fun i => (stopPoint i (r.2 i)).tuples)).map
+        (·.count)).sum = 0 := by
       rw [hfirst]
       exact hsum
     have hcount := tupleAt_count_zero _ hzero
@@ -165,7 +177,8 @@ theorem zeroCheck : ZeroCheck (C := C) (E := E) := by
       unfold honestTuples at this
       omega
     · intro k hk T i _ j' _ _ _ g hg
-      rw [List.getD_eq_getElem _ _ (by simpa using hk), List.getElem_map, List.getElem_range, hcount k] at hg
+      rw [List.getD_eq_getElem _ _ (by simpa using hk), List.getElem_map, List.getElem_range,
+          hcount k] at hg
       omega
   · cases hstop
 
@@ -173,8 +186,10 @@ theorem zeroCheck : ZeroCheck (C := C) (E := E) := by
 
 omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
 /-- A call of the monitor in `streamWorld` keeps the hidden cache and grows the hash cache. -/
-theorem streamWorld_monitorCall (D : C.Coalition) (t : (WorldSpec C).Domain) (ht : MonitorCall t)
-    (w : StreamState C) : ∀ y ∈ support ((streamWorld prims D t).run w), y.2.2 = w.2 ∧ w.1 ≤ y.2.1 := by
+theorem streamWorld_monitorCall (D : C.Coalition) (t : (WorldSpec (RoSpec hs C)).Domain)
+    (ht : MonitorCall prims t)
+    (w : StreamState hs C) : ∀ y ∈ support ((streamWorld prims D t).run w), y.2.2 = w.2 ∧ w.1 ≤
+        y.2.1 := by
   intro y hy
   refine ⟨?_, streamWorld_mono prims D t w y hy⟩
   rcases t with (_ | _) | (_ | q | x)
@@ -188,8 +203,9 @@ theorem streamWorld_monitorCall (D : C.Coalition) (t : (WorldSpec C).Domain) (ht
 omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
 /-- A computation with only calls of the monitor in `streamWorld` keeps the hidden cache and grows
 the hash cache. -/
-theorem simulateQ_monitorCall (D : C.Coalition) {α : Type} (oa : OracleComp (WorldSpec C) α)
-    (h : NoCall (fun t => ¬ MonitorCall t) oa) :
+theorem simulateQ_monitorCall (D : C.Coalition) {α : Type} (oa : OracleComp (WorldSpec
+    (RoSpec hs C)) α)
+    (h : NoCall (fun t => ¬ MonitorCall prims t) oa) :
     ∀ w, ∀ y ∈ support ((simulateQ (streamWorld prims D) oa).run w), y.2.2 = w.2 ∧ w.1 ≤ y.2.1 := by
   rw [noCall_iff] at h
   induction oa using OracleComp.inductionOn with
@@ -201,10 +217,11 @@ theorem simulateQ_monitorCall (D : C.Coalition) {α : Type} (oa : OracleComp (Wo
   | query_bind t k ih =>
     intro w y hy
     rw [isQueryBoundP_query_bind_iff] at h
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query, id_map,
+    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query,
+        id_map,
       StateT.run_bind, mem_support_bind_iff] at hy
     obtain ⟨z, hz, hy⟩ := hy
-    have ht : MonitorCall t := by
+    have ht : MonitorCall prims t := by
       rcases h.1 with h1 | h1
       · exact not_not.1 h1
       · omega
@@ -216,20 +233,22 @@ theorem simulateQ_monitorCall (D : C.Coalition) {α : Type} (oa : OracleComp (Wo
 
 omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
 /-- A computation with only calls of the monitor keeps the provenance of the hidden keys. -/
-theorem keepsProvenance_of_monitorOnly (D : C.Coalition) {α : Type} (oa : OracleComp (WorldSpec C) α)
-    (h : NoCall (fun t => ¬ MonitorCall t) oa) : KeepsProvenance prims D oa := by
+theorem keepsProvenance_of_monitorOnly (D : C.Coalition) {α : Type} (oa : OracleComp (WorldSpec
+    (RoSpec hs C)) α)
+    (h : NoCall (fun t => ¬ MonitorCall prims t) oa) : KeepsProvenance prims D oa := by
   intro world hworld r hr
   obtain ⟨hhidden, hle⟩ := simulateQ_monitorCall prims D oa h world r hr
   intro name key ρ idx position hname hcell
   rw [hhidden] at hcell
   obtain ⟨kind, parts, hderive⟩ := hworld name key ρ idx position hname hcell
-  exact ⟨kind, parts, hle hderive⟩
+  exact ⟨kind, parts, seedAt_mono prims hle hderive⟩
 
 omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
 /-- The monitor keeps the provenance of the hidden keys. -/
-theorem monitorProvenance : MonitorProvenance prims (C := C) := fun D keys tree outputs =>
+theorem monitorProvenance : MonitorProvenance prims := fun D keys tree outputs =>
   keepsProvenance_of_monitorOnly prims D _
-    (GameCount.wrongOutput_noCall D (fun t => ¬ MonitorCall t) (fun _ ht h => h ht) keys tree outputs)
+    (GameCount.wrongOutput_noCall prims D (fun t => ¬ MonitorCall prims t)
+        (fun _ ht h => h ht) keys tree outputs)
 
 end ThresholdLeanXmssSecurity.DkgCorrectnessProof
 

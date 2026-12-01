@@ -1,16 +1,23 @@
-import ThresholdLeanXmssDkg.Proofs.PhaseSplit
+module
+
+public import ThresholdLeanXmssDkg.Proofs.Mpc.PhaseSplit
 
 /-!
 # The split of a phase on the real network with a restricted commutation
 
-`executePhase_bind_worldQ` is `WorldSplit.executePhase_bind_world` under a weaker premise. The free answers
-of a call of the class `Q` commute with each free answer, and the first free work of each continuation
-makes only calls of `Q`. The split moves only that work, past the local work of the other operators.
+`executePhase_bind_worldQ` is `WorldSplit.executePhase_bind_world` under a weaker premise.
+The free answers of a call of the class `Q` commute with each free answer, and the first free
+work of each continuation makes only calls of `Q`.
+The split moves only that work, past the local work of the other operators.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ThresholdLeanXmss ThresholdLeanXmss.Dkg
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open ENNReal
 
 noncomputable section
 
@@ -22,19 +29,24 @@ attribute [local instance] Classical.propDecidable
 
 section Run
 
-variable {C : Committee} {σ : Type} {impl : QueryImpl (WorldSpec C) (StateT σ ProbComp)}
-  {Q : (LocalSpec C).Domain → Prop}
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} {σ : Type}
+    {impl : QueryImpl (WorldSpec (RoSpec hs C)) (StateT σ ProbComp)}
+  {Q : (LocalSpec hs C).Domain → Prop}
 
 /-- A computation on the free copy with calls of `Q` only. -/
-def IsFreeQ (Q : (LocalSpec C).Domain → Prop) {β : Type} (x : OracleComp (WorldSpec C) β) : Prop :=
-  ∃ oa : OracleComp (LocalSpec C) β, x = free oa ∧ AllQueriesSatisfy oa Q
+def IsFreeQ (Q : (LocalSpec hs C).Domain → Prop) {β : Type} (x : OracleComp (WorldSpec
+    (RoSpec hs C)) β) : Prop :=
+  ∃ oa : OracleComp (LocalSpec hs C) β, x = free oa ∧ AllQueriesSatisfy oa Q
 
-/-- Two simulations commute when each call of the first is in `Q` and each call of `Q` commutes with each
-call. -/
-theorem commutes_simulateQ_Q {κ : Type} {spec : OracleSpec κ} (I : QueryImpl spec (StateT σ ProbComp))
+/-- Two simulations commute when each call of the first is in `Q` and each call of `Q` commutes with
+each call. -/
+theorem commutes_simulateQ_Q {κ : Type} {spec : OracleSpec κ} (I : QueryImpl spec
+    (StateT σ ProbComp))
     (P : κ → Prop) (hI : ∀ t t', P t → Commutes (I t) (I t')) {α β : Type} (oa : OracleComp spec α)
-    (hoa : AllQueriesSatisfy oa P) (ob : OracleComp spec β) : Commutes (simulateQ I oa) (simulateQ I ob) := by
-  have hquery : ∀ t, P t → ∀ {β : Type} (ob : OracleComp spec β), Commutes (I t) (simulateQ I ob) := by
+    (hoa : AllQueriesSatisfy oa P) (ob : OracleComp spec β) : Commutes (simulateQ I oa)
+        (simulateQ I ob) := by
+  have hquery : ∀ t, P t → ∀ {β : Type} (ob : OracleComp spec β), Commutes (I t)
+      (simulateQ I ob) := by
     intro t ht β ob
     induction ob using OracleComp.inductionOn with
     | pure b => rw [simulateQ_pure]; exact commutes_pure (I t) b
@@ -48,10 +60,13 @@ theorem commutes_simulateQ_Q {κ : Type} {spec : OracleSpec κ} (I : QueryImpl s
       rw [simulateQ_bind, simulateQ_query]
       exact ((hquery t hoa.1 ob).map_left _).bind_left fun u => ih u (hoa.2 u)
 
-/-- Lazy sampling. A free computation of `Q` calls commutes with a free computation. -/
-theorem worldRun_swapQ (himpl : ∀ t t', Q t → Commutes (impl (.inr t)) (impl (.inr t'))) {α β γ : Type}
-    {x : OracleComp (WorldSpec C) α} {y : OracleComp (WorldSpec C) β} (hx : IsFreeQ Q x) (hy : IsFree y)
-    (k : α → β → OracleComp (WorldSpec C) γ) :
+/-- Lazy sampling.
+A free computation of `Q` calls commutes with a free computation. -/
+theorem worldRun_swapQ (himpl : ∀ t t', Q t → Commutes (impl (.inr t)) (impl (.inr t')))
+    {α β γ : Type}
+    {x : OracleComp (WorldSpec (RoSpec hs C)) α} {y : OracleComp (WorldSpec (RoSpec hs C)) β}
+        (hx : IsFreeQ Q x) (hy : IsFree y)
+    (k : α → β → OracleComp (WorldSpec (RoSpec hs C)) γ) :
     WorldRun impl (do let a ← x; let b ← y; k a b) (do let b ← y; let a ← x; k a b) := by
   obtain ⟨oa, rfl, hoa⟩ := hx
   obtain ⟨ob, rfl⟩ := hy
@@ -63,16 +78,19 @@ theorem worldRun_swapQ (himpl : ∀ t t', Q t → Commutes (impl (.inr t)) (impl
 calls. -/
 theorem worldRun_sequenceFin_depQ (himpl : ∀ t t', Q t → Commutes (impl (.inr t)) (impl (.inr t')))
     {β₁ β₂ γ : Type} :
-    ∀ {n : ℕ} (A : Fin n → OracleComp (WorldSpec C) β₁) (B : Fin n → β₁ → OracleComp (WorldSpec C) β₂)
+    ∀ {n : ℕ} (A : Fin n → OracleComp (WorldSpec (RoSpec hs C)) β₁) (B : Fin n → β₁ → OracleComp
+        (WorldSpec (RoSpec hs C)) β₂)
       (m : Fin n → β₁ → β₂ → γ), (∀ j, IsFree (A j)) → (∀ j u, IsFreeQ Q (B j u)) →
-    WorldRun impl (OverPermutation.sequenceFin fun j => do let u ← A j; let v ← B j u; pure (m j u v))
+    WorldRun impl (OverPermutation.sequenceFin fun j => do
+        let u ← A j; let v ← B j u; pure (m j u v))
       (do
         let x ← OverPermutation.sequenceFin A
         let y ← OverPermutation.sequenceFin fun j => B j (x j)
         pure fun j => m j (x j) (y j))
   | 0, A, B, m, _, _ => by
       simp only [OverPermutation.sequenceFin, pure_bind]
-      have : (fun j : Fin 0 => m j (Fin.elim0 j) (Fin.elim0 j)) = Fin.elim0 := funext fun j => j.elim0
+      have : (fun j : Fin 0 => m j (Fin.elim0 j) (Fin.elim0 j)) = Fin.elim0 := funext fun j =>
+          j.elim0
       rw [this]
       exact WorldRun.refl impl _
   | n + 1, A, B, m, hA, hB => by
@@ -94,15 +112,18 @@ theorem worldRun_sequenceFin_depQ (himpl : ∀ t t', Q t → Commutes (impl (.in
       rw [this]
       exact WorldRun.refl impl _
 
-/-- The free work of the operators and then the free work of their continuations of `Q` calls, in the
-order of the operators or in two passes. -/
+/-- The free work of the operators and then the free work of their continuations of `Q` calls, in
+the order of the operators or in two passes. -/
 theorem worldRun_sequenceFin_bindQ (himpl : ∀ t t', Q t → Commutes (impl (.inr t)) (impl (.inr t')))
     {β₁ β₂ γ : Type} {n : ℕ}
-    (X : Fin n → OracleComp (WorldSpec C) β₂) (U : Fin n → OracleComp (WorldSpec C) β₁)
-    (V : Fin n → β₁ → OracleComp (WorldSpec C) β₂) (h : ∀ j, X j = U j >>= V j) (hU : ∀ j, IsFree (U j))
-    (hV : ∀ j u, IsFreeQ Q (V j u)) (f : (Fin n → β₂) → OracleComp (WorldSpec C) γ) :
+    (X : Fin n → OracleComp (WorldSpec (RoSpec hs C)) β₂) (U : Fin n → OracleComp (WorldSpec
+        (RoSpec hs C)) β₁)
+    (V : Fin n → β₁ → OracleComp (WorldSpec (RoSpec hs C)) β₂) (h : ∀ j, X j = U j >>= V j)
+        (hU : ∀ j, IsFree (U j))
+    (hV : ∀ j u, IsFreeQ Q (V j u)) (f : (Fin n → β₂) → OracleComp (WorldSpec (RoSpec hs C)) γ) :
     WorldRun impl (OverPermutation.sequenceFin X >>= f)
-      (OverPermutation.sequenceFin U >>= fun x => OverPermutation.sequenceFin (fun j => V j (x j)) >>= f) := by
+      (OverPermutation.sequenceFin U >>= fun x => OverPermutation.sequenceFin (fun j => V j
+          (x j)) >>= f) := by
   have hX : X = fun j => U j >>= fun u => V j u >>= fun v => pure ((fun _ _ v => v) j u v) := by
     funext j
     simp only [h j, bind_pure]
@@ -115,13 +136,16 @@ end Run
 
 section Compose
 
-variable {C : Committee} {E : Type} {I O L R Ia α β : Type} {σ : Type}
-  {impl : QueryImpl (WorldSpec C) (StateT σ ProbComp)} {Q : (LocalSpec C).Domain → Prop}
-variable (D : C.Coalition) (A : Adversary C E Ia L R) (F : Functionality C I O L R)
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} {E : Type} {I O L R α β : Type} {σ : Type}
+  {impl : QueryImpl (WorldSpec (RoSpec hs C)) (StateT σ ProbComp)}
+      {Q : (LocalSpec hs C).Domain → Prop}
+variable (D : C.Coalition) (A : HybridAdversary (RoSpec hs C) C E L R) (F : Functionality
+    (RoSpec hs C) C I O L R)
 
 /-- The first free work of a continuation makes only calls of `Q`. -/
-theorem isFreeQ_continueStep (k : α → PartyM C E (CallSpec I O) β)
-    (hk : ∀ a, AllQueriesSatisfy (advance (k a).run) Q) (s : Step C E (CallSpec I O) α) :
+theorem isFreeQ_continueStep (k : α → PartyM (RoSpec hs C) C E (CallSpec I O) β)
+    (hk : ∀ a, AllQueriesSatisfy (advance (k a).run) Q) (s : Step (RoSpec hs C) C E
+        (CallSpec I O) α) :
     IsFreeQ Q (free (continueStep k s)) := by
   refine ⟨_, rfl, ?_⟩
   cases s with
@@ -134,21 +158,24 @@ theorem isFreeQ_continueStep (k : α → PartyM C E (CallSpec I O) β)
 
 /-- `stepRound_attach_world` with the restricted commutation. -/
 theorem stepRound_attach_worldQ (himpl : ∀ t t', Q t → Commutes (impl (.inr t)) (impl (.inr t')))
-    (st : A.State) (steps : C.Party → Step C E (CallSpec I O) α) (k : C.Party → α → PartyM C E (CallSpec I O) β)
+    (st : A.State) (steps : C.Party → Step (RoSpec hs C) C E (CallSpec I O) α)
+        (k : C.Party → α → PartyM (RoSpec hs C) C E (CallSpec I O) β)
     (hk : ∀ i a, AllQueriesSatisfy (advance (k i a).run) Q) (hp : ∀ i, (steps i).output = none) :
-    WorldRun impl (stepRound worldRoles D A F st (fun i => attachStep (k i) (steps i)))
-      (stepRound worldRoles D A F st steps >>= fun r =>
+    WorldRun impl (hybridStepRound worldRoles D A F st (fun i => attachStep (k i) (steps i)))
+      (hybridStepRound worldRoles D A F st steps >>= fun r =>
         OverPermutation.sequenceFin (fun j => free (continueStep (k j) (r.2.1 j))) >>= fun next =>
           pure (r.1, next, r.2.2)) := by
   have hdel : ∀ t, (attachStep (k t) (steps t)).delivered = (steps t).delivered :=
     fun t => attachStep_delivered _ _ (hp t)
-  unfold stepRound
+  unfold hybridStepRound
   simp only [attachStep_callInput, attachStep_isDone]
   split_ifs with hc
   · simp only [bind_assoc, pure_bind]
     refine WorldRun.bind_right impl _ fun r => ?_
-    refine worldRun_sequenceFin_bindQ himpl _ _ (fun j s => free (continueStep (k j) s)) (fun j => ?_)
-      (fun j => ?_) (fun j s => isFreeQ_continueStep (k j) (hk j) s) (fun steps' => pure (r.1, steps', fun _ _ => none))
+    refine worldRun_sequenceFin_bindQ himpl _ _ (fun j s => free (continueStep (k j) s))
+        (fun j => ?_)
+      (fun j => ?_) (fun j s => isFreeQ_continueStep (k j) (hk j) s) (fun steps' => pure
+          (r.1, steps', fun _ _ => none))
     · cases hs : steps j with
       | done out =>
         have ho := hp j
@@ -173,8 +200,10 @@ theorem stepRound_attach_worldQ (himpl : ∀ t t', Q t → Commutes (impl (.inr 
           exact isFree_free _
   · simp only [attachStep_outbox, hdel, bind_assoc, pure_bind]
     refine WorldRun.bind_right impl _ fun r => ?_
-    refine worldRun_sequenceFin_bindQ himpl _ _ (fun j s => free (continueStep (k j) s)) (fun j => ?_)
-      (fun j => ?_) (fun j s => isFreeQ_continueStep (k j) (hk j) s) (fun steps' => pure (r.1, steps', r.2))
+    refine worldRun_sequenceFin_bindQ himpl _ _ (fun j s => free (continueStep (k j) s))
+        (fun j => ?_)
+      (fun j => ?_) (fun j s => isFreeQ_continueStep (k j) (hk j) s) (fun steps' => pure
+          (r.1, steps', r.2))
     · cases hs : steps j with
       | done out =>
         have ho := hp j
@@ -199,25 +228,29 @@ theorem stepRound_attach_worldQ (himpl : ∀ t t', Q t → Commutes (impl (.inr 
       | call input resume => exact isFree_pure _
 
 /-- `executeRounds_attach_step_world` with the restricted commutation. -/
-theorem executeRounds_attach_step_worldQ (himpl : ∀ t t', Q t → Commutes (impl (.inr t)) (impl (.inr t')))
-    (b : ℕ) (k : C.Party → α → PartyM C E (CallSpec I O) β) (hk : ∀ i a, AllQueriesSatisfy (advance (k i a).run) Q)
-    (n : ℕ) (st : A.State) (steps : C.Party → Step C E (CallSpec I O) α)
+theorem executeRounds_attach_step_worldQ (himpl : ∀ t t', Q t → Commutes (impl (.inr t)) (impl
+    (.inr t')))
+    (b : ℕ) (k : C.Party → α → PartyM (RoSpec hs C) C E (CallSpec I O) β)
+        (hk : ∀ i a, AllQueriesSatisfy (advance (k i a).run) Q)
+    (n : ℕ) (st : A.State) (steps : C.Party → Step (RoSpec hs C) C E (CallSpec I O) α)
     (hD : ∀ i ∈ D.1, steps i = .done none) (ht : ∀ i ∉ D.1, StepTimed (n + 1) (steps i))
-    (hrest : ∀ q ∈ support (stepRound worldRoles D A F st steps),
+    (hrest : ∀ q ∈ support (hybridStepRound worldRoles D A F st steps),
       WorldRun impl
         (OverPermutation.sequenceFin (fun j => free (continueStep (k j) (q.2.1 j))) >>= fun next =>
-          executeRounds worldRoles D A F (n + b) q.1 next)
+          hybridExecuteRounds worldRoles D A F (n + b) q.1 next)
         (executeSteps worldRoles D A F n q.1 q.2.1 >>= fun r =>
           OverPermutation.sequenceFin (fun i => free (continueStep (k i) (r.2 i))) >>= fun next =>
-            executeRounds worldRoles D A F b r.1 next)) :
-    WorldRun impl (executeRounds worldRoles D A F (n + 1 + b) st (fun i => attachStep (k i) (steps i)))
+            hybridExecuteRounds worldRoles D A F b r.1 next)) :
+    WorldRun impl (hybridExecuteRounds worldRoles D A F (n + 1 + b) st (fun i => attachStep (k i)
+        (steps i)))
       (executeSteps worldRoles D A F (n + 1) st steps >>= fun r =>
         OverPermutation.sequenceFin (fun i => free (continueStep (k i) (r.2 i))) >>= fun next =>
-          executeRounds worldRoles D A F b r.1 next) := by
+          hybridExecuteRounds worldRoles D A F b r.1 next) := by
   have hp := output_none_of_timed D hD ht
-  have hattach : (fun i => free (continueStep (k i) (steps i))) = fun i => pure (attachStep (k i) (steps i)) :=
+  have hattach : (fun i => free (continueStep (k i) (steps i))) = fun i => pure (attachStep (k i)
+      (steps i)) :=
     funext fun i => by rw [continueStep_attach _ _ (hp i), free_pure]
-  rw [show n + 1 + b = (n + b) + 1 by omega, executeRounds, executeSteps]
+  rw [show n + 1 + b = (n + b) + 1 by omega, hybridExecuteRounds, executeSteps]
   simp only [attachStep_isDone]
   split_ifs with hd
   · apply WorldRun.of_eq
@@ -227,19 +260,23 @@ theorem executeRounds_attach_step_worldQ (himpl : ∀ t t', Q t → Commutes (im
     · rw [hD i hi]
       trivial
     · exact (attachStep_isDone _ _).2 (hd i hi)
-  · refine ((stepRound_attach_worldQ D A F himpl st steps k hk hp).bind fun q => WorldRun.refl impl _).trans ?_
+  · refine ((stepRound_attach_worldQ D A F himpl st steps k hk hp).bind fun q => WorldRun.refl impl
+      _).trans ?_
     simp only [bind_assoc, pure_bind]
     exact WorldRun.bind_support impl _ fun q hq => hrest q hq
 
 /-- `executeRounds_attach_world` with the restricted commutation. -/
-theorem executeRounds_attach_worldQ (himpl : ∀ t t', Q t → Commutes (impl (.inr t)) (impl (.inr t')))
-    (b : ℕ) (k : C.Party → α → PartyM C E (CallSpec I O) β) (hk : ∀ i a, AllQueriesSatisfy (advance (k i a).run) Q) :
-    ∀ (n : ℕ) (st : A.State) (steps : C.Party → Step C E (CallSpec I O) α),
+theorem executeRounds_attach_worldQ (himpl : ∀ t t', Q t → Commutes (impl (.inr t)) (impl
+    (.inr t')))
+    (b : ℕ) (k : C.Party → α → PartyM (RoSpec hs C) C E (CallSpec I O) β)
+        (hk : ∀ i a, AllQueriesSatisfy (advance (k i a).run) Q) :
+    ∀ (n : ℕ) (st : A.State) (steps : C.Party → Step (RoSpec hs C) C E (CallSpec I O) α),
     (∀ i ∈ D.1, steps i = .done none) → (∀ i ∉ D.1, StepTimed (n + 1) (steps i)) →
-    WorldRun impl (executeRounds worldRoles D A F (n + 1 + b) st (fun i => attachStep (k i) (steps i)))
+    WorldRun impl (hybridExecuteRounds worldRoles D A F (n + 1 + b) st (fun i => attachStep (k i)
+        (steps i)))
       (executeSteps worldRoles D A F (n + 1) st steps >>= fun r =>
         OverPermutation.sequenceFin (fun i => free (continueStep (k i) (r.2 i))) >>= fun next =>
-          executeRounds worldRoles D A F b r.1 next) := by
+          hybridExecuteRounds worldRoles D A F b r.1 next) := by
   intro n
   induction n with
   | zero =>
@@ -257,23 +294,26 @@ theorem executeRounds_attach_worldQ (himpl : ∀ t t', Q t → Commutes (impl (.
     rw [hattach, sequenceFin_pure, pure_bind]
     exact ih q.1 q.2.1 hD' ht'
 
-/-- Two phases in sequence on the network, in distribution, under the restricted commutation. The first
-free work of each continuation makes only calls of `Q`, and each such call commutes with each free
-call. -/
+/-- Two phases in sequence on the network, in distribution, under the restricted commutation.
+The first free work of each continuation makes only calls of `Q`, and each such call commutes
+with each free call. -/
 theorem executePhase_bind_worldQ (himpl : ∀ t t', Q t → Commutes (impl (.inr t)) (impl (.inr t')))
-    (a b : ℕ) (st : A.State) (p : C.Party → PartyM C E (CallSpec I O) α) (k : C.Party → α → PartyM C E (CallSpec I O) β)
+    (a b : ℕ) (st : A.State) (p : C.Party → PartyM (RoSpec hs C) C E (CallSpec I O) α)
+        (k : C.Party → α → PartyM (RoSpec hs C) C E (CallSpec I O) β)
     (hk : ∀ i x, AllQueriesSatisfy (advance (k i x).run) Q) (hp : ∀ i ∉ D.1, Timed a (p i).run) :
-    WorldRun impl (executePhase worldRoles D A F (a + b) st (fun i => p i >>= k i))
-      (executePhase worldRoles D A F a st p >>= fun r =>
-        executePhase worldRoles D A F b r.1 (fun i => (r.2 i).elim failure (k i))) := by
-  unfold executePhase
+    WorldRun impl (hybridExecutePhase worldRoles D A F (a + b) st (fun i => p i >>= k i))
+      (hybridExecutePhase worldRoles D A F a st p >>= fun r =>
+        hybridExecutePhase worldRoles D A F b r.1 (fun i => (r.2 i).elim failure (k i))) := by
+  unfold hybridExecutePhase
   have hstart : WorldRun impl
-      (startSteps worldRoles D (fun i => p i >>= k i) >>= executeRounds worldRoles D A F (a + b) st)
+      (startSteps worldRoles D (fun i => p i >>= k i) >>= hybridExecuteRounds worldRoles D A F
+          (a + b) st)
       (startSteps worldRoles D p >>= fun s0 =>
         OverPermutation.sequenceFin (fun j => free (continueStep (k j) (s0 j))) >>=
-          executeRounds worldRoles D A F (a + b) st) := by
+          hybridExecuteRounds worldRoles D A F (a + b) st) := by
     unfold startSteps
-    refine worldRun_sequenceFin_bindQ himpl _ _ (fun j s => free (continueStep (k j) s)) (fun j => ?_)
+    refine worldRun_sequenceFin_bindQ himpl _ _ (fun j s => free (continueStep (k j) s))
+        (fun j => ?_)
       (fun j => ?_) (fun j s => isFreeQ_continueStep (k j) (hk j) s) _
     · by_cases hj : j ∈ D.1
       · simp only [hj, ↓reduceIte, pure_bind, continueStep, free_pure]
@@ -291,14 +331,14 @@ theorem executePhase_bind_worldQ (himpl : ∀ t t', Q t → Commutes (impl (.inr
   have hfin : WorldRun impl
       (executeSteps worldRoles D A F a st s0 >>= fun q =>
         OverPermutation.sequenceFin (fun i => free (continueStep (k i) (q.2 i))) >>= fun next =>
-          executeRounds worldRoles D A F b q.1 next)
-      (executeRounds worldRoles D A F a st s0 >>= fun r =>
+          hybridExecuteRounds worldRoles D A F b q.1 next)
+      (hybridExecuteRounds worldRoles D A F a st s0 >>= fun r =>
         startSteps worldRoles D (fun i => (r.2 i).elim failure (k i)) >>=
-          executeRounds worldRoles D A F b r.1) := by
+          hybridExecuteRounds worldRoles D A F b r.1) := by
     rw [executeRounds_eq_executeSteps, bind_map_left]
     refine WorldRun.bind_support impl _ fun q hq => ?_
     obtain ⟨hDq, hdq⟩ := executeSteps_timed_world D A F a st s0 hD0 ht0 q hq
-    exact WorldRun.of_eq (congrArg (· >>= executeRounds worldRoles D A F b q.1)
+    exact WorldRun.of_eq (congrArg (· >>= hybridExecuteRounds worldRoles D A F b q.1)
       (startSteps_elim_of_honest_pure D worldRoles free_pure q.2 k hDq hdq).symm)
   refine WorldRun.trans ?_ hfin
   cases a with
@@ -306,7 +346,8 @@ theorem executePhase_bind_worldQ (himpl : ∀ t t', Q t → Commutes (impl (.inr
     simp only [executeSteps, pure_bind, Nat.zero_add]
     exact WorldRun.refl impl _
   | succ n =>
-    have hattach : (fun i => free (continueStep (k i) (s0 i))) = fun i => pure (attachStep (k i) (s0 i)) :=
+    have hattach : (fun i => free (continueStep (k i) (s0 i))) = fun i => pure (attachStep (k i)
+        (s0 i)) :=
       funext fun i => by rw [continueStep_attach _ _ (output_none_of_timed D hD0 ht0 i), free_pure]
     rw [hattach, sequenceFin_pure, pure_bind]
     exact executeRounds_attach_worldQ D A F himpl b k hk n st s0 hD0 ht0

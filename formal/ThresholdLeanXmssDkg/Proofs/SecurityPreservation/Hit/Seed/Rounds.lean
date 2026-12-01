@@ -1,22 +1,23 @@
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Shared.Search
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Table.Move
+module
+
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Shared.Search
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Table.Move
 
 /-!
 # One round of a phase from the values of the waiting operators
 
 `levelRound` is one round of a phase from the values of the operators that wait in it.
-`executeRounds_level` writes the run of a phase with `levelRound`, and `levelRound_congr` changes the
-local step of a round where the round uses it.
-
-`levelRound_congr_next` changes the local step `next` of a round only where the round
-uses it, that is when no honest operator aborted and the inbox has no abort frame. There each honest
-operator sends its message `out k x`.
+`executeRounds_level` writes the run of a phase with `levelRound`, and `levelRound_congr_next`
+changes the local step of a round only where the round uses it.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ENNReal ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
 open ThresholdLeanXmssSecurity.DkgCorrectnessProof
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
 
 noncomputable section
 
@@ -24,28 +25,33 @@ namespace ThresholdLeanXmssSecurity.DkgSecurityProof.SeedNormal
 
 attribute [local instance] Classical.propDecidable
 
-variable {C : Committee} {E : Type}
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} {E : Type}
 
 /-- The step of an operator from its values. `none` is an abort, and `some x` waits in a round with
 the message `out x`. -/
-def stageStep {X α : Type} (out : X → Mail C E) (resume : X → Mail C E → OracleComp (PartySpec C E RealSpec) (Option α)) :
-    Option X → Step C E RealSpec α
+def stageStep {X α : Type} (out : X → Mail C E) (resume : X → Mail C E → OracleComp (PartySpec
+    (RoSpec hs C) C E RealSpec) (Option α)) :
+    Option X → Step (RoSpec hs C) C E RealSpec α
   | none => .done none
   | some x => .wait (out x) (resume x)
 
-theorem advance_exchangeResume {α : Type} (f : Mail C E → PartyM C E RealSpec α) (inbox : Mail C E) :
-    advance (exchangeResume f inbox) = if anyAbort inbox then pure (.done none) else advance (f inbox).run := by
+theorem advance_exchangeResume {α : Type} (f : Mail C E → PartyM (RoSpec hs C) C E RealSpec α)
+    (inbox : Mail C E) :
+    advance (exchangeResume f inbox) = if anyAbort inbox then pure (.done none) else advance (f
+        inbox).run := by
   unfold exchangeResume anyAbort
   split_ifs <;> rfl
 
 section Level
 
-variable (D : C.Coalition) (net : Adversary C E Unit PEmpty PEmpty)
+variable (D : C.Coalition) (net : NetAdversary (RoSpec hs C) C E)
 
 /-- The mail that the adversary reads in a round, from the values `d` of the operators. An operator
 with `none` aborted and sends nothing. -/
-def levelMail {X : Type} (d : C.Party → Option X) (out : C.Party → X → Mail C E) : C.Party → C.Party → Option (Msg E) :=
-  fun c i => if c ∈ D.1 ∧ i ∉ D.1 then (match d i with | none => none | some x => out i x c) else none
+def levelMail {X : Type} (d : C.Party → Option X) (out : C.Party → X → Mail C E) : C.Party → C.Party
+    → Option (Msg E) :=
+  fun c i => if c ∈ D.1 ∧ i ∉ D.1 then (match d i with | none => none | some x => out i x c) else
+      none
 
 /-- The inbox of operator `j` after a round with the mail `sent` of the corrupt operators. An honest
 operator that aborted sends the abort frame. -/
@@ -53,20 +59,21 @@ def levelInbox {X : Type} (d : C.Party → Option X) (out : C.Party → X → Ma
     (sent : C.Party → C.Party → Option (Msg E)) (j : C.Party) : Mail C E :=
   fun k => if k ∈ D.1 then sent k j else match d k with | none => some .abort | some x => out k x j
 
-/-- One round of a phase from the values `d` of the operators that wait in it, with at most `fuel`
-rounds left. With no fuel the phase ends with no output. If each honest operator aborted, the phase
-ends with no output and no round. Else the adversary reads the round. If one honest operator
-aborted, each honest operator then ends with no output. Else each honest operator that reads no abort
-frame takes its next local step `next`, and `cont` is the rest of the phase. -/
-def levelRound {X Y β : Type} (fuel : ℕ) (state : net.State) (d : C.Party → Option X) (out : C.Party → X → Mail C E)
-    (next : C.Party → X → Mail C E → OracleComp (LocalSpec C) (Option Y))
-    (cont : ℕ → net.State → (C.Party → Option Y) → OracleComp (WorldSpec C) (net.State × (C.Party → Option β))) :
-    OracleComp (WorldSpec C) (net.State × (C.Party → Option β)) :=
+/-- One round of a phase from the values `d` of the waiting operators, with at most `fuel` rounds
+left. With no fuel, or with an honest abort, the honest operators end with no output.
+Else each honest operator that reads no abort frame takes its next local step `next`, and `cont`
+is the rest of the phase. -/
+def levelRound {X Y β : Type} (fuel : ℕ) (state : net.State) (d : C.Party → Option X) (out : C.Party
+    → X → Mail C E)
+    (next : C.Party → X → Mail C E → OracleComp (LocalSpec hs C) (Option Y))
+    (cont : ℕ → net.State → (C.Party → Option Y) → OracleComp (WorldSpec (RoSpec hs C)) (net.State ×
+        (C.Party → Option β))) :
+    OracleComp (WorldSpec (RoSpec hs C)) (net.State × (C.Party → Option β)) :=
   match fuel with
   | 0 => pure (state, fun _ => none)
   | fuel + 1 =>
     if ∀ i, i ∉ D.1 → d i = none then pure (state, fun _ => none) else
-    counted (liftComp (net.round state (levelMail D d out)) _) >>= fun r =>
+    counted (ofLocal (net.round state (levelMail D d out))) >>= fun r =>
       if ∃ i, i ∉ D.1 ∧ d i = none then pure (r.1, fun _ => none) else
       OverPermutation.sequenceFin (fun j => if j ∈ D.1 then pure none else
         match d j with
@@ -75,18 +82,23 @@ def levelRound {X Y β : Type} (fuel : ℕ) (state : net.State) (d : C.Party →
             free (next j x (levelInbox D d out r.2 j))) >>= cont fuel r.1
 
 /-- The run of a phase from one round with the values `d` of the operators. The resume of each
-operator aborts on an abort frame and else takes the local step `next`, which ends at a step `mk`. -/
+operator aborts on an abort frame and else takes the local step `next`, which ends at a step `mk`.
+    -/
 theorem executeRounds_level {X Y β : Type} (fuel : ℕ) (state : net.State) (d : C.Party → Option X)
-    (out : C.Party → X → Mail C E) (res : C.Party → X → Mail C E → OracleComp (PartySpec C E RealSpec) (Option β))
-    (next : C.Party → X → Mail C E → OracleComp (LocalSpec C) (Option Y)) (mk : C.Party → Option Y → Step C E RealSpec β)
+    (out : C.Party → X → Mail C E) (res : C.Party → X → Mail C E → OracleComp (PartySpec (RoSpec hs
+        C) C E RealSpec) (Option β))
+    (next : C.Party → X → Mail C E → OracleComp (LocalSpec hs C) (Option Y)) (mk : C.Party → Option
+        Y → Step (RoSpec hs C) C E RealSpec β)
     (hmk : ∀ j, mk j none = .done none)
     (hadv : ∀ j x inbox, advance (res j x inbox) =
       if anyAbort inbox then pure (.done none) else next j x inbox >>= fun y => pure (mk j y)) :
-    executeRounds worldRoles D net noFunctionality fuel state
+    executeRounds worldRoles D net fuel state
         (fun j => if j ∈ D.1 then .done none else stageStep (out j) (res j) (d j)) =
       levelRound D net fuel state d out next fun fuel' state' d' =>
-        executeRounds worldRoles D net noFunctionality fuel' state' (fun j => if j ∈ D.1 then .done none else mk j (d' j)) := by
-  have hout : ∀ j, (if j ∈ D.1 then Step.done none else stageStep (out j) (res j) (d j) : Step C E RealSpec β).output =
+        executeRounds worldRoles D net fuel' state' (fun j => if j ∈ D.1 then .done none else mk j
+            (d' j)) := by
+  have hout : ∀ j, (if j ∈ D.1 then Step.done none else stageStep (out j) (res j) (d j) : Step
+      (RoSpec hs C) C E RealSpec β).output =
       none := fun j => by
     by_cases hj : j ∈ D.1
     · simp [hj, Step.output]
@@ -95,8 +107,9 @@ theorem executeRounds_level {X Y β : Type} (fuel : ℕ) (state : net.State) (d 
   | zero =>
     simp only [executeRounds, levelRound, hout]
   | succ fuel =>
-    have hdone : (∀ i, i ∉ D.1 → (if i ∈ D.1 then Step.done none else stageStep (out i) (res i) (d i) :
-        Step C E RealSpec β).isDone) ↔ ∀ i, i ∉ D.1 → d i = none := by
+    have hdone : (∀ i, i ∉ D.1 → (if i ∈ D.1 then Step.done none else stageStep (out i) (res i) (d
+        i) :
+        Step (RoSpec hs C) C E RealSpec β).isDone) ↔ ∀ i, i ∉ D.1 → d i = none := by
       refine forall_congr' fun i => imp_congr_right fun hi => ?_
       rcases d i with _ | x <;> simp [hi, stageStep, Step.isDone]
     rw [executeRounds, levelRound]
@@ -104,14 +117,9 @@ theorem executeRounds_level {X Y β : Type} (fuel : ℕ) (state : net.State) (d 
     · rw [ite_eq_left (hdone.2 hall), ite_eq_left hall]
       simp only [hout]
     rw [ite_eq_right (fun h => hall (hdone.1 h)), ite_eq_right hall]
-    have hcall : ¬ ((∃ i, i ∉ D.1 ∧ (if i ∈ D.1 then Step.done none else stageStep (out i) (res i) (d i) :
-        Step C E RealSpec β).callInput.isSome) ∧ ∀ i, i ∉ D.1 →
-          (if i ∈ D.1 then Step.done none else stageStep (out i) (res i) (d i) : Step C E RealSpec β).callInput.isSome ∨
-          (if i ∈ D.1 then Step.done none else stageStep (out i) (res i) (d i) : Step C E RealSpec β).isDone) := by
-      rintro ⟨⟨i, hi, h⟩, -⟩
-      rcases hd : d i with _ | x <;> simp [hi, hd, stageStep, Step.callInput] at h
     have hmail : (fun c i => if c ∈ D.1 ∧ i ∉ D.1 then
-        (if i ∈ D.1 then Step.done none else stageStep (out i) (res i) (d i) : Step C E RealSpec β).outbox c else none) =
+        (if i ∈ D.1 then Step.done none else stageStep (out i) (res i) (d i) : Step (RoSpec hs C) C
+            E RealSpec β).outbox c else none) =
         levelMail D d out := by
       funext c i
       unfold levelMail
@@ -120,11 +128,13 @@ theorem executeRounds_level {X Y β : Type} (fuel : ℕ) (state : net.State) (d 
         rcases d i with _ | x <;> rfl
       · rw [ite_eq_right h, ite_eq_right h]
     unfold stepRound
-    rw [ite_eq_right hcall, hmail]
+    beta_reduce
+    rw [hmail]
     simp only [worldRoles, bind_assoc]
     refine bind_congr fun r => ?_
     have hinbox : ∀ j, (fun k => if k ∈ D.1 then r.2 k j else
-        (if k ∈ D.1 then Step.done none else stageStep (out k) (res k) (d k) : Step C E RealSpec β).delivered j) =
+        (if k ∈ D.1 then Step.done none else stageStep (out k) (res k) (d k) : Step (RoSpec hs C) C
+            E RealSpec β).delivered j) =
         levelInbox D d out r.2 j := fun j => by
       funext k
       unfold levelInbox
@@ -132,15 +142,23 @@ theorem executeRounds_level {X Y β : Type} (fuel : ℕ) (state : net.State) (d 
       · rw [ite_eq_left hk, ite_eq_left hk]
       · rw [ite_eq_right hk, ite_eq_right hk, ite_eq_right hk]
         rcases d k with _ | x <;> rfl
-    have hkey : ∀ (f g : C.Party → OracleComp (WorldSpec C) (Step C E RealSpec β)), (∀ j, f j = g j) →
-        OverPermutation.sequenceFin f = OverPermutation.sequenceFin g := fun f g h => congrArg _ (funext h)
+    have hkey : ∀ (f g : C.Party → OracleComp (WorldSpec (RoSpec hs C)) (Step (RoSpec hs C) C E
+        RealSpec β)), (∀ j, f j = g j) →
+        OverPermutation.sequenceFin f = OverPermutation.sequenceFin g := fun f g h => congrArg _
+            (funext h)
     by_cases hpart : ∃ i, i ∉ D.1 ∧ d i = none
     · rw [ite_eq_left hpart]
       obtain ⟨k0, hk0, hdk0⟩ := hpart
-      rw [hkey _ (fun _ => pure (Step.done none)) (fun j => ?_), sequenceFin_pure, pure_bind, pure_bind]
-      · rw [executeRounds_allDone D net noFunctionality _ fuel r.1 (fun _ => (Step.done none : Step C E RealSpec β))
-          fun _ => trivial]
-        simp [Step.output]
+      rw [hkey _ (fun _ => pure (Step.done none)) (fun j => ?_), sequenceFin_pure, pure_bind,
+          pure_bind]
+      · have hdone : ∀ f, executeRounds worldRoles D net f r.1
+            (fun _ => (Step.done none : Step (RoSpec hs C) C E RealSpec β)) =
+              pure (r.1, fun i => (Step.done none : Step (RoSpec hs C) C E RealSpec β).output) := by
+          intro f
+          cases f with
+          | zero => rfl
+          | succ f => rw [executeRounds, ite_eq_left (fun _ _ => by simp [Step.isDone])]
+        exact hdone fuel
       · by_cases hj : j ∈ D.1
         · simp only [hj, ite_true]
         · rcases hd : d j with _ | x
@@ -174,8 +192,10 @@ theorem executeRounds_level {X Y β : Type} (fuel : ℕ) (state : net.State) (d 
             · simp [free]
 
 theorem levelRound_congr {X Y β : Type} (fuel : ℕ) (state : net.State) (d : C.Party → Option X)
-    (out : C.Party → X → Mail C E) (next : C.Party → X → Mail C E → OracleComp (LocalSpec C) (Option Y))
-    (cont cont' : ℕ → net.State → (C.Party → Option Y) → OracleComp (WorldSpec C) (net.State × (C.Party → Option β)))
+    (out : C.Party → X → Mail C E) (next : C.Party → X → Mail C E → OracleComp (LocalSpec hs C)
+        (Option Y))
+    (cont cont' : ℕ → net.State → (C.Party → Option Y) → OracleComp (WorldSpec (RoSpec hs C))
+        (net.State × (C.Party → Option β)))
     (h : ∀ f s d', cont f s d' = cont' f s d') :
     levelRound D net fuel state d out next cont = levelRound D net fuel state d out next cont' := by
   rw [show cont = cont' from funext fun f => funext fun s => funext fun d' => h f s d']
@@ -183,9 +203,12 @@ theorem levelRound_congr {X Y β : Type} (fuel : ℕ) (state : net.State) (d : C
 /-- The local step of a round matters only for an honest operator `j` with values `x`, when no
 honest operator aborted and the inbox of `j` has no abort frame. -/
 theorem levelRound_congr_next {X Y β : Type} (fuel : ℕ) (state : net.State) (d : C.Party → Option X)
-    (out : C.Party → X → Mail C E) (next next' : C.Party → X → Mail C E → OracleComp (LocalSpec C) (Option Y))
-    (cont : ℕ → net.State → (C.Party → Option Y) → OracleComp (WorldSpec C) (net.State × (C.Party → Option β)))
-    (h : ∀ (sent : C.Party → C.Party → Option (Msg E)) j x, j ∉ D.1 → d j = some x → (∀ k, k ∉ D.1 → d k ≠ none) →
+    (out : C.Party → X → Mail C E) (next next' : C.Party → X → Mail C E → OracleComp (LocalSpec hs
+        C) (Option Y))
+    (cont : ℕ → net.State → (C.Party → Option Y) → OracleComp (WorldSpec (RoSpec hs C)) (net.State ×
+        (C.Party → Option β)))
+    (h : ∀ (sent : C.Party → C.Party → Option (Msg E)) j x, j ∉ D.1 → d j = some x → (∀ k, k ∉ D.1 →
+        d k ≠ none) →
       anyAbort (levelInbox D d out sent j) = false →
       next j x (levelInbox D d out sent j) = next' j x (levelInbox D d out sent j)) :
     levelRound D net fuel state d out next cont = levelRound D net fuel state d out next' cont := by

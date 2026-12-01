@@ -1,19 +1,25 @@
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Table.Steps
-import ThresholdLeanXmssDkg.Proofs.PhaseSplit
+module
+
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Table.Steps
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Table.SetupFrame
+public import ThresholdLeanXmssDkg.Proofs.Mpc.PhaseSplit
 
 /-!
 # The dealer commutes with the world
 
-The computations of the dealer make only `WorldSafe` queries, the queries of `H` outside the setup
-domains and the sampling. In `streamWorld` such a query commutes with each query that is no
-programming query of a cell outside the setup domains (`commutes_worldSafe`). So a computation of the
-dealer commutes with each such computation (`commutes_simulateQ_PQ`), as lazy sampling.
+A `WorldSafe` query commutes in `streamWorld` with each query that programs no cell off the setup
+cells (`commutes_worldSafe`). So a computation of the dealer commutes with each such computation
+(`worldRun_safe_swap`), as lazy sampling.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ThresholdLeanXmss ThresholdLeanXmssSecurity
-open ThresholdLeanXmssSecurity.DkgCorrectnessProof ThresholdLeanXmssSecurity.DkgCorrectnessProof.WorldSplit
+open OracleComp OracleSpec ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
+open ThresholdLeanXmssSecurity.DkgCorrectnessProof
+open ThresholdLeanXmssSecurity.DkgCorrectnessProof.WorldSplit
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
 
 noncomputable section
 
@@ -21,12 +27,11 @@ namespace ThresholdLeanXmssSecurity.DkgSecurityProof
 
 attribute [local instance] Classical.propDecidable
 
-variable {C : Committee}
-
 /-- Two simulations commute when each call of the first satisfies `P`, each call of the second
 satisfies `P'`, and two such calls commute. -/
-theorem commutes_simulateQ_PQ {κ σ : Type} {spec : OracleSpec κ} (I : QueryImpl spec (StateT σ ProbComp))
-    (P P' : κ → Prop) (hI : ∀ t t', P t → P' t' → Commutes (I t) (I t')) {α β : Type} (oa : OracleComp spec α)
+theorem commutes_simulateQ_PQ {κ σ : Type} {spec : OracleSpec κ}
+    (I : QueryImpl spec (StateT σ ProbComp)) (P P' : κ → Prop)
+    (hI : ∀ t t', P t → P' t' → Commutes (I t) (I t')) {α β : Type} (oa : OracleComp spec α)
     (hoa : AllQueriesSatisfy oa P) (ob : OracleComp spec β) (hob : AllQueriesSatisfy ob P') :
     Commutes (simulateQ I oa) (simulateQ I ob) := by
   have hquery : ∀ t, P t → ∀ {β : Type} (ob : OracleComp spec β), AllQueriesSatisfy ob P' →
@@ -45,79 +50,88 @@ theorem commutes_simulateQ_PQ {κ σ : Type} {spec : OracleSpec κ} (I : QueryIm
       rw [simulateQ_bind, simulateQ_query]
       exact ((hquery t hoa.1 ob hob).map_left _).bind_left fun u => ih u (hoa.2 u)
 
-/-- A sampling that ignores the state commutes with each step. -/
-theorem commutes_lift_any {σ α β : Type} (p : ProbComp α) (y : StateT σ ProbComp β) :
-    Commutes (StateT.lift p : StateT σ ProbComp α) y := fun s => by
-  simp only [StateT.run_bind, StateT.run_lift, StateT.run_pure, bind_assoc, pure_bind]
-  exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι]
+  [∀ t, SampleableType (hs.Range t)] (prims : Primitives hs C)
 
 /-- A query of `H` and a programming query of another cell commute. -/
-theorem commutes_hash_program (prims : Primitives) {q q' : Query C} (hne : q ≠ q') (value : HashOutput) :
-    Commutes (hashAnswer prims q) (programAnswer (C := C) (q', value)) := fun s => by
-  by_cases hq : IsFixed q
-  · obtain ⟨input, rfl, hm⟩ := hq
-    rw [hashAnswer_of_isFixed prims hm]
-    exact (commutes_pure _ _).symm s
-  · rw [hashAnswer_of_not_isFixed prims hq]
-    simp only [randomOracle.apply_eq, programAnswer, StateT.run_bind, StateT.run_get, pure_bind,
-      bind_assoc]
-    by_cases hp : (∃ input, q' = .hash input ∧ MpcInput input) ∨ (s q').isSome
-    · rcases hs : s q with _ | u
-      · simp [hp, hs, StateT.run_bind, StateT.run_modifyGet, QueryCache.cacheQuery_of_ne _ _ (Ne.symm hne)]
+theorem commutes_hash_program {c c' : ι} (hne : c ≠ c') (value : hs.Range c') :
+    Commutes (prims.hashAnswer c) (Dkg.programAnswer prims.fixed ⟨c', value⟩) := fun s => by
+  simp only [Primitives.hashAnswer, Dkg.hashAnswer]
+  rcases hf : prims.fixed c with _ | u
+  · simp only [randomOracle.apply_eq, Dkg.programAnswer, StateT.run_bind, StateT.run_get,
+      pure_bind, bind_assoc]
+    by_cases hp : (prims.fixed c').isSome ∨ (s c').isSome
+    · rcases hs : s c with _ | u
+      · simp [hp, hs, StateT.run_bind, StateT.run_modifyGet,
+          QueryCache.cacheQuery_of_ne _ _ (Ne.symm hne)]
       · simp [hp, hs]
-    · rcases hs : s q with _ | u
+    · rcases hs : s c with _ | u
       · simp [hp, hs, StateT.run_bind, StateT.run_modifyGet, StateT.run_set,
           QueryCache.cacheQuery_of_ne _ _ hne, QueryCache.cacheQuery_of_ne _ _ (Ne.symm hne)]
         simp only [QueryCache.cacheQuery_comm s hne, EvalDistEq.refl]
       · simp [hp, hs, StateT.run_set, QueryCache.cacheQuery_of_ne _ _ hne]
+  · exact (commutes_pure _ _).symm s
 
-/-- A query that is no programming query of a cell outside the setup domains. -/
-def NoOuterProgram : (WorldSpec C).Domain → Prop
-  | .inl (.inr x) => isSetupQuery x.1 = true
+/-- A query that programs no cell off the setup cells. -/
+def NoOuterProgram : (WorldSpec (RoSpec hs C)).Domain → Prop
+  | .inl (.inr ⟨.inl c, _⟩) => isSetupCell prims c = true
   | _ => True
 
-/-- A local query outside the setup domains commutes in `streamWorld` with each query that is no
-programming query of a cell outside the setup domains. -/
-theorem commutes_localSafe (prims : Primitives) (D : C.Coalition) {t : (LocalSpec C).Domain}
-    (ht : ¬ SetupOnly t) {t' : (WorldSpec C).Domain} (ht' : NoOuterProgram t') :
-    Commutes (onHash (localAnswer prims t)) (streamWorld prims D t') := by
-  have hatom : StreamAtom (onHash (localAnswer prims t)) := Or.inl ⟨_, isAtom_localAnswer prims t, rfl⟩
-  rcases t' with (t' | x) | t'
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+/-- A call of `PRG` is a `SetupOnly` call. -/
+theorem setupOnly_prg (x : PrgInput C) : SetupOnly prims (.inr (.inr x)) := by
+  simp only [SetupOnly, DkgCorrectnessProof.Partitioned.isPrivate, isSetupCell, decide_eq_true_eq]
+  exact ⟨_, rfl⟩
+
+/-- A local query off the setup domains commutes in `streamWorld` with each query that programs no
+cell off the setup cells. -/
+theorem commutes_localSafe (D : C.Coalition) {t : (LocalSpec hs C).Domain}
+    (ht : ¬ SetupOnly prims t) {t' : (WorldSpec (RoSpec hs C)).Domain}
+    (ht' : NoOuterProgram prims t') :
+    Commutes (onHash (C := C) (prims.localAnswer t)) (streamWorld prims D t') := by
+  have hatom : StreamAtom (onHash (C := C) (prims.localAnswer t)) :=
+    Or.inl ⟨_, isAtom_localAnswer prims t, rfl⟩
+  rcases t' with (t' | ⟨c' | x', value⟩) | t'
   · exact commutes_of_streamAtom hatom (Or.inl ⟨_, isAtom_localAnswer prims t', rfl⟩)
-  · obtain ⟨q', value⟩ := x
-    change Commutes _ (onHash (programAnswer (q', value)))
+  · change Commutes _ (onHash (Dkg.programAnswer prims.fixed ⟨c', value⟩))
     refine commutes_onHash ?_
-    rcases t with n | q | y
-    · exact commutes_lift_any _ _
-    · have hq : isSetupQuery q = false := by simpa [SetupOnly, isSetupRo] using ht
-      have hne : q ≠ q' := fun e => by
-        have h' : isSetupQuery q' = true := ht'
-        rw [← e, hq] at h'
+    rcases t with n | c | y
+    · exact ThresholdLeanXmssSecurity.commutes_private_stateT _ _
+    · have hc : isSetupCell prims c = false := by
+        simpa [SetupOnly, DkgCorrectnessProof.Partitioned.isPrivate] using ht
+      have hne : c ≠ c' := fun e => by
+        have h' : isSetupCell prims c' = true := ht'
+        rw [← e, hc] at h'
         exact absurd h' (by simp)
       exact commutes_hash_program prims hne value
-    · exact (ht (by simp [SetupOnly, isSetupRo])).elim
+    · exact (ht (setupOnly_prg prims y)).elim
+  · change Commutes _ (onHash (pure false))
+    exact commutes_onHash (commutes_pure _ _)
   · exact commutes_of_streamAtom hatom (streamAtom_free prims D t')
 
-/-- A `WorldSafe` query commutes in `streamWorld` with each query that is no programming query of a
-cell outside the setup domains. -/
-theorem commutes_worldSafe (prims : Primitives) (D : C.Coalition) {t t' : (WorldSpec C).Domain}
-    (ht : WorldSafe t) (ht' : NoOuterProgram t') :
+/-- A `WorldSafe` query commutes in `streamWorld` with each query that programs no cell off the
+setup cells. -/
+theorem commutes_worldSafe (D : C.Coalition) {t t' : (WorldSpec (RoSpec hs C)).Domain}
+    (ht : WorldSafe prims t) (ht' : NoOuterProgram prims t') :
     Commutes (streamWorld prims D t) (streamWorld prims D t') := by
-  rcases t with (t | x) | t
+  rcases t with (t | x) | (n | c | y)
   · exact commutes_localSafe prims D ht ht'
   · exact ht.elim
-  · rw [streamWorld_safeQuery (.inr t) ht]
-    exact commutes_localSafe prims D ht ht'
+  · exact commutes_localSafe prims D (t := .inl n) ht ht'
+  · exact commutes_localSafe prims D (t := .inr (.inl c)) ht ht'
+  · exact (ht (setupOnly_prg prims y)).elim
 
 /-- Lazy sampling with programming. A computation with only `WorldSafe` queries commutes in
-`streamWorld` with a computation that programs no cell outside the setup domains. -/
-theorem worldRun_safe_swap (prims : Primitives) (D : C.Coalition) {α β γ : Type} {x : OracleComp (WorldSpec C) α}
-    (hx : AllQueriesSatisfy x WorldSafe) {y : OracleComp (WorldSpec C) β} (hy : AllQueriesSatisfy y NoOuterProgram)
-    (k : α → β → OracleComp (WorldSpec C) γ) :
-    WorldRun (streamWorld prims D) (do let a ← x; let b ← y; k a b) (do let b ← y; let a ← x; k a b) := by
+`streamWorld` with a computation that programs no cell off the setup cells. -/
+theorem worldRun_safe_swap (D : C.Coalition) {α β γ : Type}
+    {x : OracleComp (WorldSpec (RoSpec hs C)) α} (hx : AllQueriesSatisfy x (WorldSafe prims))
+    {y : OracleComp (WorldSpec (RoSpec hs C)) β} (hy : AllQueriesSatisfy y (NoOuterProgram prims))
+    (k : α → β → OracleComp (WorldSpec (RoSpec hs C)) γ) :
+    WorldRun (streamWorld prims D) (do let a ← x; let b ← y; k a b)
+      (do let b ← y; let a ← x; k a b) := by
   intro s
   simp only [simulateQ_bind]
-  exact (commutes_simulateQ_PQ (streamWorld prims D) WorldSafe NoOuterProgram
+  exact (commutes_simulateQ_PQ (streamWorld prims D) (WorldSafe prims) (NoOuterProgram prims)
     (fun _ _ ht ht' => commutes_worldSafe prims D ht ht') x hx y hy).bind _ s
 
 end ThresholdLeanXmssSecurity.DkgSecurityProof

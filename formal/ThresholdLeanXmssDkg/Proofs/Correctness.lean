@@ -1,105 +1,53 @@
-import ThresholdLeanXmssDkg.Proofs.Correctness.Ceremony.Glue
-import ThresholdLeanXmssDkg.Proofs.Correctness.Collision.Hops
-import ThresholdLeanXmssDkg.Proofs.Correctness.Cover.Glue
-import ThresholdLeanXmssDkg.Proofs.Correctness.CutBounds
-import ThresholdLeanXmssDkg.Proofs.Correctness.CutCheck.Budget
-import ThresholdLeanXmssDkg.Proofs.Correctness.CutCheck.Tuples
-import ThresholdLeanXmssDkg.Proofs.Correctness.Draws.Fresh
-import ThresholdLeanXmssDkg.Proofs.Correctness.Draws.Interval
-import ThresholdLeanXmssDkg.Proofs.Correctness.Draws.OneKey
-import ThresholdLeanXmssDkg.Proofs.Correctness.HeadCut
-import ThresholdLeanXmssDkg.Proofs.Correctness.Ledger.Cells
-import ThresholdLeanXmssDkg.Proofs.Correctness.Ledger.Parts
-import ThresholdLeanXmssDkg.Proofs.Correctness.Ready.GameHidden
-import ThresholdLeanXmssDkg.Proofs.Correctness.Records.Keys
-import ThresholdLeanXmssDkg.Proofs.Correctness.RunsUnion
-import ThresholdLeanXmssDkg.Proofs.Correctness.Schedule.Joint
-import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.BottomCosts
-import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.BottomEnds
-import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.BottomFields
-import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.Eager
-import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.EndCells
-import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.EndWorld
-import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.TopCosts
-import ThresholdLeanXmssDkg.Proofs.Correctness.UsedHit.TopLaws
+module
+
+public import ThresholdLeanXmssDkg.Proofs.Bounds
+public import ThresholdLeanXmssDkg.Proofs.Streams
 
 /-!
-# The correctness of the DKG
+# Proofs: correctness of the DKG with unanimous abort
 
-`dkgCorrectness` proves `DkgCorrectness prims K circuits settings runLimit`.
-
-Its premise is `CircuitsCompute circuits prims.Th`.
-
-`part1L_of_route` gives it from the hops and the statements of the route.
-
-The error of `UsedHitHop` is `setupHybridError`, and with it `part1Error` is `dkgCorrectnessError`.
+The tests see the seeds and the tree outputs before their vote, and the kept outputs after it.
 -/
 
-section
-open ThresholdLeanXmss
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
-
 noncomputable section
 
-namespace ThresholdLeanXmssSecurity.DkgCorrectnessProof
+namespace ThresholdLeanXmss.Dkg
+
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open EthLib.Cryptography.HashSig (HashSpec HashInput HashOutput)
+open OracleComp OracleSpec ENNReal
+
+variable {ι : Type} {hs : OracleSpec ι} [DecidableEq ι] [∀ t, SampleableType (hs.Range t)]
 
 variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
 
-variable (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
+variable (aes : Aes) (Th : HashInput → HashOutput) (K : Constants C E) (circuits : Circuits)
+  (settings : Settings) (runLimit : ℕ)
 
-/-- The correctness of the DKG. -/
-theorem _root_.ThresholdLeanXmssSecurity.dkgCorrectness :
-    CircuitsCompute circuits prims.Th → ThresholdLeanXmss.DkgCorrectness prims K circuits settings runLimit := by
-  intro compute batch runs D A q bounded
-  exact part1L_of_route K circuits settings runLimit (setupHybridError runLimit C)
-    (fun prims => flagFirstHop prims K circuits settings runLimit)
-    (fun prims => seedsHop prims K circuits settings runLimit)
-    (fun prims => RunsUnion.runsUnionHop prims K circuits settings runLimit)
-    (fun prims => readyHopL_of_ends prims K circuits settings runLimit
-      (soundAtEnd prims K circuits settings runLimit) (hiddenAtEnd prims K circuits settings runLimit)
-      (provenanceTreeRun_of_parts prims K circuits settings (treePhaseProvenance prims K circuits settings)
-        (monitorProvenance prims (C := C))))
-    (echoHop K circuits settings runLimit)
-    (fun prims => UsedHit.usedHitHop_of_reductions K circuits settings runLimit prims
-      (UsedHit.topSlotPartCosts K circuits settings runLimit prims)
-      (UsedHit.topLawReal K circuits settings runLimit prims) (UsedHit.topLawFresh K circuits settings runLimit prims)
-      (UsedHit.bottomSlotPartCosts K circuits settings runLimit prims)
-      (UsedHit.bottomLawReal K circuits settings runLimit prims)
-      (UsedHit.bottomLawFresh K circuits settings runLimit prims)
-      (UsedHit.endPointsAgree K circuits settings runLimit prims)
-      (UsedHit.hybridEnd_of_statements prims K circuits settings runLimit
-        (eagerDraw K circuits settings runLimit prims)
-        (keyProvenance prims K circuits settings runLimit) (keyParametric K circuits settings runLimit)
-        (cellsCount prims K circuits settings runLimit)))
-    (reuseHop K circuits settings runLimit) (copyHop K circuits settings runLimit)
-    (splitHop K circuits settings runLimit)
-    (fun prims => ceremonyBad_of_parts prims K circuits settings runLimit
-      (CeremonyRecords.ceremonyMonitor prims K circuits settings)
-      (CeremonyRecords.ceremonyBatch prims K circuits settings) (ceremonyAbort prims K circuits settings)
-      (freshOne prims K circuits settings) (hiddenNames (C := C))
-      (CeremonyRecords.ceremonySync prims K circuits settings) (ceremonyInterval prims K circuits settings)
-      (Joint.ceremonyCoupling prims K circuits settings) (EchoRound.ceremonyKeysAgree prims K circuits settings)
-      (CutBudget.ceremonyBudget prims K circuits settings runLimit)
-      (zeroCheck (C := C) (E := E)) (shortFuel prims K circuits settings) (CutBudget.ceremonyTupleInputs prims K circuits settings))
-    (fun prims => topCover_of_started prims K circuits settings (ceremonyStarted prims K circuits settings))
-    (headFuel circuits settings)
-    (fun prims => headCover prims K circuits settings)
-    (cutState_of_supports K circuits settings fun prims => ceremonySupport_of_parts prims K circuits settings
-      (ceremonyCounters prims K circuits settings)
-      (CeremonyRecords.ceremonyOutputsAgree prims K circuits settings)
-      (ledgerSplit prims K circuits settings) (ledgerSound prims K circuits settings)
-      (ledgerSalts prims K circuits settings) (ledgerHidden prims K circuits settings)
-      (ceremonyProvenance prims K circuits settings))
-    (fun prims => cutDead prims K circuits settings)
-    (fun prims => cutMonotone prims K circuits settings)
-    (fun prims => restCover_of_started prims K circuits settings (ceremonyStarted prims K circuits settings))
-    batch runs prims compute D A q bounded
+/-- Correctness of the DKG with unanimous abort, for at most 32 operators, with the hash calls
+`hash` and the hash oracles lazy from `cache`.
+Inconsistent honest seeds or a wrong honest tree output before its vote, or a split after a
+vote, occur with probability at most `dkgCorrectnessError` plus the PRF advantage. -/
+def Correctness (hash : Hash C (OracleComp (unifSpec + hs))) (cache : hs.QueryCache) : Prop :=
+  C.n ≤ 32 → 0 < settings.batchSize → 0 < runLimit →
+    ∀ (D : C.Coalition) (A : Adversary hs C E) (q : ℕ), HashBounded circuits settings runLimit A q →
+      accepts cache (dkgTreeGame hash circuits settings D runLimit K A) ≤
+        dkgCorrectnessError (E := E) circuits settings runLimit C q +
+          streamAdvantage aes hash cache D fun h => dkgTreeGame h circuits settings D runLimit K
+              A.liftStreams
 
-end ThresholdLeanXmssSecurity.DkgCorrectnessProof
+/-- The statement of `dkgCorrectness`, on the byte oracle of EthLib from the table of `Th`. -/
+def DkgCorrectnessStatement : Prop :=
+  CircuitsCompute C circuits Th → Correctness aes K circuits settings runLimit (romHash C aes)
+      (thCache Th)
 
-end
+/-- The same claim with the setup hashes on the typed oracle. -/
+def TypedCorrectnessStatement : Prop :=
+  CircuitsCompute C circuits Th → Correctness aes K circuits settings runLimit (typedHash C aes)
+      (typedCache Th)
 
-end
+end ThresholdLeanXmss.Dkg

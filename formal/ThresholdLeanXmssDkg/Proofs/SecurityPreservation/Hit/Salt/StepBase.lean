@@ -1,24 +1,24 @@
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.Provenance
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.Merge
-import ThresholdLeanXmssDkg.Proofs.SigningCompilerCouplingUntil
+module
+
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.Provenance
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.Merge
 
 /-!
 # The parts of the step on the two worlds
 
-* `addSalt_addSalt` states that the shift of a salt of 256 bits is an involution, and
-  `addSalt_mem_fullHiddenSalts` moves a full hidden salt to a full hidden salt of the shifted table.
-* `shiftTable δ table` is the separate table seen through the shift. Its cell `(salt, h)` is the cell
-  `(salt + δ, h)` of the table, for a salt of 256 bits.
-* `QueueInv` states that each queue entry with a hidden name has a term name and records the cells of
-  its place from the position 0. `ProvInv` adds that each cell of the separate table is under a full
-  hidden salt and that each logged digest cell has a value in the hash cache.
-* `shiftedWorld` is `loggedWorld` under the rewrite `provShift`, with the queue in the state.
+`addSalt_addSalt` states that the shift of a salt of 256 bits is an involution. `shiftTable δ table`
+is the separate table seen through the shift. `QueueInv` and `ProvInv` are the invariants of the
+queue and of the states of `provWorld`. `shiftedWorld` is `loggedWorld` under the rewrite
+`provShift`, with the queue in the state.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ENNReal ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
 open ThresholdLeanXmssSecurity.DkgCorrectnessProof
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
 
 noncomputable section
 
@@ -26,14 +26,16 @@ namespace ThresholdLeanXmssSecurity.DkgSecurityProof
 
 attribute [local instance] Classical.propDecidable
 
-variable {C : Committee}
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι] [∀ t, SampleableType
+    (hs.Range t)]
 
 /-! ## The shift of a salt -/
 
 theorem length_addSalt (δ : Fin 256 → Bit) (salt : List Bit) : (addSalt δ salt).length = 256 :=
   List.length_ofFn
 
-theorem getElem_addSalt (δ : Fin 256 → Bit) (salt : List Bit) (k : ℕ) (hk : k < (addSalt δ salt).length) :
+theorem getElem_addSalt (δ : Fin 256 → Bit) (salt : List Bit) (k : ℕ) (hk : k < (addSalt δ
+    salt).length) :
     (addSalt δ salt)[k] = salt.getD k 0 + δ ⟨k, by rwa [length_addSalt] at hk⟩ := by
   simp only [addSalt, List.getElem_ofFn]
 
@@ -45,13 +47,14 @@ theorem addSalt_addSalt (δ : Fin 256 → Bit) (salt : List Bit) (h : salt.lengt
   rw [List.getD_eq_getElem _ _ hk, getElem_addSalt, List.getD_eq_getElem _ _ h₂, add_assoc,
     CharTwo.add_self_eq_zero, add_zero]
 
-theorem length_placeSalt (cells : HiddenCache C) (name : KeyName C) (key : HashOutput) (ρ : ℕ) :
+theorem length_placeSalt (cells : HiddenCache C) (name : KeyName C) (key : Seed) (ρ : ℕ) :
     (placeSalt cells name key ρ).length = 256 := by
   simp [placeSalt]
 
-theorem getElem_placeSalt (cells : HiddenCache C) (name : KeyName C) (key : HashOutput) (ρ : ℕ) (k : ℕ)
+theorem getElem_placeSalt (cells : HiddenCache C) (name : KeyName C) (key : Seed) (ρ : ℕ) (k : ℕ)
     (hk : k < 256) :
-    (placeSalt cells name key ρ)[k]'(by rw [length_placeSalt]; exact hk) = (cells ((name, key), ρ, 2, k)).getD 0 := by
+    (placeSalt cells name key ρ)[k]'(by rw [length_placeSalt]; exact hk) = (cells ((name, key), ρ,
+        2, k)).getD 0 := by
   have h : ∀ f : ℕ → Bit, ((List.range 256).map f)[k]'(by simpa using hk) = f k := fun f => by simp
   exact h fun position => (cells ((name, key), ρ, 2, position)).getD 0
 
@@ -78,12 +81,14 @@ theorem addSalt_mem_fullHiddenSalts (D : C.Coalition) (δ : Fin 256 → Bit) {hi
 
 /-! ## The separate table through the shift -/
 
-/-- The separate table seen through the shift. A cell `(salt, h)` with a salt of 256 bits is the cell
+/-- The separate table seen through the shift. A cell `(salt, h)` with a salt of 256 bits is the
+cell
 `(salt + δ, h)` of the table, and each other cell is empty. -/
 def shiftTable (δ : Fin 256 → Bit) (table : SaltTable) : SaltTable :=
   QueryCache.ofFn fun p => if p.1.length = 256 then table (addSalt δ p.1, p.2) else none
 
-theorem shiftTable_apply (δ : Fin 256 → Bit) (table : SaltTable) (salt : List Bit) (history : HashOutput) :
+theorem shiftTable_apply (δ : Fin 256 → Bit) (table : SaltTable) (salt : List Bit) (history : Seed)
+    :
     shiftTable δ table (salt, history) =
       if salt.length = 256 then table (addSalt δ salt, history) else none := rfl
 
@@ -91,18 +96,23 @@ theorem shiftTable_empty (δ : Fin 256 → Bit) : shiftTable δ (∅ : SaltTable
   refine QueryCache.ext fun p => ?_
   simp only [shiftTable, QueryCache.ofFn_apply, QueryCache.empty_apply, ite_self]
 
-theorem shiftTable_addSalt (δ : Fin 256 → Bit) (table : SaltTable) (salt : List Bit) (history : HashOutput)
-    (h : salt.length = 256) : shiftTable δ table (addSalt δ salt, history) = table (salt, history) := by
+theorem shiftTable_addSalt (δ : Fin 256 → Bit) (table : SaltTable) (salt : List Bit) (history :
+    Seed)
+    (h : salt.length = 256) : shiftTable δ table (addSalt δ salt, history) = table (salt,
+        history) := by
   rw [shiftTable_apply, ite_eq_left (length_addSalt δ salt), addSalt_addSalt δ salt h]
 
-theorem shiftTable_cacheQuery (δ : Fin 256 → Bit) (table : SaltTable) (salt : List Bit) (history : HashOutput)
-    (u : HashOutput) (h : salt.length = 256) :
-    shiftTable δ (table.cacheQuery (salt, history) u) = (shiftTable δ table).cacheQuery (addSalt δ salt, history) u := by
+theorem shiftTable_cacheQuery (δ : Fin 256 → Bit) (table : SaltTable) (salt : List Bit) (history :
+    Seed)
+    (u : Seed) (h : salt.length = 256) :
+    shiftTable δ (table.cacheQuery (salt, history) u) = (shiftTable δ table).cacheQuery (addSalt δ
+        salt, history) u := by
   refine QueryCache.ext fun p => ?_
   obtain ⟨salt', history'⟩ := p
   by_cases e : (salt', history') = (addSalt δ salt, history)
   · cases e
-    rw [QueryCache.cacheQuery_self, shiftTable_addSalt δ _ salt history h, QueryCache.cacheQuery_self]
+    rw [QueryCache.cacheQuery_self, shiftTable_addSalt δ _ salt history h,
+        QueryCache.cacheQuery_self]
   · rw [QueryCache.cacheQuery_of_ne _ _ e, shiftTable_apply, shiftTable_apply]
     split_ifs with hl
     · refine QueryCache.cacheQuery_of_ne _ _ fun e' => e ?_
@@ -111,11 +121,13 @@ theorem shiftTable_cacheQuery (δ : Fin 256 → Bit) (table : SaltTable) (salt :
       rw [← e'.1, addSalt_addSalt δ salt' hl]
     · rfl
 
-/-- A cell of the shifted table with a value is under a full hidden salt of the shifted hidden table,
+/-- A cell of the shifted table with a value is under a full hidden salt of the shifted hidden
+table,
 when each cell of the table is under a full hidden salt. -/
-theorem mem_of_shiftTable (D : C.Coalition) (δ : Fin 256 → Bit) {table : SaltTable} {hidden : HiddenCache C}
+theorem mem_of_shiftTable (D : C.Coalition) (δ : Fin 256 → Bit) {table : SaltTable} {hidden :
+    HiddenCache C}
     (hT : ∀ salt history, table (salt, history) ≠ none → salt ∈ fullHiddenSalts D hidden)
-    {salt : List Bit} {history : HashOutput} (h : shiftTable δ table (salt, history) ≠ none) :
+    {salt : List Bit} {history : Seed} (h : shiftTable δ table (salt, history) ≠ none) :
     salt ∈ fullHiddenSalts D (shiftCache (saltShift D δ) hidden) := by
   rw [shiftTable_apply] at h
   split_ifs at h with hl
@@ -125,8 +137,9 @@ theorem mem_of_shiftTable (D : C.Coalition) (δ : Fin 256 → Bit) {table : Salt
 
 /-! ## The invariant of the queue -/
 
-/-- The bits of a queue entry are the cells of its place in the hidden table, from the position 0. -/
-def EntryCells (hidden : HiddenCache C) (entry : ((KeyName C × HashOutput) × ℕ) × List Bit) : Prop :=
+/-- The bits of a queue entry are the cells of its place in the hidden table, from the position 0.
+-/
+def EntryCells (hidden : HiddenCache C) (entry : ((KeyName C × Seed) × ℕ) × List Bit) : Prop :=
   ∀ k (hk : k < entry.2.length), hidden (entry.1.1, entry.1.2, 2, k) = some entry.2[k]
 
 /-- Each queue entry with a hidden name has a term name and records the cells of its place. -/
@@ -136,17 +149,19 @@ def QueueInv (D : C.Coalition) (hidden : HiddenCache C) (queue : ProvQueue C) : 
 theorem queueInv_nil (D : C.Coalition) (hidden : HiddenCache C) : QueueInv D hidden [] :=
   fun _ h => absurd h List.not_mem_nil
 
-theorem QueueInv.tail {D : C.Coalition} {hidden : HiddenCache C} {entry : ((KeyName C × HashOutput) × ℕ) × List Bit}
+theorem QueueInv.tail {D : C.Coalition} {hidden : HiddenCache C} {entry : ((KeyName C × Seed) × ℕ) ×
+    List Bit}
     {rest : ProvQueue C} (h : QueueInv D hidden (entry :: rest)) : QueueInv D hidden rest :=
   fun e he => h e (List.mem_cons_of_mem _ he)
 
 theorem QueueInv.grows {D : C.Coalition} {hidden hidden' : HiddenCache C} {queue : ProvQueue C}
-    (h : QueueInv D hidden queue) (hg : Grows hidden hidden') : QueueInv D hidden' queue := fun e he hH =>
+    (h : QueueInv D hidden queue) (hg : Grows hidden hidden') : QueueInv D hidden' queue := fun e he
+        hH =>
   ⟨(h e he hH).1, fun k hk => hg _ _ ((h e he hH).2 k hk)⟩
 
 /-- The salt of a private entry of the queue is a full hidden salt. -/
 theorem QueueInv.mem_of_private {D : C.Coalition} {hidden : HiddenCache C} {queue : ProvQueue C}
-    (h : QueueInv D hidden queue) {entry : ((KeyName C × HashOutput) × ℕ) × List Bit} (he : entry ∈ queue)
+    (h : QueueInv D hidden queue) {entry : ((KeyName C × Seed) × ℕ) × List Bit} (he : entry ∈ queue)
     {salt : List Bit} (hp : Private D entry salt) : salt ∈ fullHiddenSalts D hidden := by
   obtain ⟨hH, hlen, rfl⟩ := hp
   obtain ⟨⟨T, hT⟩, hc⟩ := h entry he hH
@@ -164,9 +179,10 @@ theorem QueueInv.mem_of_private {D : C.Coalition} {hidden : HiddenCache C} {queu
 answer of a hidden read at its cell. -/
 theorem QueueInv.push {D : C.Coalition} {hidden hidden' : HiddenCache C} {queue : ProvQueue C}
     (h : QueueInv D hidden queue) (hg : Grows hidden hidden') (x : PrgInput C) (b : Bit)
-    (hx : Hidden D x.1 → hidden' (streamCell x) = some b) : QueueInv D hidden' (pushRead x b queue) := by
+    (hx : Hidden D x.1.1 → hidden' (streamCell x) = some b) : QueueInv D hidden' (pushRead x b
+        queue) := by
   have h' := h.grows hg
-  obtain ⟨name, key, ρ, idx, pos⟩ := x
+  obtain ⟨⟨name, key⟩, ρ, idx, pos⟩ := x
   cases name with
   | term T =>
     simp only [pushRead]
@@ -208,109 +224,188 @@ theorem QueueInv.push {D : C.Coalition} {hidden hidden' : HiddenCache C} {queue 
   | parameter => exact h'
   | pair p => exact h'
 
+variable (prims : Primitives hs C)
+
 /-- The invariant of the states of `provWorld`. The queue has `QueueInv`, each cell of the separate
 table is under a full hidden salt, and each logged digest cell has a value in the hash cache. -/
-def ProvInv (D : C.Coalition) (st : ProvState C) : Prop :=
+def ProvInv (D : C.Coalition) (st : ProvState hs C) : Prop :=
   QueueInv D st.1.1.2 st.2.1 ∧
     (∀ salt history, st.2.2 (salt, history) ≠ none → salt ∈ fullHiddenSalts D st.1.1.2) ∧
-    ∀ salt history, Query.digest salt history ∈ st.1.2 → st.1.1.1 (.digest salt history) ≠ none
+    ∀ salt history, prims.setupCell (.digest salt history) ∈ st.1.2 →
+      st.1.1.1 (prims.setupCell (.digest salt history)) ≠ none
 
-theorem provInv_provStart (D : C.Coalition) : ProvInv D (provStart : ProvState C) :=
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem provInv_provStart (D : C.Coalition) : ProvInv prims D (provStart : ProvState hs C) :=
   ⟨queueInv_nil D _, fun _ _ h => absurd rfl h, fun _ _ h => absurd h List.not_mem_nil⟩
 
 /-! ## The calls of the two worlds -/
 
-variable (prims : Primitives)
-
-theorem provWorld_digest_cons (D : C.Coalition) (salt : List Bit) (history : HashOutput) (st : ProvState C)
-    (entry : ((KeyName C × HashOutput) × ℕ) × List Bit) (rest : ProvQueue C) (hq : st.2.1 = entry :: rest) :
-    (provWorld prims D (.inr (.inr (.inl (.digest salt history))))).run st =
+theorem provWorld_digest_cons (D : C.Coalition) (salt : List Bit) (history : Seed)
+    (st : ProvState hs C) (entry : ((KeyName C × Seed) × ℕ) × List Bit) (rest : ProvQueue C)
+    (hq : st.2.1 = entry :: rest) :
+    (provWorld prims D (.inr (.inr (.inl (prims.setupCell (.digest salt history)))))).run st =
       if Private D entry salt then
-        (fun r => (r.1, (st.1, rest, r.2))) <$>
-          ((((List Bit × HashOutput) →ₒ HashOutput).randomOracle (salt, history)).run st.2.2)
+        (fun r => ((prims.setupEquiv (.digest salt history)).symm r.1, (st.1, rest, r.2))) <$>
+          ((((List Bit × Seed) →ₒ Seed).randomOracle (salt, history)).run st.2.2)
       else (fun r => (r.1, (r.2, rest, st.2.2))) <$>
-        (loggedWorld prims D (.inr (.inr (.inl (.digest salt history))))).run st.1 := by
+        (loggedWorld prims D (.inr (.inr (.inl (prims.setupCell (.digest salt history)))))).run
+          st.1 := by
   obtain ⟨st₁, queue, table⟩ := st
   simp only at hq
   subst hq
-  rfl
+  have hex : ∃ p : List Bit × Seed, prims.setupCell (.digest p.1 p.2) =
+      prims.setupCell (.digest salt history) := ⟨(salt, history), rfl⟩
+  have key : ∀ (p : List Bit × Seed)
+      (e : prims.setupCell (.digest p.1 p.2) = prims.setupCell (.digest salt history)),
+      (if Private D entry p.1 then
+        (fun r => (cast (congrArg hs.Range e) ((prims.setupEquiv (.digest p.1 p.2)).symm r.1),
+          (st₁, rest, r.2))) <$> ((((List Bit × Seed) →ₒ Seed).randomOracle p).run table)
+      else (fun r => (r.1, (r.2, rest, table))) <$>
+        (loggedWorld prims D (.inr (.inr (.inl (prims.setupCell (.digest salt history)))))).run
+          st₁) =
+      if Private D entry salt then
+        (fun r => ((prims.setupEquiv (.digest salt history)).symm r.1, (st₁, rest, r.2))) <$>
+          ((((List Bit × Seed) →ₒ Seed).randomOracle (salt, history)).run table)
+      else (fun r => (r.1, (r.2, rest, table))) <$>
+        (loggedWorld prims D (.inr (.inr (.inl (prims.setupCell (.digest salt history)))))).run
+          st₁ := by
+    intro p e
+    obtain rfl : p = (salt, history) := digestCell_inj prims e
+    rfl
+  simp only [provWorld, StateT.run_mk, dite_eq_left_of_eq_true (eq_true hex)]
+  exact key _ hex.choose_spec
 
-theorem provWorld_digest_nil (D : C.Coalition) (salt : List Bit) (history : HashOutput) (st : ProvState C)
-    (hq : st.2.1 = []) :
-    (provWorld prims D (.inr (.inr (.inl (.digest salt history))))).run st =
-      (fun r => (r.1, (r.2, [], st.2.2))) <$> (loggedWorld prims D (.inr (.inr (.inl (.digest salt history))))).run st.1 := by
+theorem provWorld_digest_nil (D : C.Coalition) (salt : List Bit) (history : Seed)
+    (st : ProvState hs C) (hq : st.2.1 = []) :
+    (provWorld prims D (.inr (.inr (.inl (prims.setupCell (.digest salt history)))))).run st =
+      (fun r => (r.1, (r.2, [], st.2.2))) <$>
+        (loggedWorld prims D (.inr (.inr (.inl (prims.setupCell (.digest salt history)))))).run
+          st.1 := by
   obtain ⟨st₁, queue, table⟩ := st
   simp only at hq
   subst hq
-  rfl
+  have hex : ∃ p : List Bit × Seed, prims.setupCell (.digest p.1 p.2) =
+      prims.setupCell (.digest salt history) := ⟨(salt, history), rfl⟩
+  simp only [provWorld, StateT.run_mk, dite_eq_left_of_eq_true (eq_true hex)]
 
-theorem provWorld_stream (D : C.Coalition) (x : PrgInput C) (st : ProvState C) :
+theorem provWorld_stream (D : C.Coalition) (x : PrgInput C) (st : ProvState hs C) :
     (provWorld prims D (.inr (.inr (.inr x)))).run st =
-      (fun r => (r.1, (r.2, pushRead x r.1 st.2.1, st.2.2))) <$> (loggedWorld prims D (.inr (.inr (.inr x)))).run st.1 :=
+      (fun r => (r.1, (r.2, pushRead x r.1 st.2.1, st.2.2))) <$>
+        (loggedWorld prims D (.inr (.inr (.inr x)))).run st.1 :=
   rfl
 
-theorem provWorld_other (D : C.Coalition) (t : (WorldSpec C).Domain)
-    (h₁ : ∀ salt history, t ≠ .inr (.inr (.inl (.digest salt history)))) (h₂ : ∀ x, t ≠ .inr (.inr (.inr x)))
-    (st : ProvState C) :
-    (provWorld prims D t).run st = (fun r => (r.1, (r.2, st.2))) <$> (loggedWorld prims D t).run st.1 := by
+theorem provWorld_other (D : C.Coalition) (t : (WorldSpec (RoSpec hs C)).Domain)
+    (h₁ : ∀ salt history, t ≠ .inr (.inr (.inl (prims.setupCell (.digest salt history)))))
+    (h₂ : ∀ x, t ≠ .inr (.inr (.inr x))) (st : ProvState hs C) :
+    (provWorld prims D t).run st = (fun r => (r.1, (r.2, st.2))) <$> (loggedWorld prims D t).run
+        st.1 := by
   rcases t with ((u | q | x) | p) | (u | q | x)
   any_goals rfl
-  · cases q
-    all_goals first | rfl | exact absurd rfl (h₁ _ _)
+  · have hn : ¬ ∃ p : List Bit × Seed, prims.setupCell (.digest p.1 p.2) = q :=
+      fun ⟨p, hp⟩ => h₁ p.1 p.2 (by rw [hp])
+    simp only [provWorld, StateT.run_mk, hn, dite_false]
   · exact absurd rfl (h₂ x)
 
 /-- `loggedWorld` under the rewrite `provShift`, with the queue in the state. -/
 def shiftedWorld (D : C.Coalition) (δ : Fin 256 → Bit) :
-    QueryImpl (WorldSpec C) (StateT (ProvQueue C × LogState C) ProbComp) :=
-  SigningCompilerUntil.fuse (provShift D δ) (loggedWorld prims D)
+    QueryImpl (WorldSpec (RoSpec hs C)) (StateT (ProvQueue C × LogState hs C) ProbComp) :=
+  ThresholdLeanXmss.Dkg.fuse (provShift prims D δ) (loggedWorld prims D)
 
-theorem shiftedWorld_run (D : C.Coalition) (δ : Fin 256 → Bit) (t : (WorldSpec C).Domain) (queue : ProvQueue C)
-    (st : LogState C) (t' : (WorldSpec C).Domain) (f : (WorldSpec C).Range t' → (WorldSpec C).Range t × ProvQueue C)
-    (h : (provShift D δ t).run queue =
-      f <$> (query (spec := WorldSpec C) t' : OracleComp (WorldSpec C) ((WorldSpec C).Range t'))) :
+theorem shiftedWorld_run (D : C.Coalition) (δ : Fin 256 → Bit) (t : (WorldSpec (RoSpec hs
+    C)).Domain)
+    (queue : ProvQueue C) (st : LogState hs C) (t' : (WorldSpec (RoSpec hs C)).Domain)
+    (f : (WorldSpec (RoSpec hs C)).Range t' → (WorldSpec (RoSpec hs C)).Range t × ProvQueue C)
+    (h : (provShift prims D δ t).run queue =
+      f <$> (query (spec := WorldSpec (RoSpec hs C)) t' :
+        OracleComp (WorldSpec (RoSpec hs C)) ((WorldSpec (RoSpec hs C)).Range t'))) :
     (shiftedWorld prims D δ t).run (queue, st) =
       (fun z => ((f z.1).1, ((f z.1).2, z.2))) <$> (loggedWorld prims D t').run st := by
-  change (fun z => (z.1.1, (z.1.2, z.2))) <$> (simulateQ (loggedWorld prims D) ((provShift D δ t).run queue)).run st = _
+  change (fun z => (z.1.1, (z.1.2, z.2))) <$>
+    (simulateQ (loggedWorld prims D) ((provShift prims D δ t).run queue)).run st = _
   rw [h, simulateQ_map, simulateQ_HasQuery_query, StateT.run_map, Functor.map_map]
 
-theorem shiftedWorld_digest_cons (D : C.Coalition) (δ : Fin 256 → Bit) (salt : List Bit) (history : HashOutput)
-    (entry : ((KeyName C × HashOutput) × ℕ) × List Bit) (rest : ProvQueue C) (st : LogState C) :
-    (shiftedWorld prims D δ (.inr (.inr (.inl (.digest salt history))))).run (entry :: rest, st) =
-      (fun z => (z.1, (rest, z.2))) <$> (loggedWorld prims D (.inr (.inr (.inl
-        (.digest (if Private D entry salt then addSalt δ salt else salt) history))))).run st :=
-  shiftedWorld_run prims D δ (.inr (.inr (.inl (.digest salt history)))) (entry :: rest) st (.inr (.inr (.inl
-    (.digest (if Private D entry salt then addSalt δ salt else salt) history)))) (fun r => (r, rest)) rfl
+/-- A free digest call with a queue entry goes to the digest cell of the shifted salt when the
+entry is private, and reads its answer back through the seeds. -/
+theorem shiftedWorld_digest_cons (D : C.Coalition) (δ : Fin 256 → Bit) (salt : List Bit)
+    (history : Seed) (entry : ((KeyName C × Seed) × ℕ) × List Bit) (rest : ProvQueue C)
+    (st : LogState hs C) :
+    (shiftedWorld prims D δ (.inr (.inr (.inl (prims.setupCell (.digest salt history)))))).run
+        (entry :: rest, st) =
+      (fun z => (reseed prims (.digest (if Private D entry salt then addSalt δ salt else salt)
+          history) (.digest salt history) z.1, (rest, z.2))) <$>
+        (loggedWorld prims D (.inr (.inr (.inl (prims.setupCell
+          (.digest (if Private D entry salt then addSalt δ salt else salt) history)))))).run st :=
+              by
+  refine shiftedWorld_run prims D δ (.inr (.inr (.inl (prims.setupCell (.digest salt history)))))
+    (entry :: rest) st (.inr (.inr (.inl (prims.setupCell
+    (.digest (if Private D entry salt then addSalt δ salt else salt) history)))))
+    (fun r => (reseed prims (.digest (if Private D entry salt then addSalt δ salt else salt)
+        history)
+      (.digest salt history) r, rest)) ?_
+  have hex : ∃ p : List Bit × Seed, prims.setupCell (.digest p.1 p.2) =
+      prims.setupCell (.digest salt history) := ⟨(salt, history), rfl⟩
+  have key : ∀ (p : List Bit × Seed)
+      (e : prims.setupCell (.digest p.1 p.2) = prims.setupCell (.digest salt history)),
+      ((fun r => (cast (congrArg hs.Range e)
+        (reseed prims (.digest (if Private D entry p.1 then addSalt δ p.1 else p.1) p.2)
+          (.digest p.1 p.2) r), rest)) <$>
+        (query (spec := WorldSpec (RoSpec hs C)) (.inr (.inr (.inl (prims.setupCell
+          (.digest (if Private D entry p.1 then addSalt δ p.1 else p.1) p.2))))) :
+            OracleComp (WorldSpec (RoSpec hs C)) _)) =
+      (fun r => (reseed prims (.digest (if Private D entry salt then addSalt δ salt else salt)
+          history) (.digest salt history) r, rest)) <$>
+        (query (spec := WorldSpec (RoSpec hs C)) (.inr (.inr (.inl (prims.setupCell
+          (.digest (if Private D entry salt then addSalt δ salt else salt) history))))) :
+            OracleComp (WorldSpec (RoSpec hs C)) _) := by
+    intro p e
+    obtain rfl : p = (salt, history) := digestCell_inj prims e
+    rfl
+  simp only [provShift, StateT.run_mk, dite_eq_left_of_eq_true (eq_true hex)]
+  exact key _ hex.choose_spec
 
-theorem shiftedWorld_digest_nil (D : C.Coalition) (δ : Fin 256 → Bit) (salt : List Bit) (history : HashOutput)
-    (st : LogState C) :
-    (shiftedWorld prims D δ (.inr (.inr (.inl (.digest salt history))))).run ([], st) =
-      (fun z => (z.1, ([], z.2))) <$> (loggedWorld prims D (.inr (.inr (.inl (.digest salt history))))).run st :=
-  shiftedWorld_run prims D δ (.inr (.inr (.inl (.digest salt history)))) [] st (.inr (.inr (.inl (.digest salt history))))
-    (fun r => (r, [])) rfl
+theorem shiftedWorld_digest_nil (D : C.Coalition) (δ : Fin 256 → Bit) (salt : List Bit)
+    (history : Seed) (st : LogState hs C) :
+    (shiftedWorld prims D δ (.inr (.inr (.inl (prims.setupCell (.digest salt history)))))).run
+        ([], st) =
+      (fun z => (z.1, ([], z.2))) <$>
+        (loggedWorld prims D (.inr (.inr (.inl (prims.setupCell (.digest salt history)))))).run
+            st := by
+  refine shiftedWorld_run prims D δ (.inr (.inr (.inl (prims.setupCell (.digest salt history)))))
+    [] st _ (fun r => (r, [])) ?_
+  have hex : ∃ p : List Bit × Seed, prims.setupCell (.digest p.1 p.2) =
+      prims.setupCell (.digest salt history) := ⟨(salt, history), rfl⟩
+  simp only [provShift, StateT.run_mk, dite_eq_left_of_eq_true (eq_true hex)]
 
-theorem shiftedWorld_stream (D : C.Coalition) (δ : Fin 256 → Bit) (x : PrgInput C) (queue : ProvQueue C)
-    (st : LogState C) :
+theorem shiftedWorld_stream (D : C.Coalition) (δ : Fin 256 → Bit) (x : PrgInput C)
+    (queue : ProvQueue C) (st : LogState hs C) :
     (shiftedWorld prims D δ (.inr (.inr (.inr x)))).run (queue, st) =
-      (fun z => (z.1, (pushRead x z.1 queue, z.2))) <$> (loggedWorld prims D (.inr (.inr (.inr x)))).run st :=
-  shiftedWorld_run prims D δ (.inr (.inr (.inr x))) queue st (.inr (.inr (.inr x))) (fun b => (b, pushRead x b queue)) rfl
+      (fun z => (z.1, (pushRead x z.1 queue, z.2))) <$>
+        (loggedWorld prims D (.inr (.inr (.inr x)))).run st :=
+  shiftedWorld_run prims D δ (.inr (.inr (.inr x))) queue st (.inr (.inr (.inr x)))
+    (fun b => (b, pushRead x b queue)) rfl
 
-theorem shiftedWorld_other (D : C.Coalition) (δ : Fin 256 → Bit) (t : (WorldSpec C).Domain)
-    (h₁ : ∀ salt history, t ≠ .inr (.inr (.inl (.digest salt history)))) (h₂ : ∀ x, t ≠ .inr (.inr (.inr x)))
-    (queue : ProvQueue C) (st : LogState C) :
-    (shiftedWorld prims D δ t).run (queue, st) = (fun z => (z.1, (queue, z.2))) <$> (loggedWorld prims D t).run st := by
+theorem shiftedWorld_other (D : C.Coalition) (δ : Fin 256 → Bit)
+    (t : (WorldSpec (RoSpec hs C)).Domain)
+    (h₁ : ∀ salt history, t ≠ .inr (.inr (.inl (prims.setupCell (.digest salt history)))))
+    (h₂ : ∀ x, t ≠ .inr (.inr (.inr x))) (queue : ProvQueue C) (st : LogState hs C) :
+    (shiftedWorld prims D δ t).run (queue, st) =
+      (fun z => (z.1, (queue, z.2))) <$> (loggedWorld prims D t).run st := by
   refine shiftedWorld_run prims D δ t queue st t (fun r => (r, queue)) ?_
   rcases t with ((u | q | x) | p) | (u | q | x)
   any_goals rfl
-  · cases q
-    all_goals first | rfl | exact absurd rfl (h₁ _ _)
+  · have hn : ¬ ∃ p : List Bit × Seed, prims.setupCell (.digest p.1 p.2) = q :=
+      fun ⟨p, hp⟩ => h₁ p.1 p.2 (by rw [hp])
+    simp only [provShift, StateT.run_mk, hn, dite_false]
   · exact absurd rfl (h₂ x)
 
 /-! ## The growth of the state and the named shifts -/
 
-theorem provWorld_grows (D : C.Coalition) (t : (WorldSpec C).Domain) (st : ProvState C) :
-    ∀ z ∈ support ((provWorld prims D t).run st), Grows st.1.1.1 z.2.1.1.1 ∧ Grows st.1.1.2 z.2.1.1.2 := by
+theorem provWorld_grows (D : C.Coalition) (t : (WorldSpec (RoSpec hs C)).Domain)
+    (st : ProvState hs C) :
+    ∀ z ∈ support ((provWorld prims D t).run st), Grows st.1.1.1 z.2.1.1.1 ∧
+      Grows st.1.1.2 z.2.1.1.2 := by
   intro z hz
-  by_cases h₁ : ∃ salt history, t = .inr (.inr (.inl (.digest salt history)))
+  by_cases h₁ : ∃ salt history, t = .inr (.inr (.inl (prims.setupCell (.digest salt history))))
   · obtain ⟨salt, history, rfl⟩ := h₁
     rcases hq : st.2.1 with _ | ⟨entry, rest⟩
     · rw [provWorld_digest_nil prims D salt history st hq] at hz
@@ -337,8 +432,9 @@ theorem provWorld_grows (D : C.Coalition) (t : (WorldSpec C).Domain) (st : ProvS
   obtain ⟨w, hw, rfl⟩ := hz
   exact loggedWorld_grows prims D _ _ w hw
 
-theorem Grows.shiftCache {σ : HiddenCell C → Bit} {hidden hidden' : HiddenCache C} (hg : Grows hidden hidden') :
-    Grows (shiftCache σ hidden) (shiftCache σ hidden') := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem Grows.shiftCache {σ : HiddenCell C → Bit} {hidden hidden' : HiddenCache C}
+    (hg : Grows hidden hidden') : Grows (shiftCache σ hidden) (shiftCache σ hidden') := by
   intro c v hv
   rw [shiftCache_apply] at hv ⊢
   obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp hv
@@ -346,23 +442,28 @@ theorem Grows.shiftCache {σ : HiddenCell C → Bit} {hidden hidden' : HiddenCac
   rfl
 
 /-- The hash cache holds a digest cell under a full hidden salt of the hidden table shifted by `δ`.
-This is the membership `δ ∈ named D st`. -/
-def NamedBy (D : C.Coalition) (δ : Fin 256 → Bit) (st : ProvState C) : Prop :=
-  ∃ (salt : List Bit) (history : HashOutput), st.1.1.1 (.digest salt history) ≠ none ∧
+This is the membership `δ ∈ named prims D st`. -/
+def NamedBy (D : C.Coalition) (δ : Fin 256 → Bit) (st : ProvState hs C) : Prop :=
+  ∃ (salt : List Bit) (history : Seed), st.1.1.1 (prims.setupCell (.digest salt history)) ≠ none ∧
     salt ∈ fullHiddenSalts D (shiftCache (saltShift D δ) st.1.1.2)
 
-theorem mem_named (D : C.Coalition) (δ : Fin 256 → Bit) (st : ProvState C) : δ ∈ named D st ↔ NamedBy D δ st := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem mem_named (D : C.Coalition) (δ : Fin 256 → Bit) (st : ProvState hs C) :
+    δ ∈ named prims D st ↔ NamedBy prims D δ st := by
   simp only [named, Finset.mem_filter, Finset.mem_univ, true_and, NamedBy]
 
-theorem NamedBy.of_grows {D : C.Coalition} {δ : Fin 256 → Bit} {st st' : ProvState C} (h : NamedBy D δ st)
-    (gm : Grows st.1.1.1 st'.1.1.1) (gh : Grows st.1.1.2 st'.1.1.2) : NamedBy D δ st' := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem NamedBy.of_grows {D : C.Coalition} {δ : Fin 256 → Bit} {st st' : ProvState hs C}
+    (h : NamedBy prims D δ st) (gm : Grows st.1.1.1 st'.1.1.1) (gh : Grows st.1.1.2 st'.1.1.2) :
+    NamedBy prims D δ st' := by
   obtain ⟨salt, history, hc, hs⟩ := h
   obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hc
   exact ⟨salt, history, by rw [gm _ v hv]; simp, fullHiddenSalts_mono D gh.shiftCache hs⟩
 
 /-- A named shift stays named along a call of `provWorld`. -/
-theorem namedBy_sticky (D : C.Coalition) (δ : Fin 256 → Bit) (t : (WorldSpec C).Domain) (st : ProvState C)
-    (h : NamedBy D δ st) : ∀ z ∈ support ((provWorld prims D t).run st), NamedBy D δ z.2 := fun z hz =>
-  h.of_grows (provWorld_grows prims D t st z hz).1 (provWorld_grows prims D t st z hz).2
+theorem namedBy_sticky (D : C.Coalition) (δ : Fin 256 → Bit) (t : (WorldSpec (RoSpec hs C)).Domain)
+    (st : ProvState hs C) (h : NamedBy prims D δ st) :
+    ∀ z ∈ support ((provWorld prims D t).run st), NamedBy prims D δ z.2 := fun z hz =>
+  h.of_grows prims (provWorld_grows prims D t st z hz).1 (provWorld_grows prims D t st z hz).2
 
 end ThresholdLeanXmssSecurity.DkgSecurityProof

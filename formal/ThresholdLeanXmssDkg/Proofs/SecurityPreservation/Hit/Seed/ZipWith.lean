@@ -1,16 +1,20 @@
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Seed.PartsShift
+module
+
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Seed.PartsShift
 
 /-!
 # Lemmas on `List.zipWith` and `mapM`
 
-`mapM_map_zipWith` moves a map of each answer of `mapM` to a `List.zipWith` on the list of the answers.
-`length_of_mem_support_mapM` states that each result of `mapM` has the length of its list.
-`getD_zipWith_idxOf` and `getD_zipWith_parties` read one entry of a `List.zipWith`.
+`mapM_map_zipWith` moves a map of each answer of `mapM` to a `List.zipWith` on the list of the
+answers. `getD_zipWith_idxOf` and `getD_zipWith_parties` read one entry of a `List.zipWith`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ENNReal ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
 
 noncomputable section
 
@@ -27,7 +31,8 @@ theorem mapM_map_zipWith {ι : Type} {spec : OracleSpec ι} {α β : Type} (h : 
     refine bind_congr fun a => ?_
     simp [List.zipWith_cons_cons]
 
-theorem length_of_mem_support_mapM {ι : Type} {spec : OracleSpec ι} {α β : Type} (f : α → OracleComp spec β) :
+theorem length_of_mem_support_mapM {ι : Type} {spec : OracleSpec ι} {α β : Type} (f : α → OracleComp
+    spec β) :
     ∀ (l : List α) (r : List β), r ∈ support (l.mapM f) → r.length = l.length
   | [], r, hr => by simpa using hr
   | x :: xs, r, hr => by
@@ -35,18 +40,21 @@ theorem length_of_mem_support_mapM {ι : Type} {spec : OracleSpec ι} {α β : T
     obtain ⟨a, -, bs, hbs, rfl⟩ := hr
     simp [length_of_mem_support_mapM f xs bs hbs]
 
-theorem getD_zipWith_idxOf {α β : Type} [BEq α] [LawfulBEq α] (h : α → β → β) (l : List α) (r : List β) (d : β)
+theorem getD_zipWith_idxOf {α β : Type} [BEq α] [LawfulBEq α] (h : α → β → β) (l : List α) (r : List
+    β) (d : β)
     (hr : r.length = l.length) (x : α) (hx : x ∈ l) :
     (List.zipWith h l r).getD (l.idxOf x) d = h x (r.getD (l.idxOf x) d) := by
   have hi := List.idxOf_lt_length_of_mem hx
-  rw [List.getD_eq_getElem _ _ (by simp; omega), List.getD_eq_getElem _ _ (by omega), List.getElem_zipWith,
+  rw [List.getD_eq_getElem _ _ (by simp; omega), List.getD_eq_getElem _ _ (by omega),
+      List.getElem_zipWith,
     List.getElem_idxOf]
 
-theorem getD_zipWith_parties (h : C.Party → HashOutput → HashOutput) (r : List HashOutput)
+theorem getD_zipWith_parties (h : C.Party → Seed → Seed) (r : List Seed)
     (hr : r.length = C.parties.length) (j : C.Party) :
-    (List.zipWith h C.parties r).getD j.val 0 = h j (r.getD j.val 0) := by
+    (List.zipWith h C.parties r).getD j.val zeroSeed = h j (r.getD j.val zeroSeed) := by
   have hj : j.val < C.parties.length := by simp [Committee.parties]
-  rw [List.getD_eq_getElem _ _ (by simp; omega), List.getD_eq_getElem _ _ (by omega), List.getElem_zipWith]
+  rw [List.getD_eq_getElem _ _ (by simp; omega), List.getD_eq_getElem _ _ (by omega),
+      List.getElem_zipWith]
   congr 1
   simp [Committee.parties]
 

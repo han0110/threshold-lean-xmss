@@ -1,202 +1,60 @@
-import ThresholdLeanXmssDkg.Proofs.Completeness.Hops
-import ThresholdLeanXmssDkg.Proofs.SeedGen
-import ThresholdLeanXmssDkg.Proofs.Dealer
-import ThresholdLeanXmssDkg.Proofs.Signing
+module
+
+public import ThresholdLeanXmssDkg.Proofs.DealerSearch
+public import ThresholdLeanXmssDkg.Proofs.SeedGen.SeedGen
+public import ThresholdLeanXmssDkg.Proofs.World.Prg
+public import ThresholdLeanXmssDkg.Proofs.Completeness.TopRuns
 
 /-!
 # The keys of the seed generation and the abort of the dealer
-
-`seedGenHop` proves `SeedGenHop`. The honest seed generation gives the keys from fresh derivations of
-`H`. The trees of the dealer read only cells of `Th` and of the PRF, so the cells of the derivations
-do not change them. With distinct derivation inputs, the derivations are uniform and give the keys of
-`prawnsKeyGen`. Two equal derivation inputs have probability at most `derivedKeyCollision C`.
-
-`dealerAbort` proves `DealerAbort`. The top tree of `referenceTree` never fails, so the dealer gives
-no bottom tree only when the randomizer search of bottom tree `b` fails.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ENNReal ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open EthLib.Cryptography.HashSig (HashInput HashOutput)
+open EthLib.Cryptography.SufCma (runIn)
 
 noncomputable section
 
 namespace ThresholdLeanXmssSecurity.DkgCompletenessProof
 
-section SeedGenHop
-
-attribute [local instance] Classical.propDecidable
-
-/-! ## The cells of the trees -/
-
-section TreeCells
-
-variable {C : Committee}
-
-/-- An input of `H` that a tree of the dealer reads, namely an input of `Th` or of the PRF. -/
-abbrev TreeCell := HashInput ⊕ (HashOutput × Point)
-
-/-- The input of `H` of a tree cell. -/
-def treeQuery : TreeCell → Query C
-  | .inl x => .hash x
-  | .inr p => .prf p.1 p.2
-
-/-- The oracle of the tree cells. -/
-abbrev TreeSpec := TreeCell →ₒ HashOutput
-
-/-- A tree cell as one query of `H`. -/
-def treeImpl : QueryImpl TreeSpec (OracleComp (RoSpec C)) := fun t => hashQuery (treeQuery t)
-
-/-- A computation of leanVM on the tree cells. -/
-def treeHash {α : Type} (oa : OracleComp HashSpec α) : OracleComp TreeSpec α :=
-  simulateQ (fun input => OracleComp.lift (OracleSpec.query (spec := TreeSpec) (.inl input))) oa
-
-/-- `F` on the tree cells. -/
-def treeValue (seeds : C.Term → HashOutput) (p : Point) : OracleComp TreeSpec Digest := do
-  let values ← C.terms.mapM fun T => truncateHash <$> OracleComp.lift
-    (OracleSpec.query (spec := TreeSpec) (.inr (seeds T, p)))
-  pure (values.foldl (· ^^^ ·) 0)
-
-theorem treeImpl_treeHash {α : Type} (oa : OracleComp HashSpec α) :
-    simulateQ (treeImpl (C := C)) (treeHash oa) = tweakable oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => simp [treeHash, tweakable]
-  | query_bind input k ih =>
-    simp only [treeHash, tweakable, simulateQ_bind, simulateQ_spec_query]
-    congr 1
-    funext answer
-    exact ih answer
-
-theorem treeImpl_treeValue (seeds : C.Term → HashOutput) (p : Point) :
-    simulateQ (treeImpl (C := C)) (treeValue seeds p) = prfValue seeds p := by
-  simp only [treeValue, prfValue, simulateQ_bind, simulateQ_list_mapM,
-    simulateQ_map, simulateQ_spec_query, simulateQ_pure, prf]
-  rfl
-
-theorem treeImpl_referenceTree (seeds : C.Term → HashOutput) (P : PublicParameter) (top : TopTree)
-    (tree : Tree) :
-    simulateQ (treeImpl (C := C)) (referenceTree treeHash (treeValue seeds) P top tree) =
-      referenceTree tweakable (prfValue seeds) P top tree := by
-  let hom : OracleComp TreeSpec →ᵐ OracleComp (RoSpec C) := simulateQ' treeImpl
-  have h := SeedHitProof.hom_referenceTree hom treeHash (treeValue seeds) P top tree
-  change simulateQ (treeImpl (C := C)) _ = referenceTree (fun oa => simulateQ (treeImpl (C := C)) (treeHash oa))
-    (fun p => simulateQ (treeImpl (C := C)) (treeValue seeds p)) P top tree at h
-  simpa only [treeImpl_treeHash, treeImpl_treeValue] using h
-
-/-- The tree cells of a cache. -/
-def treePart (s : HashCache C) : HashCache C :=
-  QueryCache.ofFn fun q => if ∃ t, q = treeQuery t then s q else none
-
-theorem treePart_apply (s : HashCache C) (q : Query C) :
-    treePart s q = if ∃ t, q = treeQuery t then s q else none := rfl
-
-variable (prims : Primitives)
-
-theorem treePart_step (t : TreeCell) (s : HashCache C) :
-    Prod.map id treePart <$> ((roImpl prims ∘ₛ treeImpl) t).run s =
-      ((roImpl prims ∘ₛ treeImpl) t).run (treePart s) := by
-  have e : (roImpl prims ∘ₛ treeImpl (C := C)) t = hashAnswer prims (treeQuery t) :=
-    (simulateQ_query _ _).trans (id_map _)
-  rw [e]
-  have ht : ∃ t', treeQuery (C := C) t = treeQuery t' := ⟨t, rfl⟩
-  by_cases hfix : IsFixed (treeQuery (C := C) t)
-  · obtain ⟨input, hq, hm⟩ := hfix
-    rw [hq, hashAnswer_of_isFixed prims hm]
-    simp
-  · rw [hashAnswer_of_not_isFixed prims hfix, OracleSpec.randomOracle]
-    have hpart : treePart s (treeQuery t) = s (treeQuery t) := by simp only [treePart_apply, ht, ↓reduceIte]
-    rcases hs : s (treeQuery t) with _ | u
-    · rw [QueryImpl.withCaching_run_none _ hs, QueryImpl.withCaching_run_none _ (hpart.trans hs),
-        Functor.map_map]
-      congr 1
-      funext u
-      simp only [Prod.map, id]
-      congr 1
-      ext1 q
-      by_cases hq : q = treeQuery t
-      · subst hq
-        simp only [treePart_apply, ht, ↓reduceIte, QueryCache.cacheQuery_self]
-      · rw [treePart_apply, QueryCache.cacheQuery_of_ne _ _ hq, QueryCache.cacheQuery_of_ne _ _ hq,
-          treePart_apply]
-    · rw [QueryImpl.withCaching_run_some _ hs, QueryImpl.withCaching_run_some _ (hpart.trans hs)]
-      simp
-
-/-- A computation on the tree cells reads only the tree cells of the cache. -/
-theorem run'_treePart {α : Type} (oa : OracleComp TreeSpec α) (s : HashCache C) :
-    (simulateQ (roImpl prims) (simulateQ treeImpl oa)).run' s =
-      (simulateQ (roImpl prims) (simulateQ treeImpl oa)).run' (treePart s) := by
-  rw [← QueryImpl.simulateQ_compose]
-  exact run'_simulateQ_eq_of_query_map_eq _ _ treePart (treePart_step prims) oa s
-
-theorem treePart_cacheQuery (s : HashCache C) (q : Query C) (u : HashOutput) (hq : ∀ t, q ≠ treeQuery t) :
-    treePart (s.cacheQuery q u) = treePart s := by
-  ext1 q'
-  by_cases e : q' = q
-  · subst e
-    have hn : ¬ ∃ t, q' = treeQuery t := fun ⟨t, e⟩ => hq t e
-    simp only [treePart_apply, hn, ↓reduceIte]
-  · rw [treePart_apply, treePart_apply, QueryCache.cacheQuery_of_ne _ _ e]
-
-/-- The fresh cells of `qs` with a continuation on the tree cells. -/
-theorem evalDist_fresh_mapM_bind {β : Type} (qs : List (Query C)) :
-    ∀ (k : List HashOutput → OracleComp TreeSpec β) (s : HashCache C), qs.Nodup → (∀ q ∈ qs, s q = none) →
-      (∀ q ∈ qs, ¬ IsFixed q) → (∀ q ∈ qs, ∀ t, q ≠ treeQuery t) →
-      (simulateQ (roImpl prims) (qs.mapM hashQuery >>= fun v => simulateQ treeImpl (k v))).run' s =ᵈ
-        ((qs.mapM fun _ => $ᵗ HashOutput) >>= fun v =>
-          (simulateQ (roImpl prims) (simulateQ treeImpl (k v))).run' s) := by
-  induction qs with
-  | nil => intro k s _ _ _ _; simp
-  | cons q qs ih =>
-    intro k s hnd hfresh hfix htree
-    rw [List.nodup_cons] at hnd
-    have hq : simulateQ (roImpl prims) (hashQuery q) = hashAnswer prims q :=
-      (simulateQ_query _ _).trans (id_map _)
-    have hne : ∀ q' ∈ qs, q' ≠ q := fun q' hq' e => hnd.1 (e ▸ hq')
-    simp only [List.mapM_cons, bind_assoc, pure_bind]
-    rw [simulateQ_bind, hq, StateT.run'_eq, StateT.run_bind,
-      hashAnswer_of_not_isFixed prims (hfix q (List.mem_cons_self ..)), OracleSpec.randomOracle,
-      QueryImpl.withCaching_run_none _ (hfresh q (List.mem_cons_self ..)), bind_map_left, map_bind]
-    refine EvalDistEq.bind_right _ fun u => ?_
-    have h := ih (fun v => k (u :: v)) (s.cacheQuery q u) hnd.2 (fun q' hq' => by
-        rw [QueryCache.cacheQuery_of_ne _ _ (hne q' hq')]
-        exact hfresh q' (List.mem_cons_of_mem _ hq'))
-      (fun q' hq' => hfix q' (List.mem_cons_of_mem _ hq')) (fun q' hq' => htree q' (List.mem_cons_of_mem _ hq'))
-    have hframe : ∀ v, (simulateQ (roImpl prims) (simulateQ treeImpl (k (u :: v)))).run' (s.cacheQuery q u) =
-        (simulateQ (roImpl prims) (simulateQ treeImpl (k (u :: v)))).run' s := fun v => by
-      rw [run'_treePart prims _ (s.cacheQuery q u), run'_treePart prims _ s,
-        treePart_cacheQuery s q u (htree q (List.mem_cons_self ..))]
-    simp only [hframe] at h
-    rw [StateT.run'_eq] at h
-    exact h
-
-end TreeCells
-
-/-! ## The seed generation before a continuation -/
-
 section SeedGenBind
 
-variable {C : Committee} {E : Type} (prims : Primitives)
+variable {ι : Type} {hs : OracleSpec ι} [DecidableEq ι] [∀ t, SampleableType (hs.Range t)]
+  {C : Committee} {E : Type} (prims : Primitives hs C)
 
 /-- The keys of every operator from the values of the derivations. -/
-def valueKeys (values : List HashOutput) : C.Party → Option (Keys C) := fun i => some (keysFromValues values i)
+def valueKeys (values : List Seed) : C.Party → Option (Tsig.Keys C) :=
+  fun i => some (keysFromValues values i)
 
-/-- The honest seed generation before a continuation `K` gives the keys from the derivations to `K`. -/
-theorem evalDist_seedGen_bind {α : Type} (K : (C.Party → Option (Keys C)) → OracleComp (LocalSpec C) α) :
-    (simulateQ (localAnswer prims) (honestStart (fun i => (seedGen i : PartyM C E RealSpec (Keys C))) >>=
-        honestRounds noFunctionality (fun l => l.elim) setupRounds >>= K)).run' ∅ =ᵈ
-      (simulateQ (localAnswer prims) (OverPermutation.sequenceFin (fun _ => liftComp sampleParts (LocalSpec C)) >>=
-        fun parts => seedGenDerivations parts >>= fun values => K (valueKeys values))).run' ∅ := by
-  refine (((sameRun_seedGen (E := E) prims).bind fun keys => SameRun.refl prims (K keys)).run'_eq).trans ?_
+/-- The honest seed generation before a continuation `K` gives the keys from the derivations to
+`K`. -/
+theorem evalDist_seedGen_bind {α : Type}
+    (K : (C.Party → Option (Tsig.Keys C)) → OracleComp (LocalSpec hs C) α) :
+    (simulateQ prims.localAnswer (honestStart (fun i =>
+        (seedGen prims.hash i : PartyM (RoSpec hs C) C E RealSpec (Tsig.Keys C))) >>=
+        honestRounds setupRounds >>= K)).run' ∅ =ᵈ
+      (simulateQ prims.localAnswer (OverPermutation.sequenceFin
+          (fun _ => liftComp sampleParts (LocalSpec hs C)) >>=
+        fun parts => seedGenDerivations prims parts >>= fun values =>
+          K (valueKeys values))).run' ∅ := by
+  refine (((sameRun_seedGen (E := E) prims).bind fun keys =>
+    SameRun.refl prims (K keys)).run'_eq).trans ?_
   rw [bind_assoc]
-  refine (evalDist_run'_bind_congr prims _ (fun parts => seedGenRest (E := E) parts >>= K)
-    (fun parts => seedGenDerivations parts >>= fun _ => seedGenRest (E := E) parts >>= K) ∅
-    fun p _ => (evalDist_run'_prepend prims (seedGenDerivations p.1) _ _).symm).trans ?_
+  refine (evalDist_run'_bind_congr prims _ (fun parts => seedGenRest (E := E) prims parts >>= K)
+    (fun parts => seedGenDerivations prims parts >>= fun _ =>
+      seedGenRest (E := E) prims parts >>= K)
+      ∅ fun p _ => (evalDist_run'_prepend prims (seedGenDerivations prims p.1) _ _).symm).trans ?_
   refine evalDist_run'_bind_congr prims _ _ _ ∅ fun p hp => ?_
-  refine evalDist_run'_bind_congr prims (seedGenDerivations p.1) _ _ p.2 fun q hq => ?_
-  have hp0 := (localRun_support _ ∅ p hp).2.1 noMpc_empty
+  refine evalDist_run'_bind_congr prims (seedGenDerivations prims p.1) _ _ p.2 fun q hq => ?_
+  have hp0 := (localRun_support _ ∅ p hp).2.1 (noMpc_empty prims)
   obtain ⟨_, hq0, hqv⟩ := localRun_support _ p.2 q hq
-  have hout : ∀ z ∈ support ((simulateQ (localAnswer prims) (seedGenRest (E := E) p.1)).run q.2),
-      z.1 = valueKeys q.1 := by
+  have hout : ∀ z ∈ support ((simulateQ prims.localAnswer
+      (seedGenRest (E := E) prims p.1)).run q.2), z.1 = valueKeys q.1 := by
     intro z hz
     obtain ⟨hle, hz0, hzv⟩ := localRun_support _ q.2 z hz
     have hagree := agrees_hashOf prims (hz0 (hq0 hp0))
@@ -213,221 +71,112 @@ theorem evalDist_seedGen_bind {α : Type} (K : (C.Party → Option (Keys C)) →
 
 end SeedGenBind
 
-/-! ## The two games on the local oracles -/
-
-section Games
-
-variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
-  (b : Fin (2 ^ layerHeight))
-
-/-- The trees of `referenceDkg` on the tree cells, from the keys of the seed generation. -/
-def gameTrees (keys : C.Party → Option (Keys C)) : OracleComp TreeSpec (SetupOutputs C) := do
-  let top ← if ∀ i, (keys i).isSome then
-      (TreeOutput.topTree <$> referenceTree treeHash (treeValue (gameSeeds noCoalition keys))
-        (gameParameter noCoalition keys) emptyTop .top)
-    else pure none
-  let bottom ← match top with
-    | some top =>
-      (bottomOf <$> referenceTree treeHash (treeValue (gameSeeds noCoalition keys))
-        (gameParameter noCoalition keys) top (.bottom b))
-    | none => pure none
-  pure fun i => (keys i, top, bottom)
-
-/-- The trees of `dealerDkg` on the tree cells, from the result of `prawnsKeyGen`. -/
-def dealerTrees (r : PublicParameter × (C.Term → HashOutput) × (C.Party → Keys C)) :
-    OracleComp TreeSpec (SetupOutputs C) := do
-  let output ← referenceTree treeHash (treeValue r.2.1) r.1 emptyTop .top
-  match output with
-  | some (.top top) => do
-      let bottom ← bottomOf <$> referenceTree treeHash (treeValue r.2.1) r.1 top (.bottom b)
-      pure fun i => (some (r.2.2 i), some top, bottom)
-  | _ => pure fun _ => (none, none, none)
-
-omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
-theorem freeHom_referenceTree (seeds : C.Term → HashOutput) (P : PublicParameter) (top : TopTree) (tree : Tree) :
-    free (liftComp (referenceTree tweakable (prfValue seeds) P top tree) (LocalSpec C)) =
-      referenceTree (fun oa => free (liftComp (tweakable (C := C) oa) (LocalSpec C)))
-        (fun x => free (liftComp (prfValue seeds x) (LocalSpec C))) P top tree :=
-  SeedHitProof.hom_referenceTree freeHom tweakable (prfValue seeds) P top tree
-
-omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
-theorem dealtWith_bottom (P : PublicParameter) (keys : C.Party → Keys C) (top : TopTree)
-    (value : Point → OracleComp (WorldSpec C) Digest) :
-    (dealtWith (fun oa => free (liftComp oa (LocalSpec C))) P keys top value).bottom b =
-      bottomOf <$> referenceTree (fun oa => free (liftComp (tweakable (C := C) oa) (LocalSpec C))) value P top (.bottom b) := by
-  simp only [dealtWith]
-  congr 1
-
-omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
-theorem referenceDkg_eq :
-    referenceDkg (E := E) b = free (honestStart (fun i => (seedGen i : PartyM C E RealSpec (Keys C))) >>=
-      honestRounds noFunctionality (fun l => l.elim) setupRounds >>= fun keys =>
-        liftComp (simulateQ (treeImpl (C := C)) (gameTrees b keys)) (LocalSpec C)) := by
-  unfold referenceDkg honestNet
-  rw [free_bind, realExecution_honest]
-  erw [bind_map_left]
-  refine bind_congr fun keys => ?_
-  change (do
-    let top ← dealtTop keys
-    let bottom ← dealtBottom keys b top
-    pure fun i => (keys i, top, bottom)) = _
-  unfold gameTrees dealtTop dealtBottom
-  by_cases hall : ∀ i, (keys i).isSome
-  · simp only [hall, implies_true, ↓reduceIte, simulateQ_bind, simulateQ_map, treeImpl_referenceTree,
-      liftComp_bind, liftComp_map, bind_map_left, free]
-    refine bind_congr fun o => ?_
-    cases TreeOutput.topTree o <;> simp [treeImpl_referenceTree]
-  · simp [hall]
-
-private theorem dealerDkg_eq_trees :
-    dealerDkg (C := C) b = free (liftComp prawnsKeyGen _ >>= fun r =>
-      liftComp (simulateQ (treeImpl (C := C)) (dealerTrees b r)) (LocalSpec C)) := by
-  unfold dealerDkg dealerKeyGen dealerKeyGenWith
-  rw [free_bind]
-  simp only [bind_assoc]
-  refine bind_congr fun r => ?_
-  rcases r with ⟨P, seeds, keys⟩
-  dsimp only
-  rw [← freeHom_referenceTree]
-  unfold dealerTrees
-  simp only [simulateQ_bind, liftComp_bind, free_bind, treeImpl_referenceTree]
-  refine bind_congr fun o => ?_
-  rcases o with _ | (top | tree)
-  · simp
-  · simp only [pure_bind, dealtWith_bottom, ← freeHom_referenceTree]
-    simp only [simulateQ_map, treeImpl_referenceTree, liftComp_map, free, bind_pure_comp]
-    rfl
-  · simp
-
-end Games
-
-/-! ## The keys of the dealer -/
-
-section Dealt
-
-variable {C : Committee} (prims : Primitives) (b : Fin (2 ^ layerHeight))
-
-/-- The trees of the game on the dealt keys have the distribution of the trees of the dealer. -/
-def GameTreesDealt : Prop :=
-  ∀ (P : PublicParameter) (seeds : C.Term → HashOutput) (pairKeys : C.Pair → HashOutput),
-    (simulateQ (roImpl prims) (simulateQ (treeImpl (C := C))
-        (gameTrees b fun i => some (dealtKeys P seeds pairKeys i)))).run' ∅ =ᵈ
-      (simulateQ (roImpl prims) (simulateQ (treeImpl (C := C))
-        (dealerTrees b (P, seeds, dealtKeys P seeds pairKeys)))).run' ∅
-
-theorem gameTreesDealt : GameTreesDealt (C := C) prims b := by
-  intro P seeds pairKeys
-  unfold gameTrees dealerTrees
-  simp only [Option.isSome_some, implies_true, ↓reduceIte, gameSeeds_dealt, gameParameter_dealt,
-    simulateQ_bind, treeImpl_referenceTree, bind_map_left]
-  rw [← simulateQ_bind, ← simulateQ_bind, StateT.run'_eq, StateT.run'_eq]
-  change Prod.fst <$> roRun prims _ ∅ =ᵈ Prod.fst <$> roRun prims _ ∅
-  rw [← localRun_liftComp, ← localRun_liftComp, ← StateT.run'_eq, ← StateT.run'_eq, liftComp_bind, liftComp_bind]
-  generalize hA : referenceTree tweakable (prfValue seeds) P emptyTop .top = A
-  refine evalDist_run'_bind_congr prims _ _ _ ∅ fun p hp => ?_
-  obtain ⟨-, -, h, -, -, hd⟩ := localRun_D_one prims A ∅ noMpc_empty p hp
-  obtain ⟨top, htop, -, -⟩ := D_refTop (prims := prims) (h := h) P seeds emptyTop
-  rw [hA] at htop
-  rw [hd.trans htop]
-  exact EvalDistEq.rfl
-
-/-- `prawnsKeyGen` before a continuation, with its three samples. -/
-theorem prawnsKeyGen_bind {α : Type} (f : PublicParameter × (C.Term → HashOutput) × (C.Party → Keys C) → ProbComp α) :
-    prawnsKeyGen >>= f = ($ᵗ PublicParameter >>= fun P => $ᵗ (C.Term → HashOutput) >>= fun seeds =>
-      $ᵗ (C.Pair → HashOutput) >>= fun pairKeys => f (P, seeds, dealtKeys P seeds pairKeys)) := by
-  simp only [prawnsKeyGen, bind_assoc, pure_bind]
-
-/-- The trees of the game on the keys of the derivations of `parts`. -/
-def realBranch (parts : C.Party → Parts C) : ProbComp (SetupOutputs C) :=
-  (simulateQ (roImpl prims) ((seedGenInputs parts).mapM hashQuery >>= fun values =>
-    simulateQ treeImpl (gameTrees b (valueKeys (C := C) values)))).run' ∅
-
-/-- `prawnsKeyGen` and the trees of the dealer. -/
-def dealerBranch : ProbComp (SetupOutputs C) :=
-  prawnsKeyGen >>= fun r => (simulateQ (roImpl prims) (simulateQ (treeImpl (C := C)) (dealerTrees b r))).run' ∅
-
-/-- With distinct derivation inputs, the game trees on the derived keys are the dealer. -/
-theorem realBranch_eq (parts : C.Party → Parts C) (hnd : (seedGenInputs parts).Nodup) :
-    realBranch prims b parts =ᵈ dealerBranch prims b := by
-  have hfix : ∀ q ∈ seedGenInputs parts, ¬ IsFixed q := fun q hq => by
-    simp only [seedGenInputs, List.mem_cons, List.mem_append, List.mem_map] at hq
-    rcases hq with rfl | ⟨T, -, rfl⟩ | ⟨p, -, rfl⟩ <;> rintro ⟨_, h, _⟩ <;> cases h
-  have htree : ∀ q ∈ seedGenInputs parts, ∀ t, q ≠ treeQuery t := fun q hq t => by
-    simp only [seedGenInputs, List.mem_cons, List.mem_append, List.mem_map] at hq
-    rcases hq with rfl | ⟨T, -, rfl⟩ | ⟨p, -, rfl⟩ <;> rcases t with _ | _ <;> intro h <;> cases h
-  set X := fun keys : C.Party → Option (Keys C) =>
-    (simulateQ (roImpl prims) (simulateQ (treeImpl (C := C)) (gameTrees b keys))).run' ∅ with hX
-  have step1 : realBranch prims b parts =ᵈ
-      ((seedGenInputs parts).mapM (fun _ => $ᵗ HashOutput) >>= fun values => X (valueKeys values)) :=
-    evalDist_fresh_mapM_bind prims _ (fun values => gameTrees b (valueKeys values)) ∅ hnd
-      (fun _ _ => rfl) hfix htree
-  have step2 : ((seedGenInputs parts).mapM (fun _ => $ᵗ HashOutput) >>= fun values => X (valueKeys values)) =ᵈ
-      (prawnsKeyGen >>= fun r => X (fun i => some (r.2.2 i))) := by
-    refine (EvalDistEq.of_eq (bind_map_left valueKeys _ X).symm).trans ?_
-    exact ((evalDist_keysFromValues parts).bind_left X).trans (EvalDistEq.of_eq (bind_map_left _ _ X))
-  have step3 : (prawnsKeyGen >>= fun r => X (fun i => some (r.2.2 i))) =ᵈ dealerBranch prims b := by
-    unfold dealerBranch
-    rw [prawnsKeyGen_bind, prawnsKeyGen_bind]
-    exact EvalDistEq.bind_right _ fun P => EvalDistEq.bind_right _ fun seeds =>
-      EvalDistEq.bind_right _ fun pairKeys => gameTreesDealt prims b P seeds pairKeys
-  exact step1.trans (step2.trans step3)
-
-end Dealt
-
-/-! ## The hop -/
-
 section Hop
 
-variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] (prims : Primitives)
-  (b : Fin (2 ^ layerHeight))
+attribute [local instance] Classical.propDecidable
 
-omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} {E : Type}
+
+/-- Bottom tree `b` of the clear ceremony as a local computation. -/
+def dealtBottomLocal (hash : Hash C (OracleComp (unifSpec + hs)))
+    (keys : C.Party → Option (Tsig.Keys C)) (b : Fin (2 ^ LAYER_HEIGHT)) :
+    Option (Tsig.TopTree × Vector Digest (2 ^ LAYER_HEIGHT)) →
+      OracleComp (unifSpec + hs) (Option Tsig.BottomTree)
+  | some (top, leaves) => bottomOf <$> referenceTree hash.toHash
+      (Tsig.F hash.toHash (gameSeeds noCoalition keys)) (gameParam noCoalition keys)
+      ⟨leaves, top.root⟩ (.bottom b)
+  | none => pure none
+
+theorem dealtBottom_eq (hash : Hash C (OracleComp (unifSpec + hs)))
+    (keys : C.Party → Option (Tsig.Keys C)) (b : Fin (2 ^ LAYER_HEIGHT))
+    (top : Option (Tsig.TopTree × Vector Digest (2 ^ LAYER_HEIGHT))) :
+    dealtBottom hash keys b top = free (dealtBottomLocal hash keys b top) := by
+  rcases top with _ | ⟨top, leaves⟩ <;> simp [dealtBottom, dealtBottomLocal]
+
+/-- The clear ceremonies of `referenceDkg` on the keys `keys`. -/
+def referenceTrees (hash : Hash C (OracleComp (unifSpec + hs))) (b : Fin (2 ^ LAYER_HEIGHT))
+    (keys : C.Party → Option (Tsig.Keys C)) : OracleComp (unifSpec + hs) (SetupOutputs C) := do
+  let top ← dealtTopLocal hash keys
+  let bottom ← dealtBottomLocal hash keys b top
+  pure fun i => (keys i, top, bottom)
+
+/-- `referenceDkg b` is the seed generation and the clear ceremonies on the free copy. -/
+theorem referenceDkg_eq (hash : Hash C (OracleComp (unifSpec + hs))) (b : Fin (2 ^ LAYER_HEIGHT)) :
+    referenceDkg (E := E) hash b = free (seedGenLocal (E := E) hash >>= referenceTrees hash b) := by
+  let WM := OracleComp (WorldSpec hs)
+  unfold referenceDkg seedGenLocal
+  erw [executePhase_honestNet]
+  rw [bind_map_left (m := WM)]
+  conv_rhs => rw [free_bind]
+  refine bind_congr (m := WM) fun keys => ?_
+  simp only [referenceTrees, dealtTop_eq, dealtBottom_eq, free_bind, free_pure]
+
+variable [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] (prims : Primitives hs C)
+
+/-- The clear ceremonies on the keys of the derivations of `parts`. -/
+def realBranch (b : Fin (2 ^ LAYER_HEIGHT)) (parts : C.Party → Parts C) :
+    ProbComp (SetupOutputs C) :=
+  (simulateQ prims.localAnswer (seedGenDerivations prims parts >>= fun values =>
+    referenceTrees prims.hash b (valueKeys values))).run' ∅
+
+/-- The dealer on the local oracles. -/
+def dealerBranch (b : Fin (2 ^ LAYER_HEIGHT)) : ProbComp (SetupOutputs C) :=
+  (simulateQ prims.localAnswer (Dkg.dealerDkg prims.hash.toHash b)).run' ∅
+
 /-- `referenceDkg` on the local oracles samples the parts and then runs `realBranch`. -/
-private theorem referenceDkg_branch :
-    Prod.fst <$> runWorld prims (referenceDkg (E := E) b) =ᵈ
-      (OverPermutation.sequenceFin (fun _ : C.Party => sampleParts (C := C)) >>= realBranch prims b) := by
-  rw [referenceDkg_eq]
-  refine (EvalDistEq.of_eq ((fst_map_runWorld prims _).trans (by rw [simulateQ_free]))).trans
-    ((evalDist_seedGen_bind (E := E) prims _).trans ?_)
+theorem referenceDkg_branch (b : Fin (2 ^ LAYER_HEIGHT)) :
+    Prod.fst <$> prims.runWorld (referenceDkg (E := E) prims.hash b) =ᵈ
+      (OverPermutation.sequenceFin (fun _ : C.Party => sampleParts (C := C)) >>=
+        realBranch prims b) := by
+  rw [referenceDkg_eq, fst_runWorld_free]
+  refine (evalDist_seedGen_bind (E := E) prims _).trans ?_
   rw [← liftComp_sequenceFin, run'_localAnswer_liftComp_bind]
-  refine EvalDistEq.of_eq (bind_congr fun parts => ?_)
-  rw [seedGenDerivations, ← liftComp_bind, simulateQ_localAnswer_liftComp]
-  rfl
+  exact .rfl
 
 /-- `dealerDkg` on the local oracles is `dealerBranch`. -/
-theorem dealerDkg_local : Prod.fst <$> runWorld prims (dealerDkg (C := C) b) = dealerBranch prims b := by
-  rw [dealerDkg_eq_trees]
-  refine (fst_map_runWorld prims _).trans ?_
-  rw [simulateQ_free, run'_localAnswer_liftComp_bind]
-  refine bind_congr fun r => ?_
-  rw [simulateQ_localAnswer_liftComp]
-  rfl
+theorem dealerDkg_local (b : Fin (2 ^ LAYER_HEIGHT)) :
+    Prod.fst <$> prims.runWorld (World.dealerDkg prims.hash b) = dealerBranch prims b :=
+  fst_runWorld_free prims _
 
-omit [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] in
-/-- `SeedGenHop` holds. -/
-theorem seedGenHop : SeedGenHop (C := C) (E := E) := by
-  intro prims b
+/-- With distinct derivation inputs, the clear ceremonies on the derived keys have the distribution
+of the dealer. -/
+def RealBranchDealt : Prop :=
+  ∀ (b : Fin (2 ^ LAYER_HEIGHT)) (parts : C.Party → Parts C), (seedGenInputs parts).Nodup →
+    realBranch prims b parts =ᵈ dealerBranch prims b
+
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+/-- `SeedGenHop` from `RealBranchDealt`. -/
+theorem seedGenHop_of_realBranchDealt
+    (hdealt : ∀ (Th : HashInput → HashOutput) (aes : Aes),
+      RealBranchDealt (Primitives.typed (C := C) Th aes)) :
+    SeedGenHop (C := C) (E := E) := by
+  intro Th aes b
+  let prims := Primitives.typed (C := C) Th aes
   let : MeasurableSpace (SetupOutputs C) := ⊤
-  have hreal := referenceDkg_branch (C := C) (E := E) prims b
-  have hideal : Prod.fst <$> runWorld prims (dealerDkg (C := C) b) =ᵈ
-      (OverPermutation.sequenceFin (fun _ : C.Party => sampleParts (C := C)) >>= fun _ => dealerBranch prims b) :=
+  have hreal := referenceDkg_branch (E := E) prims b
+  have hideal : Prod.fst <$> prims.runWorld (World.dealerDkg prims.hash b) =ᵈ
+      (OverPermutation.sequenceFin (fun _ : C.Party => sampleParts (C := C)) >>= fun _ =>
+        dealerBranch prims b) :=
     (EvalDistEq.of_eq (dealerDkg_local prims b)).trans (OracleComp.EvalDistEq.bind_const _ _).symm
   have hbound := probEvent_seedGen_collision (C := C)
-  rw [Fintype.card_bitVec] at hbound
+  rw [ThresholdLeanXmssSecurity.card_seed] at hbound
   calc measureTVDist _ _ = measureTVDist
-        (OverPermutation.sequenceFin (fun _ : C.Party => sampleParts (C := C)) >>= realBranch prims b)
-        (OverPermutation.sequenceFin (fun _ : C.Party => sampleParts (C := C)) >>= fun _ => dealerBranch prims b) := by
+        (OverPermutation.sequenceFin (fun _ : C.Party => sampleParts (C := C)) >>=
+          realBranch prims b)
+        (OverPermutation.sequenceFin (fun _ : C.Party => sampleParts (C := C)) >>= fun _ =>
+          dealerBranch prims b) := by
         unfold measureTVDist
         rw [hreal.evalDist_eq, hideal.evalDist_eq]
     _ ≤ (Pr{let parts ← OverPermutation.sequenceFin (fun _ : C.Party => sampleParts (C := C))}[
           ¬ (seedGenInputs parts).Nodup]).toReal :=
         measureTVDist_bind_left_le_prEvent_of_evalDistEq _ _ _ _
-          fun parts hnd => realBranch_eq prims b parts (not_not.mp hnd)
+          fun parts hnd => hdealt Th aes b parts (not_not.mp hnd)
     _ ≤ ((((Fintype.card C.Term ^ 2 + Fintype.card C.Pair ^ 2 : ℕ) : ℝ≥0∞) *
           ((2 ^ 256 : ℕ) : ℝ≥0∞)⁻¹)).toReal :=
-        ENNReal.toReal_mono (ENNReal.mul_ne_top (by simp) (by simp)) hbound
+        ENNReal.toReal_mono (ENNReal.mul_ne_top (by simp) (by simp)) (by exact_mod_cast hbound)
     _ = ((Fintype.card C.Term ^ 2 + Fintype.card C.Pair ^ 2 : ℕ) : ℝ) / 2 ^ 256 := by
-        rw [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast, div_eq_mul_inv]
+        rw [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
+          div_eq_mul_inv]
         norm_num
     _ ≤ derivedKeyCollision C := by
         unfold derivedKeyCollision termCount
@@ -437,102 +186,537 @@ theorem seedGenHop : SeedGenHop (C := C) (E := E) := by
 
 end Hop
 
-end SeedGenHop
-
 section DealerAbort
+
+variable {ι : Type} {hs : OracleSpec ι} [DecidableEq ι] [∀ t, SampleableType (hs.Range t)]
+  {C : Committee}
+
+/-- A uniform draw at the start of a run in the lazy model from a table. -/
+theorem runIn_lazyFrom_liftM_bind {α β : Type} (cache : hs.QueryCache) (pc : ProbComp α)
+    (rest : α → OracleComp (unifSpec + hs) β) :
+    runIn (lazyFrom cache) ((liftM pc : OracleComp (unifSpec + hs) α) >>= rest) =
+      pc >>= fun a => runIn (lazyFrom cache) (rest a) := by
+  simp only [runIn_lazyFrom, simulateQ_bind]
+  exact roSim.run'_liftM_bind _ pc _ cache
+
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+/-- The dealer lacks an output only when bottom tree `b` fails. -/
+theorem dealerDkg_event_eq (hash : Tsig.Hash C (OracleComp (unifSpec + hs)))
+    (b : Fin (2 ^ LAYER_HEIGHT)) :
+    (fun r : SetupOutputs C => decide (∃ i, (r i).1 = none ∨ (r i).2.1 = none ∨
+        (r i).2.2 = none)) <$> Dkg.dealerDkg hash b =
+      (liftM ($ᵗ BitVec 128 : ProbComp _) : OracleComp (unifSpec + hs) _) >>= fun p =>
+      (liftM ($ᵗ (C.Term → BitVec 256) : ProbComp _) : OracleComp (unifSpec + hs) _) >>= fun s =>
+      (liftM ($ᵗ (C.Pair → BitVec 256) : ProbComp _) : OracleComp (unifSpec + hs) _) >>= fun _ =>
+      (fun z => decide (z = none)) <$>
+        (topWithLeaves hash (Tsig.lanes2 p) (fun T => Tsig.lanes4 (s T)) >>= fun w =>
+          Tsig.bottomTree hash (Tsig.lanes2 p) (fun T => Tsig.lanes4 (s T)) w.1 b) := by
+  have j : C.Party := ⟨0, by have := C.one_le_t; simp only [Committee.n]; omega⟩
+  unfold Dkg.dealerDkg Tsig.dealerKeyGen topWithLeaves
+  simp only [map_bind, bind_assoc, pure_bind, map_pure]
+  refine bind_congr fun p => bind_congr fun s => bind_congr fun _ => bind_congr fun top =>
+    bind_congr fun _ => ?_
+  rw [map_eq_bind_pure_comp]
+  refine bind_congr fun z => ?_
+  simp only [Function.comp_apply, reduceCtorEq, false_or]
+  exact congrArg pure (decide_eq_decide.2 ⟨fun ⟨_, h⟩ => h, fun h => ⟨j, h⟩⟩)
+
+theorem prEvent_dealerOutputs_typedCache (Th : HashInput → HashOutput) (aes : Aes)
+    (b : Fin (2 ^ LAYER_HEIGHT)) :
+    Pr{let r ← dealerOutputs (typedHash C aes) (typedCache Th) b}[∃ i,
+        (r i).1 = none ∨ (r i).2.1 = none ∨ (r i).2.2 = none] ≤ Tsig.searchFailure := by
+  unfold dealerOutputs
+  have h1 : Pr{let r ← runIn (lazyFrom (typedCache Th)) (Dkg.dealerDkg (typedHash C aes).toHash b)}[
+      ∃ i, (r i).1 = none ∨ (r i).2.1 = none ∨ (r i).2.2 = none] =
+      Pr{let z ← runIn (lazyFrom (typedCache Th)) ((fun r : SetupOutputs C => decide (∃ i,
+        (r i).1 = none ∨ (r i).2.1 = none ∨ (r i).2.2 = none)) <$>
+          Dkg.dealerDkg (typedHash C aes).toHash b)}[z = true] := by
+    rw [runIn_lazyFrom_map, prEvent_map]
+    simp only [decide_eq_true_eq]
+  rw [h1, dealerDkg_event_eq, runIn_lazyFrom_liftM_bind]
+  refine prEvent_bind_le_of_forall_le _ _ _ fun p => ?_
+  rw [runIn_lazyFrom_liftM_bind]
+  refine prEvent_bind_le_of_forall_le _ _ _ fun s => ?_
+  rw [runIn_lazyFrom_liftM_bind]
+  refine prEvent_bind_le_of_forall_le _ _ _ fun _ => ?_
+  rw [runIn_lazyFrom_map, prEvent_map]
+  simp only [decide_eq_true_eq]
+  exact prEvent_bottomTree_none_typedCache (C := C) Th (Tsig.lanes2 p)
+    (fun T => Tsig.lanes4 (s T)) b
+
+/-- `DealerAbort` holds.
+The top tree never fails, and bottom tree `b` fails with probability at most `searchFailure`. -/
+theorem dealerAbort : DealerAbort (C := C) := by
+  intro Th aes b
+  have e := prEvent_map ((Primitives.typed (C := C) Th aes).runWorld
+    (World.dealerDkg (Primitives.typed (C := C) Th aes).hash b)) (fun r => r.1)
+    (fun r : SetupOutputs C => ∃ i, (r i).1 = none ∨ (r i).2.1 = none ∨ (r i).2.2 = none)
+  rw [(Primitives.typed (C := C) Th aes).fst_map_runWorld_dealerDkg b] at e
+  refine (congrArg ENNReal.toReal e).symm.trans_le ?_
+  rw [← toReal_searchFailure]
+  exact ENNReal.toReal_mono (ENNReal.pow_ne_top (ENNReal.div_ne_top (ENNReal.natCast_ne_top _)
+    (pow_ne_zero _ two_ne_zero)))
+    (prEvent_dealerOutputs_typedCache Th aes b)
+
+end DealerAbort
+
+
+section TreeCells
+
+attribute [local instance] Classical.propDecidable
+
+open Reduction.MapMonad (mapHash)
+
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} (prims : Primitives hs C)
+
+/-- A cell of `H` that is no setup cell. -/
+abbrev TreeCell : Type := {t : ι // ∀ q, t ≠ prims.setupCell q}
+
+/-- The oracle of the tree cells. -/
+abbrev TreeSpec : OracleSpec (TreeCell prims) := fun t => hs.Range t.1
+
+/-- A tree cell as one query of `H` of the local oracles. -/
+def treeImpl : QueryImpl (TreeSpec prims) (OracleComp (LocalSpec hs C)) := fun t =>
+  (query (spec := LocalSpec hs C) (.inr (.inl t.1)) : OracleComp (LocalSpec hs C) _)
+
+/-- The signing hash calls of `prims` on the tree cells, when no lanes cell is a setup cell. -/
+def treeHash (hlanes : ∀ x q, prims.lanesCell x ≠ prims.setupCell q) :
+    Tsig.Hash C (OracleComp (TreeSpec prims)) where
+  lanes x := prims.lanesDecode x <$>
+    (query (spec := TreeSpec prims) ⟨prims.lanesCell x, hlanes x⟩ : OracleComp (TreeSpec prims) _)
+  prf seed x := prims.prfDecode seed x <$> (query (spec := TreeSpec prims)
+    ⟨prims.prfCell seed x, prims.prfCell_ne_setupCell seed x⟩ : OracleComp (TreeSpec prims) _)
+  mask key x message J := prims.maskDecode key x message J <$> (query (spec := TreeSpec prims)
+    ⟨prims.maskCell key x message J, prims.maskCell_ne_setupCell key x message J⟩ :
+      OracleComp (TreeSpec prims) _)
+
+theorem mapHash_treeHash (hlanes : ∀ x q, prims.lanesCell x ≠ prims.setupCell q) :
+    mapHash (fun {β} (oa : OracleComp (TreeSpec prims) β) => simulateQ (treeImpl prims) oa)
+      (treeHash prims hlanes) = prims.hash.toHash := by
+  have hl : ∀ x, simulateQ (treeImpl prims) ((treeHash prims hlanes).lanes x) =
+      liftStreams (prims.real.lanes x) := fun x => by
+    rw [prims.lanes_eq]
+    simp [treeHash, treeImpl, liftStreams]
+  have hp : ∀ seed x, simulateQ (treeImpl prims) ((treeHash prims hlanes).prf seed x) =
+      liftStreams (prims.real.prf seed x) := fun seed x => by
+    rw [prims.prf_eq]
+    simp [treeHash, treeImpl, liftStreams]
+  have hm : ∀ key x message J,
+      simulateQ (treeImpl prims) ((treeHash prims hlanes).mask key x message J) =
+        liftStreams (prims.real.mask key x message J) := fun key x message J => by
+    rw [prims.mask_eq]
+    simp [treeHash, treeImpl, liftStreams]
+  simp only [mapHash, hl, hp, hm]
+  rfl
+
+/-- The signing hash calls of `prims` with `H` fixed to `h`. -/
+def fixedSigningHash (h : (t : ι) → hs.Range t) : Tsig.Hash C Id where
+  lanes x := pure (prims.lanesDecode x (h (prims.lanesCell x)))
+  prf seed x := pure (prims.prfDecode seed x (h (prims.prfCell seed x)))
+  mask key x message J :=
+    pure (prims.maskDecode key x message J (h (prims.maskCell key x message J)))
+
+theorem mapHash_fixedLocal (h : (t : ι) → hs.Range t) :
+    mapHash (fun {β} (oa : OracleComp (LocalSpec hs C) β) => simulateQ (fixedLocal prims h) oa)
+      prims.hash.toHash = mapHash Tsig.idProb (fixedSigningHash prims h) := by
+  have hl : ∀ x, simulateQ (fixedLocal prims h) (liftStreams (C := C) (prims.real.lanes x)) =
+      pure (prims.lanesDecode x (h (prims.lanesCell x))) := fun x => by
+    rw [prims.lanes_eq]
+    simp [liftStreams, fixedLocal, fixedImpl]
+    rfl
+  have hp : ∀ seed x,
+      simulateQ (fixedLocal prims h) (liftStreams (C := C) (prims.real.prf seed x)) =
+      pure (prims.prfDecode seed x (h (prims.prfCell seed x))) := fun seed x => by
+    rw [prims.prf_eq]
+    simp [liftStreams, fixedLocal, fixedImpl]
+    rfl
+  have hm : ∀ key x message J, simulateQ (fixedLocal prims h)
+      (liftStreams (C := C) (prims.real.mask key x message J)) =
+        pure (prims.maskDecode key x message J (h (prims.maskCell key x message J))) :=
+    fun key x message J => by
+    rw [prims.mask_eq]
+    simp [liftStreams, fixedLocal, fixedImpl]
+    rfl
+  simp only [mapHash, Primitives.hash, prgHash, hl, hp, hm]
+  rfl
+
+variable [DecidableEq ι] [∀ t, SampleableType (hs.Range t)]
+
+/-- The tree cells of a cache. -/
+def treePart (s : hs.QueryCache) : hs.QueryCache :=
+  QueryCache.ofFn fun t => if ∀ q, t ≠ prims.setupCell q then s t else none
+
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem treePart_apply (s : hs.QueryCache) (t : ι) :
+    treePart prims s t = if ∀ q, t ≠ prims.setupCell q then s t else none := rfl
+
+theorem treePart_step (t : TreeCell prims) (s : hs.QueryCache) :
+    Prod.map id (treePart prims) <$> ((prims.localAnswer ∘ₛ treeImpl prims) t).run s =
+      ((prims.localAnswer ∘ₛ treeImpl prims) t).run (treePart prims s) := by
+  have e : (prims.localAnswer ∘ₛ treeImpl prims) t = prims.hashAnswer t.1 :=
+    (simulateQ_query _ _).trans (id_map _)
+  rw [e]
+  by_cases hfix : IsFixed prims t.1
+  · obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp hfix
+    rw [hashAnswer_of_isFixed prims hu]
+    simp
+  · rw [hashAnswer_of_not_isFixed prims hfix, OracleSpec.randomOracle]
+    have hpart : treePart prims s t.1 = s t.1 := by simp only [treePart_apply, t.2, implies_true,
+      ne_eq, not_false_eq_true, ↓reduceIte]
+    rcases hs : s t.1 with _ | u
+    · rw [QueryImpl.withCaching_run_none _ hs, QueryImpl.withCaching_run_none _ (hpart.trans hs),
+        Functor.map_map]
+      congr 1
+      funext u
+      simp only [Prod.map, id]
+      congr 1
+      ext1 q
+      by_cases hq : q = t.1
+      · subst hq
+        simp only [treePart_apply, t.2, ne_eq, not_false_eq_true, implies_true, ↓reduceIte,
+          QueryCache.cacheQuery_self]
+      · rw [treePart_apply, QueryCache.cacheQuery_of_ne _ _ hq, QueryCache.cacheQuery_of_ne _ _ hq,
+          treePart_apply]
+    · rw [QueryImpl.withCaching_run_some _ hs, QueryImpl.withCaching_run_some _ (hpart.trans hs)]
+      simp
+
+/-- A computation on the tree cells reads only the tree cells of the cache. -/
+theorem run'_treePart {α : Type} (oa : OracleComp (TreeSpec prims) α) (s : hs.QueryCache) :
+    (simulateQ prims.localAnswer (simulateQ (treeImpl prims) oa)).run' s =
+      (simulateQ prims.localAnswer (simulateQ (treeImpl prims) oa)).run' (treePart prims s) := by
+  rw [← QueryImpl.simulateQ_compose]
+  exact run'_simulateQ_eq_of_query_map_eq _ _ (treePart prims) (treePart_step prims) oa s
+
+omit [∀ t, SampleableType (hs.Range t)] in
+theorem treePart_cacheQuery (s : hs.QueryCache) (q : SetupQuery C)
+    (u : hs.Range (prims.setupCell q)) :
+    treePart prims (s.cacheQuery (prims.setupCell q) u) = treePart prims s := by
+  ext1 t
+  by_cases e : t = prims.setupCell q
+  · subst e
+    have hn : ¬ ∀ q', prims.setupCell q ≠ prims.setupCell q' := fun h => h q rfl
+    simp only [treePart_apply, hn, ↓reduceIte]
+  · rw [treePart_apply, treePart_apply, QueryCache.cacheQuery_of_ne _ _ e]
+
+/-- A fresh setup hash is a decoded fresh answer. -/
+theorem setupHash_run_fresh (q : SetupQuery C) {s : hs.QueryCache}
+    (hfresh : s (prims.setupCell q) = none) :
+    (simulateQ prims.localAnswer (liftStreams (C := C)
+        (prims.setupEquiv q <$> prims.setupQuery q))).run s =
+      (fun u => (prims.setupEquiv q u, s.cacheQuery (prims.setupCell q) u)) <$>
+        ($ᵗ hs.Range (prims.setupCell q)) := by
+  have e : liftStreams (C := C) (prims.setupEquiv q <$> prims.setupQuery q) =
+      prims.setupEquiv q <$> (query (spec := LocalSpec hs C) (.inr (.inl (prims.setupCell q))) :
+        OracleComp (LocalSpec hs C) _) := by
+    simp [liftStreams, Primitives.setupQuery]
+  have hq : simulateQ prims.localAnswer (query (spec := LocalSpec hs C)
+      (.inr (.inl (prims.setupCell q))) : OracleComp (LocalSpec hs C) _) =
+        prims.hashAnswer (prims.setupCell q) :=
+    (simulateQ_query _ _).trans (id_map _)
+  rw [e, simulateQ_map, hq, StateT.run_map, prims.hashAnswer_setupCell_run_fresh q hfresh,
+    Functor.map_map]
+
+/-- Fresh distinct setup hashes, with a continuation on the tree cells. -/
+theorem evalDist_fresh_mapM_bind {β : Type} (qs : List (SetupQuery C)) :
+    ∀ (k : List Seed → OracleComp (TreeSpec prims) β) (s : hs.QueryCache), qs.Nodup →
+      (∀ q ∈ qs, s (prims.setupCell q) = none) →
+      (simulateQ prims.localAnswer (qs.mapM (fun q => liftStreams (C := C)
+          (prims.setupEquiv q <$> prims.setupQuery q)) >>= fun v =>
+          simulateQ (treeImpl prims) (k v))).run' s =ᵈ
+        ((qs.mapM fun _ => $ᵗ Seed) >>= fun v =>
+          (simulateQ prims.localAnswer (simulateQ (treeImpl prims) (k v))).run' s) := by
+  induction qs with
+  | nil => intro k s _ _; simp
+  | cons q qs ih =>
+    intro k s hnd hfresh
+    rw [List.nodup_cons] at hnd
+    have hne : ∀ q' ∈ qs, prims.setupCell q' ≠ prims.setupCell q := fun q' hq' e =>
+      hnd.1 (prims.setupCell_injective e ▸ hq')
+    simp only [List.mapM_cons, bind_assoc, pure_bind]
+    rw [simulateQ_bind, StateT.run'_eq, StateT.run_bind,
+      setupHash_run_fresh prims q (hfresh q (List.mem_cons_self ..)), bind_map_left, map_bind]
+    have hstep : ∀ u : hs.Range (prims.setupCell q),
+        (Prod.fst <$> (simulateQ prims.localAnswer (qs.mapM (fun q => liftStreams (C := C)
+          (prims.setupEquiv q <$> prims.setupQuery q)) >>= fun v =>
+            simulateQ (treeImpl prims) (k (prims.setupEquiv q u :: v)))).run
+              (s.cacheQuery (prims.setupCell q) u)) =ᵈ
+          ((qs.mapM fun _ => $ᵗ Seed) >>= fun v =>
+            (simulateQ prims.localAnswer (simulateQ (treeImpl prims)
+              (k (prims.setupEquiv q u :: v)))).run' s) := fun u => by
+      have h := ih (fun v => k (prims.setupEquiv q u :: v)) (s.cacheQuery (prims.setupCell q) u)
+        hnd.2 (fun q' hq' => by
+          rw [QueryCache.cacheQuery_of_ne _ _ (hne q' hq')]
+          exact hfresh q' (List.mem_cons_of_mem _ hq'))
+      have hframe : ∀ v, (simulateQ prims.localAnswer (simulateQ (treeImpl prims)
+          (k (prims.setupEquiv q u :: v)))).run' (s.cacheQuery (prims.setupCell q) u) =
+          (simulateQ prims.localAnswer (simulateQ (treeImpl prims)
+            (k (prims.setupEquiv q u :: v)))).run' s := fun v => by
+        rw [run'_treePart prims _ (s.cacheQuery (prims.setupCell q) u), run'_treePart prims _ s,
+          treePart_cacheQuery]
+      simp only [hframe] at h
+      rw [StateT.run'_eq] at h
+      exact h
+    refine (EvalDistEq.bind_right _ hstep).trans ?_
+    refine (EvalDistEq.of_eq (bind_map_left (prims.setupEquiv q) _ (fun a =>
+      (qs.mapM fun _ => $ᵗ Seed) >>= fun v => (simulateQ prims.localAnswer
+        (simulateQ (treeImpl prims) (k (a :: v)))).run' s)).symm).trans ?_
+    exact (prims.setupEquiv_uniform q).bind_left _
+
+end TreeCells
+
+section Dealt
+
+attribute [local instance] Classical.propDecidable
+attribute [local irreducible] LAYER_HEIGHT MAX_RANDOMIZER_TRIALS
+
+open Reduction.MapMonad (mapHash)
 
 variable {C : Committee}
 
-/-- `dealerDkg` on the random oracles, for the parameter, the seeds and the keys of `prawnsKeyGen`. -/
-def dealerRo (parameter : PublicParameter) (seeds : C.Term → HashOutput) (keys : C.Party → Keys C)
-    (b : Fin (2 ^ layerHeight)) : OracleComp (RoSpec C) (SetupOutputs C) := do
-  let some (.top top) ← referenceTree tweakable (prfValue seeds) parameter emptyTop .top
-    | pure fun _ => (none, none, none)
-  let output ← referenceTree tweakable (prfValue seeds) parameter top (.bottom b)
-  pure fun i => (some (keys i), some top, (fun | some (.bottom tree) => some tree | _ => none) output)
+/-- Bottom tree `b` of the clear ceremony on the held top tree, for the signing hash calls. -/
+def clearBottom {m : Type → Type} [Monad m] (hash : Tsig.Hash C m) (b : Fin (2 ^ LAYER_HEIGHT))
+    (keys : C.Party → Option (Tsig.Keys C)) :
+    Option (Tsig.TopTree × Vector Digest (2 ^ LAYER_HEIGHT)) → m (Option Tsig.BottomTree)
+  | some (top, leaves) => bottomOf <$> referenceTree hash
+      (Tsig.F hash (gameSeeds noCoalition keys)) (gameParam noCoalition keys)
+      ⟨leaves, top.root⟩ (.bottom b)
+  | none => pure none
 
-/-- `dealerDkg` samples by `prawnsKeyGen` and then runs `dealerRo` on the free copy. -/
-theorem dealerDkg_eq (b : Fin (2 ^ layerHeight)) :
-    dealerDkg (C := C) b = free (liftComp prawnsKeyGen _) >>= fun x => φ (dealerRo x.1 x.2.1 x.2.2 b) := by
-  unfold dealerDkg dealerKeyGen dealerKeyGenWith
-  rw [bind_assoc]
-  refine bind_congr fun x => ?_
-  rcases x with ⟨parameter, seeds, keys⟩
-  simp only [dealerRo, referenceTree_φ, bind_assoc, φ_bind]
-  refine bind_congr fun r => ?_
-  rcases r with _ | (top | tree)
-  · simp [φ_pure]
-  swap
-  · simp [φ_pure]
-  simp only [pure_bind, dealtWith, referenceTree_φ, φ_bind, bind_map_left, φ_pure]
-  refine bind_congr fun output => ?_
-  rcases output with _ | (_ | _) <;> rfl
+/-- The top tree of the clear ceremony, for the signing hash calls. -/
+def clearTop {m : Type → Type} [Monad m] (hash : Tsig.Hash C m)
+    (keys : C.Party → Option (Tsig.Keys C)) :
+    m (Option (Tsig.TopTree × Vector Digest (2 ^ LAYER_HEIGHT))) :=
+  if ∀ i, (keys i).isSome then
+    topPair <$> referenceTree hash (Tsig.F hash (gameSeeds noCoalition keys))
+      (gameParam noCoalition keys) emptyHeld .top
+  else pure none
 
-/-- The outputs of `dealerDkg` in the world are the outputs of `dealerRo` from the empty cache. -/
-theorem fst_runWorld_dealerDkg (prims : Primitives) (b : Fin (2 ^ layerHeight)) :
-    Prod.fst <$> runWorld prims (dealerDkg (C := C) b) =
-      prawnsKeyGen >>= fun x => Prod.fst <$> roRun prims (dealerRo x.1 x.2.1 x.2.2 b) ∅ := by
-  rw [dealerDkg_eq, runWorld, simulateQ_bind]
-  simp only [WriterT.run_bind, StateT.run'_eq, StateT.run_bind, world_sample_run]
-  have hw : ∀ x : PublicParameter × (C.Term → HashOutput) × (C.Party → Keys C),
-      (WriterT.run (simulateQ (world prims) (φ (dealerRo x.1 x.2.1 x.2.2 b)))).run ∅ =
-        (fun p => ((p.1, (1 : Multiplicative ℕ)), p.2)) <$> roRun prims (dealerRo x.1 x.2.1 x.2.2 b) ∅ :=
-    fun x => world_lift_run prims _ ∅
-  simp only [StateT.run_map, bind_map_left, hw, map_bind, Functor.map_map]
-  erw [map_bind]
-  refine bind_congr (m := ProbComp) fun x => ?_
-  exact Functor.map_map _ _ _
+/-- The clear ceremonies on the keys `keys`, for the signing hash calls `hash`. -/
+def clearTrees {m : Type → Type} [Monad m] (hash : Tsig.Hash C m) (b : Fin (2 ^ LAYER_HEIGHT))
+    (keys : C.Party → Option (Tsig.Keys C)) : m (SetupOutputs C) := do
+  let top ← clearTop hash keys
+  let bottom ← clearBottom hash b keys top
+  pure fun i => (keys i, top, bottom)
 
-/-- `dealerRo` gives `none` to an operator only when the randomizer search of bottom tree `b` fails. -/
-theorem dealerRo_fail (prims : Primitives) (parameter : PublicParameter) (seeds : C.Term → HashOutput)
-    (keys : C.Party → Keys C) (b : Fin (2 ^ layerHeight)) :
-    Pr{let z ← roRun prims (dealerRo parameter seeds keys b) ∅}[∃ i,
-        (z.1 i).1 = none ∨ (z.1 i).2.1 = none ∨ (z.1 i).2.2 = none] ≤
-      (1 - codewordP) ^ randomizerAttemptLimit := by
-  unfold dealerRo
-  refine step prims _ _ _ ∅ _ noMpc_empty fun r1 s1 hle1 hn1 hd1 hp1 => ?_
-  have hm1 := hp1 IsMsg (Pres_refTop prims IsMsg (fun _ h => h) seeds parameter emptyTop) (noB_empty _)
-  obtain ⟨h0, hg0, ha0⟩ := exists_good prims s1 hn1
-  obtain ⟨top, htop, -, -⟩ := D_refTop (prims := prims) (h := h0) parameter seeds emptyTop
-  have hr1 : r1 = some (.top top) := (hd1 h0 hg0 ha0).trans htop
-  have htopf : ∀ h, Good prims h → Agrees h s1 → TopFacts prims h seeds parameter top := by
-    intro h hg ha
-    obtain ⟨top', htop', hc', hr'⟩ := D_refTop (prims := prims) (h := h) parameter seeds emptyTop
-    have : some (TreeOutput.top top') = some (.top top) := htop'.symm.trans ((hd1 h hg ha).symm.trans hr1)
-    cases this
-    exact ⟨hc', hr'⟩
-  subst hr1
-  dsimp only
-  refine (step_add prims _ _ _ (fun r => r = none) s1 0 hn1
-    fun r2 s2 hr2 hle2 hn2 hd2 hp2 => ?_).trans
-    (by rw [add_zero]; exact refBottom_fail prims seeds parameter top b s1 hn1 hm1 htopf)
-  obtain ⟨h0, hg0, ha0⟩ := exists_good prims s2 hn2
-  obtain ⟨hc0, hrt0⟩ := htopf h0 hg0 (ha0.mono hle2)
-  rcases D_refBottom (prims := prims) (h := h0) parameter seeds top hc0 hrt0 b with hb | ⟨tree, hb, -⟩
-  · exact absurd ((hd2 h0 hg0 ha0).trans hb) hr2
-  have hr2' : r2 = some (.bottom tree) := (hd2 h0 hg0 ha0).trans hb
-  subst hr2'
-  rw [roRun_pure]
-  simp
+/-- The trees of the dealer from `P`, the seeds and the pair keys. -/
+def dealtTrees {m : Type → Type} [Monad m] (hash : Tsig.Hash C m) (b : Fin (2 ^ LAYER_HEIGHT))
+    (publicParam : PublicParam) (seeds : C.Term → Seed) (pairKeys : C.Pair → Seed) :
+    m (SetupOutputs C) := do
+  let top ← Tsig.topTree hash publicParam seeds
+  let leaves ← topLeaves hash publicParam top.chainEnds
+  let bottom ← Tsig.bottomTree hash publicParam seeds top b
+  pure fun i => (some (dealtKeys publicParam seeds pairKeys i), some (top, leaves), bottom)
 
-/-- `DealerAbort` holds. The top tree never fails, and bottom tree `b` fails with probability at most
-`searchFailure`. -/
-theorem dealerAbort : DealerAbort (C := C) := by
-  intro prims b
-  have hfin : (1 - codewordP) ^ randomizerAttemptLimit ≠ ⊤ :=
-    ENNReal.pow_ne_top (ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self)
-  rw [← toReal_failure]
-  refine ENNReal.toReal_mono hfin ?_
-  have h1 : Pr{let r ← runWorld prims (dealerDkg (C := C) b)}[∃ i,
-        (r.1 i).1 = none ∨ (r.1 i).2.1 = none ∨ (r.1 i).2.2 = none] =
-      Pr{let r ← Prod.fst <$> runWorld prims (dealerDkg (C := C) b)}[∃ i,
-        (r i).1 = none ∨ (r i).2.1 = none ∨ (r i).2.2 = none] := by
-    rw [prEvent_map]
-  rw [h1, fst_runWorld_dealerDkg]
-  refine pr_bind_le fun x _ => ?_
-  rw [prEvent_map]
-  exact dealerRo_fail prims _ _ _ b
+section Map
 
-end DealerAbort
+open Reduction.MapMonad
+
+variable {m m' : Type → Type} [Monad m] [Monad m'] [LawfulMonad m] [LawfulMonad m']
+  (φ : ∀ {β : Type}, m β → m' β)
+  (map_pure : ∀ {β : Type} (b : β), φ (pure b) = pure b)
+  (map_bind : ∀ {β γ : Type} (x : m β) (f : β → m γ), φ (x >>= f) = φ x >>= fun b => φ (f b))
+  (hash : Tsig.Hash C m)
+
+include map_pure map_bind
+
+theorem clearTrees_map_monad (b : Fin (2 ^ LAYER_HEIGHT))
+    (keys : C.Party → Option (Tsig.Keys C)) :
+    φ (clearTrees hash b keys) = clearTrees (mapHash φ hash) b keys := by
+  unfold clearTrees clearTop
+  rw [map_bind]
+  by_cases hall : ∀ i, (keys i).isSome
+  · simp only [hall, implies_true, ↓reduceIte, EthLib.Cryptography.HashSig.map_monad_map φ map_pure map_bind,
+      referenceTree_map_monad φ map_pure map_bind]
+    refine bind_congr fun top => ?_
+    rcases top with _ | ⟨top, leaves⟩
+    · simp only [clearBottom, map_bind, map_pure]
+    · simp only [clearBottom, map_bind, map_pure, EthLib.Cryptography.HashSig.map_monad_map φ map_pure map_bind,
+        referenceTree_map_monad φ map_pure map_bind]
+  · simp only [hall, ↓reduceIte, map_pure, pure_bind, map_bind, clearBottom]
+
+theorem dealtTrees_map_monad (b : Fin (2 ^ LAYER_HEIGHT)) (publicParam : PublicParam)
+    (seeds : C.Term → Seed) (pairKeys : C.Pair → Seed) :
+    φ (dealtTrees hash b publicParam seeds pairKeys) =
+      dealtTrees (mapHash φ hash) b publicParam seeds pairKeys := by
+  simp only [dealtTrees, map_bind, map_pure, topTree_map_monad φ map_pure map_bind,
+    topLeaves_map_monad φ map_pure map_bind, bottomTree_map_monad φ map_pure map_bind]
+
+end Map
+
+theorem dealtKeys_eq_keys (publicParam : PublicParam) (seeds : C.Term → Seed)
+    (pairKeys : C.Pair → Seed) (top : Tsig.TopTree) :
+    (fun i => some (dealtKeys publicParam seeds pairKeys i)) =
+      fun i => some ((⟨publicParam, seeds, pairKeys, top⟩ : Tsig.Dealer C).keys i) := rfl
+
+/-- With a fixed hash, the clear ceremonies on the dealt keys give the trees of the dealer. -/
+theorem clearTrees_dealt_run (hash : Tsig.Hash C Id) (b : Fin (2 ^ LAYER_HEIGHT))
+    (publicParam : PublicParam) (seeds : C.Term → Seed) (pairKeys : C.Pair → Seed) :
+    (clearTrees hash b fun i => some (dealtKeys publicParam seeds pairKeys i)).run =
+      (dealtTrees hash b publicParam seeds pairKeys).run := by
+  rw [dealtKeys_eq_keys publicParam seeds pairKeys (Tsig.topTree hash publicParam seeds).run]
+  unfold clearTrees dealtTrees clearTop
+  simp only [Option.isSome_some, implies_true, ↓reduceIte, gameSeeds_dealer, gameParam_dealer]
+  rw [Id.run_bind, Id.run_map, referenceTree_top]
+  dsimp only [topPair, clearBottom]
+  rw [gameSeeds_dealer, gameParam_dealer, Id.run_bind, Id.run_map,
+    referenceTree_bottom hash _ _ _ _ rfl rfl b, Id.run_bind, Id.run_bind, Id.run_bind]
+  funext i
+  rcases (Tsig.bottomTree hash publicParam seeds (Tsig.topTree hash publicParam seeds).run b).run
+    with _ | tree <;> rfl
+
+/-- `dealerDkg` samples `P`, the seeds and the pair keys, and then builds the trees of the
+dealer. -/
+theorem dealerDkg_eq_dealtTrees {κ : Type} {hs : OracleSpec κ}
+    (hash : Tsig.Hash C (OracleComp (unifSpec + hs))) (b : Fin (2 ^ LAYER_HEIGHT)) :
+    Dkg.dealerDkg hash b =
+      (liftM ($ᵗ BitVec 128 : ProbComp _) : OracleComp (unifSpec + hs) _) >>= fun p =>
+      (liftM ($ᵗ (C.Term → BitVec 256) : ProbComp _) : OracleComp (unifSpec + hs) _) >>= fun s =>
+      (liftM ($ᵗ (C.Pair → BitVec 256) : ProbComp _) : OracleComp (unifSpec + hs) _) >>= fun k =>
+        dealtTrees hash b (Tsig.lanes2 p) (fun T => Tsig.lanes4 (s T))
+          (fun q => Tsig.lanes4 (k q)) := by
+  unfold Dkg.dealerDkg Tsig.dealerKeyGen dealtTrees
+  simp only [bind_assoc, pure_bind]
+  rfl
+
+end Dealt
+
+section RealBranch
+
+variable {ι : Type} {hs : OracleSpec ι} [DecidableEq ι] [∀ t, SampleableType (hs.Range t)]
+  {C : Committee} (prims : Primitives hs C)
+
+open Reduction.MapMonad (mapHash)
+
+/-- Two computations whose outputs agree with `H` fixed to any `h` of the table have the same
+distribution from a cache with no cell of the table (lazy sampling). -/
+theorem evalDist_run'_eq_of_fixedLocal {α : Type} (A B : OracleComp (LocalSpec hs C) α)
+    (s : hs.QueryCache) (hn : NoMpc prims s)
+    (h : ∀ hf, Good prims hf → ∀ x ∈ support (simulateQ (fixedLocal prims hf) A),
+      ∀ y ∈ support (simulateQ (fixedLocal prims hf) B), x = y) :
+    (simulateQ prims.localAnswer A).run' s =ᵈ (simulateQ prims.localAnswer B).run' s := by
+  let AB := A >>= fun x => B >>= fun y => pure (x, y)
+  have hmap : ∀ {β γ : Type} (f : β → γ) (oa : OracleComp (LocalSpec hs C) β),
+      (simulateQ prims.localAnswer (f <$> oa)).run' s =
+        f <$> (simulateQ prims.localAnswer oa).run' s := fun f oa => by
+    simp only [simulateQ_map, StateT.run'_eq, StateT.run_map, Functor.map_map]
+  have hfst : (simulateQ prims.localAnswer (Prod.fst <$> AB)).run' s =ᵈ
+      (simulateQ prims.localAnswer A).run' s := by
+    have e : Prod.fst <$> AB = A >>= fun x => B >>= fun _ => pure x := by
+      simp only [AB, map_bind, map_pure]
+    rw [e]
+    have hswap := (sameRun_swap prims A B (fun x _ => pure x) s).map Prod.fst
+    rw [← StateT.run'_eq, ← StateT.run'_eq] at hswap
+    refine hswap.trans ?_
+    simp only [bind_pure]
+    exact evalDist_run'_prepend prims B A s
+  have hsnd : (simulateQ prims.localAnswer (Prod.snd <$> AB)).run' s =ᵈ
+      (simulateQ prims.localAnswer B).run' s := by
+    have e : Prod.snd <$> AB = A >>= fun _ => B := by
+      simp only [AB, map_bind, map_pure, bind_pure]
+    rw [e]
+    exact evalDist_run'_prepend prims A B s
+  have key : ∀ p ∈ support ((simulateQ prims.localAnswer AB).run s), p.1.1 = p.1.2 := by
+    intro p hp
+    obtain ⟨-, hn', hd⟩ := localRun_support AB s p hp
+    have hmem := hd (hashOf prims p.2) (good_hashOf prims p.2) (agrees_hashOf prims (hn' hn))
+    simp only [AB, simulateQ_bind, simulateQ_pure, support_bind, support_pure, Set.mem_iUnion,
+      Set.mem_singleton_iff, exists_prop] at hmem
+    obtain ⟨x, hx, y, hy, he⟩ := hmem
+    rw [he]
+    exact h _ (good_hashOf prims p.2) x hx y hy
+  have hmid : Prod.fst <$> (simulateQ prims.localAnswer AB).run' s =ᵈ
+      Prod.snd <$> (simulateQ prims.localAnswer AB).run' s := by
+    rw [StateT.run'_eq, Functor.map_map, Functor.map_map, map_eq_bind_pure_comp,
+      map_eq_bind_pure_comp]
+    refine OracleComp.EvalDistEq.bind_congr_of_support _ fun p hp => ?_
+    simp only [Function.comp_apply, key p hp]
+    exact EvalDistEq.rfl
+  rw [hmap] at hfst hsnd
+  exact hfst.symm.trans (hmid.trans hsnd)
+
+/-- With dealt keys, the clear ceremonies have the distribution of the trees of the dealer. -/
+theorem evalDist_referenceTrees_dealt (b : Fin (2 ^ LAYER_HEIGHT)) (publicParam : PublicParam)
+    (seeds : C.Term → Seed) (pairKeys : C.Pair → Seed) :
+    (simulateQ prims.localAnswer (referenceTrees prims.hash b
+        fun i => some (dealtKeys publicParam seeds pairKeys i))).run' ∅ =ᵈ
+      (simulateQ prims.localAnswer
+        (dealtTrees prims.hash.toHash b publicParam seeds pairKeys)).run' ∅ := by
+  have href : ∀ keys, referenceTrees prims.hash b keys = clearTrees prims.hash.toHash b keys :=
+    fun _ => rfl
+  rw [href]
+  refine evalDist_run'_eq_of_fixedLocal prims _ _ ∅ (noMpc_empty prims) fun hf _ x hx y hy => ?_
+  have hφ := fun {β γ : Type} (x : OracleComp (LocalSpec hs C) β) f =>
+    simulateQ_bind (fixedLocal prims hf) x (f : β → OracleComp (LocalSpec hs C) γ)
+  rw [clearTrees_map_monad (fun {β} oa => simulateQ (fixedLocal prims hf) oa)
+    (fun b => simulateQ_pure _ b) hφ, mapHash_fixedLocal,
+    ← clearTrees_map_monad Tsig.idProb Tsig.idProb_pure Tsig.idProb_bind] at hx
+  rw [dealtTrees_map_monad (fun {β} oa => simulateQ (fixedLocal prims hf) oa)
+    (fun b => simulateQ_pure _ b) hφ, mapHash_fixedLocal,
+    ← dealtTrees_map_monad Tsig.idProb Tsig.idProb_pure Tsig.idProb_bind] at hy
+  simp only [Tsig.idProb, support_pure, Set.mem_singleton_iff] at hx hy
+  rw [hx, hy, clearTrees_dealt_run]
+
+/-- `RealBranchDealt` holds when no lanes cell is a setup cell. -/
+theorem realBranchDealt_of_lanesCell (hlanes : ∀ x q, prims.lanesCell x ≠ prims.setupCell q) :
+    RealBranchDealt prims := by
+  intro b parts hnd
+  let X : (C.Party → Option (Tsig.Keys C)) → ProbComp (SetupOutputs C) := fun keys =>
+    (simulateQ prims.localAnswer (simulateQ (treeImpl prims)
+      (clearTrees (treeHash prims hlanes) b keys))).run' ∅
+  have href : ∀ keys, referenceTrees prims.hash b keys =
+      simulateQ (treeImpl prims) (clearTrees (treeHash prims hlanes) b keys) := fun keys => by
+    rw [clearTrees_map_monad (fun {β} oa => simulateQ (treeImpl prims) oa)
+      (fun b => simulateQ_pure _ b) (fun x f => simulateQ_bind _ x f), mapHash_treeHash]
+    rfl
+  have step1 : realBranch prims b parts =ᵈ
+      ((seedGenInputs parts).mapM (fun _ => $ᵗ Seed) >>= fun values => X (valueKeys values)) := by
+    unfold realBranch seedGenDerivations
+    simp only [href]
+    exact evalDist_fresh_mapM_bind prims _
+      (fun values => clearTrees (treeHash prims hlanes) b (valueKeys values)) ∅ hnd
+      (fun _ _ => rfl)
+  have step2 : ((seedGenInputs parts).mapM (fun _ => $ᵗ Seed) >>= fun values =>
+      X (valueKeys values)) =ᵈ
+      (($ᵗ BitVec 128 : ProbComp _) >>= fun p => ($ᵗ (C.Term → BitVec 256) : ProbComp _) >>=
+        fun s => ($ᵗ (C.Pair → BitVec 256) : ProbComp _) >>= fun k =>
+          X fun i => some (dealtKeys (Tsig.lanes2 p) (fun T => Tsig.lanes4 (s T))
+            (fun q => Tsig.lanes4 (k q)) i)) := by
+    have e : ((seedGenInputs parts).mapM (fun _ => $ᵗ Seed) >>= fun values =>
+        X (valueKeys values)) = ((fun values (i : C.Party) => some (keysFromValues values i)) <$>
+          (seedGenInputs parts).mapM (fun _ => $ᵗ Seed)) >>= X := by
+      rw [bind_map_left]
+      rfl
+    rw [e]
+    refine ((evalDist_keysFromValues parts).bind_left X).trans ?_
+    simp only [bind_assoc, pure_bind]
+    exact EvalDistEq.rfl
+  have step3 : (($ᵗ BitVec 128 : ProbComp _) >>= fun p =>
+      ($ᵗ (C.Term → BitVec 256) : ProbComp _) >>= fun s =>
+        ($ᵗ (C.Pair → BitVec 256) : ProbComp _) >>= fun k =>
+          X fun i => some (dealtKeys (Tsig.lanes2 p) (fun T => Tsig.lanes4 (s T))
+            (fun q => Tsig.lanes4 (k q)) i)) =ᵈ dealerBranch prims b := by
+    unfold dealerBranch
+    rw [dealerDkg_eq_dealtTrees]
+    erw [run'_localAnswer_liftComp_bind]
+    refine EvalDistEq.bind_right _ fun p => ?_
+    erw [run'_localAnswer_liftComp_bind]
+    refine EvalDistEq.bind_right _ fun s => ?_
+    erw [run'_localAnswer_liftComp_bind]
+    refine EvalDistEq.bind_right _ fun k => ?_
+    simp only [X, ← href]
+    exact evalDist_referenceTrees_dealt prims b _ _ _
+  exact step1.trans (step2.trans step3)
+
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+/-- `RealBranchDealt` holds for the primitives of the typed model. -/
+theorem realBranchDealt_typed (Th : HashInput → HashOutput) (aes : Aes) :
+    RealBranchDealt (Primitives.typed (C := C) Th aes) :=
+  realBranchDealt_of_lanesCell _ fun _ _ => Sum.inl_ne_inr
+
+end RealBranch
+
+/-- `SeedGenHop` holds. -/
+theorem seedGenHop {C : Committee} {E : Type} : SeedGenHop (C := C) (E := E) :=
+  seedGenHop_of_realBranchDealt fun Th aes => realBranchDealt_typed Th aes
 
 end ThresholdLeanXmssSecurity.DkgCompletenessProof

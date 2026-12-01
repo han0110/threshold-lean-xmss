@@ -1,23 +1,26 @@
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.WholeGame
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.HiddenPlaces
+module
+
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.WholeGame
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Hit.Salt.HiddenPlaces
 
 /-!
 # The program of an operator in a run of a tree has whole salt draws
 
-`PWhole` and `PWholeS` are `SaltWhole` on an operator program and on a program on a state. A program
-with no local call of `TailLocal` has whole salt draws, so the blocks of `Tree.lean` with a zero bound
-give each piece but one. The draws of the salts `prssRandomness ctx bitCodec 2 256` are whole draws
-of the held terms and pair draws with no call of `SaltDraw` (`randBits_whole`). The walk from `check`
-to `treeProgram` follows `check_tail` to `treeProgram_tail`. `treeWhole` is `TreeWhole`.
+`PWhole` and `PWholeS` are `SaltWhole` on an operator program and on a program on a state. A
+program with no local call of `TailLocal` has whole salt draws. The salt draws
+`prssRandomness ctx bitCodec 2 256` are whole draws of the held terms. `treeWhole` is `TreeWhole`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ENNReal ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open ThresholdLeanXmss.Reduction.MapMonad (mapHash)
 open ThresholdLeanXmssSecurity.DkgCorrectnessProof
 open ThresholdLeanXmssSecurity.DkgCorrectnessProof.SetupBudgets (PBound PState PartyP)
-open ThresholdLeanXmssSecurity.SigningSelectionProof (NoCall noCall_iff noCall_pure noCall_bind noCall_mapM
-  noCall_query)
+open ThresholdLeanXmssSecurity.DkgCorrectnessProof.DigestBudgets (signHash)
 
 noncomputable section
 
@@ -29,63 +32,85 @@ attribute [local instance] Classical.propDecidable
 
 section Calculus
 
-variable {C : Committee} {E : Type}
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι]
+  [∀ t, SampleableType (hs.Range t)] {E : Type} (prims : Primitives hs C)
 
 /-- An operator program with whole salt draws. -/
-def PWhole {α : Type} (prog : PartyM C E RealSpec α) : Prop := SaltWhole prog.run
+def PWhole {α : Type} (prog : PartyM (RoSpec hs C) C E RealSpec α) : Prop :=
+  SaltWhole prims prog.run
 
 /-- A program on a state with whole salt draws from each state. -/
-def PWholeS {σ α : Type} (prog : StateT σ (PartyM C E RealSpec) α) : Prop := ∀ s, PWhole (prog.run s)
+def PWholeS {σ α : Type} (prog : StateT σ (PartyM (RoSpec hs C) C E RealSpec) α) : Prop :=
+  ∀ s, PWhole prims (prog.run s)
 
-theorem PWhole.pure {α : Type} (a : α) : PWhole (pure a : PartyM C E RealSpec α) := SaltWhole.pure _
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem PWhole.pure {α : Type} (a : α) :
+    PWhole prims (pure a : PartyM (RoSpec hs C) C E RealSpec α) := SaltWhole.pure _
 
-theorem PWhole.bind {α β : Type} {prog : PartyM C E RealSpec α} {f : α → PartyM C E RealSpec β} (h : PWhole prog)
-    (hf : ∀ a, PWhole (f a)) : PWhole (prog >>= f) := by
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem PWhole.bind {α β : Type} {prog : PartyM (RoSpec hs C) C E RealSpec α}
+    {f : α → PartyM (RoSpec hs C) C E RealSpec β} (h : PWhole prims prog)
+    (hf : ∀ a, PWhole prims (f a)) : PWhole prims (prog >>= f) := by
   unfold PWhole at h hf ⊢
   simp only [OptionT.run_bind]
-  refine SaltWhole.bind h fun o => ?_
+  refine SaltWhole.bind prims h fun o => ?_
   cases o with
   | none => exact SaltWhole.pure _
   | some a => exact hf a
 
-theorem PWhole.of_salt {α : Type} {prog : PartyM C E RealSpec α} (h : PBound SaltDraw prog 0) : PWhole prog :=
-  SaltWhole.of_noCall _ h
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem PWhole.of_salt {α : Type} {prog : PartyM (RoSpec hs C) C E RealSpec α}
+    (h : PBound SaltDraw prog 0) : PWhole prims prog :=
+  SaltWhole.of_noCall prims _ h
 
-theorem PWhole.of_tail {α : Type} {prog : PartyM C E RealSpec α} (h : PBound TailLocal prog 0) : PWhole prog :=
-  PWhole.of_salt (PBound.of_tail saltDraw_tail h)
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem PWhole.of_tail {α : Type} {prog : PartyM (RoSpec hs C) C E RealSpec α}
+    (h : PBound (TailLocal prims) prog 0) : PWhole prims prog :=
+  PWhole.of_salt prims (PBound.of_tail prims (saltDraw_tail prims) h)
 
-theorem PWholeS.of_salt {σ α : Type} {prog : StateT σ (PartyM C E RealSpec) α} (h : PState SaltDraw prog 0) :
-    PWholeS prog := fun s => PWhole.of_salt (h s)
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem PWholeS.of_salt {σ α : Type} {prog : StateT σ (PartyM (RoSpec hs C) C E RealSpec) α}
+    (h : PState SaltDraw prog 0) : PWholeS prims prog := fun s => PWhole.of_salt prims (h s)
 
-theorem PWholeS.of_tail {σ α : Type} {prog : StateT σ (PartyM C E RealSpec) α} (h : PState TailLocal prog 0) :
-    PWholeS prog := fun s => PWhole.of_tail (h s)
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem PWholeS.of_tail {σ α : Type} {prog : StateT σ (PartyM (RoSpec hs C) C E RealSpec) α}
+    (h : PState (TailLocal prims) prog 0) : PWholeS prims prog :=
+  fun s => PWhole.of_tail prims (h s)
 
-theorem PWholeS.pure {σ α : Type} (a : α) : PWholeS (pure a : StateT σ (PartyM C E RealSpec) α) :=
-  fun _ => PWhole.pure _
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem PWholeS.pure {σ α : Type} (a : α) :
+    PWholeS prims (pure a : StateT σ (PartyM (RoSpec hs C) C E RealSpec) α) :=
+  fun _ => PWhole.pure prims _
 
-theorem PWholeS.bind {σ α β : Type} {prog : StateT σ (PartyM C E RealSpec) α}
-    {f : α → StateT σ (PartyM C E RealSpec) β} (h : PWholeS prog) (hf : ∀ a, PWholeS (f a)) :
-    PWholeS (prog >>= f) := fun s =>
-  PWhole.bind (h s) fun a => hf a.1 a.2
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem PWholeS.bind {σ α β : Type} {prog : StateT σ (PartyM (RoSpec hs C) C E RealSpec) α}
+    {f : α → StateT σ (PartyM (RoSpec hs C) C E RealSpec) β} (h : PWholeS prims prog)
+    (hf : ∀ a, PWholeS prims (f a)) : PWholeS prims (prog >>= f) := fun s =>
+  PWhole.bind prims (h s) fun a => hf a.1 a.2
 
-theorem PWholeS.lift {σ α : Type} {prog : PartyM C E RealSpec α} (h : PWhole prog) :
-    PWholeS (StateT.lift prog : StateT σ (PartyM C E RealSpec) α) := fun s => by
-  change PWhole (prog >>= fun a => Pure.pure (a, s))
-  exact PWhole.bind h fun _ => PWhole.pure _
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem PWholeS.lift {σ α : Type} {prog : PartyM (RoSpec hs C) C E RealSpec α}
+    (h : PWhole prims prog) :
+    PWholeS prims (StateT.lift prog : StateT σ (PartyM (RoSpec hs C) C E RealSpec) α) := fun s => by
+  change PWhole prims (prog >>= fun a => Pure.pure (a, s))
+  exact PWhole.bind prims h fun _ => PWhole.pure prims _
 
-theorem PWholeS.mapM {σ α β : Type} (f : α → StateT σ (PartyM C E RealSpec) β) (hf : ∀ a, PWholeS (f a)) :
-    ∀ xs : List α, PWholeS (xs.mapM f)
-  | [] => by simpa using PWholeS.pure (σ := σ) (C := C) (E := E) ([] : List β)
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem PWholeS.mapM {σ α β : Type} (f : α → StateT σ (PartyM (RoSpec hs C) C E RealSpec) β)
+    (hf : ∀ a, PWholeS prims (f a)) : ∀ xs : List α, PWholeS prims (xs.mapM f)
+  | [] => by simpa using PWholeS.pure prims (σ := σ) (C := C) (E := E) ([] : List β)
   | a :: xs => by
     rw [List.mapM_cons]
-    exact (hf a).bind fun b => (PWholeS.mapM f hf xs).bind fun bs => PWholeS.pure (b :: bs)
+    exact (hf a).bind prims fun b => (PWholeS.mapM f hf xs).bind prims fun bs =>
+      PWholeS.pure prims (b :: bs)
 
-theorem PWholeS.foldlM {σ α γ : Type} (f : α → γ → StateT σ (PartyM C E RealSpec) α) (hf : ∀ a g, PWholeS (f a g)) :
-    ∀ (xs : List γ) (a : α), PWholeS (xs.foldlM f a)
-  | [], a => by simpa using PWholeS.pure (σ := σ) (C := C) (E := E) a
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+theorem PWholeS.foldlM {σ α γ : Type} (f : α → γ → StateT σ (PartyM (RoSpec hs C) C E RealSpec) α)
+    (hf : ∀ a g, PWholeS prims (f a g)) : ∀ (xs : List γ) (a : α), PWholeS prims (xs.foldlM f a)
+  | [], a => by simpa using PWholeS.pure prims (σ := σ) (C := C) (E := E) a
   | g :: xs, a => by
     rw [List.foldlM_cons]
-    exact (hf a g).bind fun a' => PWholeS.foldlM f hf xs a'
+    exact (hf a g).bind prims fun a' => PWholeS.foldlM f hf xs a'
 
 end Calculus
 
@@ -93,39 +118,47 @@ end Calculus
 
 section Draws
 
-variable {C : Committee} {E : Type} {γ : Type}
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι]
+  [∀ t, SampleableType (hs.Range t)] {E : Type} (prims : Primitives hs C) {γ : Type}
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- The draws of the held terms at the stream index 2 are whole draws of salts. -/
-theorem saltWhole_termDraws_bind (self : C.Party) (keyOf : C.Term → HashOutput) (ρ : ℕ) :
-    ∀ (l : List C.Term) (k : List (ℕ → Bit) → OracleComp (PartySpec C E RealSpec) γ), (∀ rs, SaltWhole (k rs)) →
-      SaltWhole (liftComp (liftComp (l.mapM fun T => if self ∈ C.holders T then
-          prgBits (.term T) (keyOf T) ρ 2 256 else pure fun _ => 0) (LocalSpec C)) (PartySpec C E RealSpec) >>= k)
+theorem saltWhole_termDraws_bind (self : C.Party) (keyOf : C.Term → Seed) (ρ : ℕ) :
+    ∀ (l : List C.Term) (k : List (ℕ → Bit) → OracleComp (PartySpec (RoSpec hs C) C E RealSpec) γ),
+      (∀ rs, SaltWhole prims (k rs)) →
+      SaltWhole prims (partyLift (C := C) (E := E) (G := RealSpec) (l.mapM fun T =>
+        if self ∈ C.holders T then prgBits (signHash prims) (.term T) (keyOf T) ρ 2 256
+        else pure fun _ => 0) >>= k)
   | [], k, hk => by simpa using hk []
   | T :: l, k, hk => by
-    simp only [List.mapM_cons, liftComp_bind, liftComp_pure, bind_assoc, pure_bind]
+    simp only [partyLift, List.mapM_cons, liftComp_bind, liftComp_pure, bind_assoc, pure_bind]
     by_cases hT : self ∈ C.holders T
     · simp only [hT, ↓reduceIte]
       exact SaltWhole.draw T (keyOf T) ρ _ fun bits =>
         saltWhole_termDraws_bind self keyOf ρ l (fun rs => k (bits :: rs)) fun rs => hk _
     · simp only [hT, ↓reduceIte, liftComp_pure, pure_bind]
-      exact saltWhole_termDraws_bind self keyOf ρ l (fun rs => k ((fun _ => 0) :: rs)) fun rs => hk _
+      exact saltWhole_termDraws_bind self keyOf ρ l (fun rs => k ((fun _ => 0) :: rs))
+        fun rs => hk _
 
-variable [Field E] [Algebra Bit E]
-
-omit [Field E] [Algebra Bit E] in
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- The draws of the salts have whole salt draws. -/
 theorem randBits_whole (ctx : Context C) :
-    PWholeS (prssRandomness ctx (bitCodec (E := E)) 2 256 : RunM C E RealSpec _) := by
+    PWholeS prims (prssRandomness ctx (bitCodec (E := E) (signHash prims)) 2 256 :
+      RunM (RoSpec hs C) C E RealSpec _) := by
   unfold prssRandomness freshLabel
-  refine (PWholeS.of_tail (PState.modifyGet _)).bind fun ρ => ?_
-  refine (PWholeS.lift ?_).bind fun r => (PWholeS.lift (PWhole.of_salt ?_)).bind fun Z => PWholeS.pure _
-  · unfold PWhole oracleStep localStep
-    change SaltWhole (liftComp (liftComp _ (LocalSpec C)) (PartySpec C E RealSpec) >>= fun a => Pure.pure (some a))
-    exact saltWhole_termDraws_bind ctx.self ctx.prss.term ρ C.terms _ fun _ => SaltWhole.pure _
-  · refine SetupBudgets.PBound.oracleStep ((noCall_iff _ _).1 (noCall_mapM _ _ _ fun j => ?_))
+  refine (PWholeS.of_tail prims (PState.modifyGet _)).bind prims fun ρ => ?_
+  refine (PWholeS.lift prims ?_).bind prims fun r =>
+    (PWholeS.lift prims (PWhole.of_salt prims ?_)).bind prims fun Z => PWholeS.pure prims _
+  · unfold PWhole localStep
+    change SaltWhole prims (partyLift (C := C) (E := E) (G := RealSpec) _ >>=
+      fun a => Pure.pure (some a))
+    exact saltWhole_termDraws_bind prims ctx.self ctx.prss.term ρ C.terms _
+      fun _ => SaltWhole.pure _
+  · refine SetupBudgets.PBound.localStep ((noCall_iff _ _).1 (noCall_mapM _ _ _ fun j => ?_))
     split
     · exact noCall_pure _ _
-    · refine noCall_bind _ (noCall_mapM _ _ _ fun _ => noCall_query _ _ fun h => ?_) fun _ => noCall_pure _ _
+    · refine noCall_bind _ (noCall_mapM _ _ _ fun _ => noCall_query _ _ fun h => ?_)
+        fun _ => noCall_pure _ _
       obtain ⟨⟨T, hT⟩, -⟩ := h
       cases hT
 
@@ -135,53 +168,65 @@ end Draws
 
 section Run
 
-variable {C : Committee} {E : Type} [Field E] [Algebra Bit E] (K : Constants C E)
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι]
+  [∀ t, SampleableType (hs.Range t)] {E : Type} [Field E] [Algebra Bit E]
+  (prims : Primitives hs C) (K : Constants C E)
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- The real check has whole salt draws. -/
 theorem check_whole (ctx : Context C) (tuples : List (Tuple C)) :
-    PWholeS (check K ctx (realCheckBuildingBlocks K ctx) tuples : RunM C E RealSpec Unit) := by
+    PWholeS prims (check (signHash prims) K ctx (realCheckBuildingBlocks (signHash prims) K ctx)
+      tuples : RunM (RoSpec hs C) C E RealSpec Unit) := by
   unfold check
   dsimp only
   split_ifs with hz
-  · exact PWholeS.pure _
-  refine (PWholeS.of_tail (coinKey_tail K ctx)).bind fun key => ?_
-  refine (PWholeS.of_tail (expand_tail K key _)).bind fun τ => ?_
-  refine (PWholeS.lift (PWhole.of_tail (PBound.of_classes
-    (DigestBudgets.ClassBound.require _) (DigestBudgets.ClassBound.require _)))).bind fun _ => ?_
-  refine (PWholeS.foldlM _ (fun v j => ?_) _ _).bind fun v => ?_
+  · exact PWholeS.pure prims _
+  refine (PWholeS.of_tail prims (coinKey_tail prims K ctx)).bind prims fun key => ?_
+  refine (PWholeS.of_tail prims (expand_tail prims K key _)).bind prims fun τ => ?_
+  refine (PWholeS.lift prims (PWhole.of_tail prims (PBound.of_classes prims
+    (DigestBudgets.ClassBound.require _) (DigestBudgets.ClassBound.require _)))).bind prims
+      fun _ => ?_
+  refine (PWholeS.foldlM prims _ (fun v j => ?_) _ _).bind prims fun v => ?_
   · rcases v with ⟨xs, ys, D⟩
-    exact (PWholeS.of_tail (extendMult_tail K ctx _)).bind fun _ =>
-      (PWholeS.of_tail (challenge_tail K ctx)).bind fun _ => PWholeS.pure _
+    exact (PWholeS.of_tail prims (extendMult_tail prims K ctx _)).bind prims fun _ =>
+      (PWholeS.of_tail prims (challenge_tail prims K ctx)).bind prims fun _ => PWholeS.pure prims _
   rcases v with ⟨xs, ys, D⟩
-  refine (PWholeS.foldlM _ (fun v j => ?_) _ _).bind fun v => ?_
+  refine (PWholeS.foldlM prims _ (fun v j => ?_) _ _).bind prims fun v => ?_
   · rcases v with ⟨A, B, D⟩
-    exact (PWholeS.of_tail (extendMult_tail K ctx _)).bind fun _ =>
-      (PWholeS.of_tail (challenge_tail K ctx)).bind fun _ => PWholeS.pure _
+    exact (PWholeS.of_tail prims (extendMult_tail prims K ctx _)).bind prims fun _ =>
+      (PWholeS.of_tail prims (challenge_tail prims K ctx)).bind prims fun _ => PWholeS.pure prims _
   rcases v with ⟨A, B, D⟩
-  refine (PWholeS.of_tail (prssRandomness_tail ctx _ _ _ (elementCodec_tail K _ _ (by decide)))).bind fun w => ?_
-  refine (PWholeS.of_tail (extendMult_tail K ctx _)).bind fun q => ?_
-  refine (randBits_whole ctx).bind fun salts => ?_
-  refine (PWholeS.of_salt (compareDigests_salt ctx _)).bind fun _ => ?_
-  exact (PWholeS.of_tail (challenge_tail K ctx)).bind fun _ =>
-    (PWholeS.lift (PWhole.of_tail (PBound.of_classes
-      (DigestBudgets.openSh_bound K ctx _ _) (DigestBudgets.openSh_bound K ctx _ _)))).bind fun _ =>
-      PWholeS.lift (PWhole.of_tail (PBound.of_classes
+  refine (PWholeS.of_tail prims (prssRandomness_tail prims ctx _ _ _
+    (elementCodec_tail prims K _ _ (by decide)))).bind prims fun w => ?_
+  refine (PWholeS.of_tail prims (extendMult_tail prims K ctx _)).bind prims fun q => ?_
+  refine (randBits_whole prims ctx).bind prims fun salts => ?_
+  refine (PWholeS.of_salt prims (compareDigests_salt prims ctx _)).bind prims fun _ => ?_
+  exact (PWholeS.of_tail prims (challenge_tail prims K ctx)).bind prims fun _ =>
+    (PWholeS.lift prims (PWhole.of_tail prims (PBound.of_classes prims
+      (DigestBudgets.openSh_bound prims K ctx _ _) (DigestBudgets.openSh_bound prims K ctx _
+          _)))).bind
+        prims fun _ =>
+      PWholeS.lift prims (PWhole.of_tail prims (PBound.of_classes prims
         (DigestBudgets.ClassBound.require _) (DigestBudgets.ClassBound.require _)))
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- A run of a batch has whole salt draws. -/
 theorem runJobs_whole (ctx : Context C) (mode : ReshareMode) (jobs : List Circuit)
     (inputs : List (C.Term → List Bit)) :
-    PWholeS (runJobs K (realRunBuildingBlocks K ctx mode) jobs inputs : RunM C E RealSpec _) := by
+    PWholeS prims (runJobs K (realRunBuildingBlocks (signHash prims) K ctx mode) jobs inputs :
+      RunM (RoSpec hs C) C E RealSpec _) := by
   unfold runJobs
-  refine (PWholeS.foldlM _ (fun v layer => ?_) _ _).bind fun v => ?_
+  refine (PWholeS.foldlM prims _ (fun v layer => ?_) _ _).bind prims fun v => ?_
   · rcases v with ⟨wires, tuples⟩
-    exact (PWholeS.of_tail (mult_tail K ctx mode _ _ _)).bind fun _ => PWholeS.pure _
+    exact (PWholeS.of_tail prims (mult_tail prims K ctx mode _ _ _)).bind prims fun _ =>
+      PWholeS.pure prims _
   rcases v with ⟨wires, tuples⟩
-  refine (PWholeS.of_tail (rerand_tail K ctx mode _ _)).bind fun v' => ?_
-  refine (check_whole K ctx _).bind fun _ => ?_
-  exact (PWholeS.lift (PWhole.of_tail (PBound.of_classes
-    (DigestBudgets.openRep_bound K ctx _ _) (DigestBudgets.openRep_bound K ctx _ _)))).bind fun _ =>
-    PWholeS.pure _
+  refine (PWholeS.of_tail prims (rerand_tail prims K ctx mode _ _)).bind prims fun v' => ?_
+  refine (check_whole prims K ctx _).bind prims fun _ => ?_
+  exact (PWholeS.lift prims (PWhole.of_tail prims (PBound.of_classes prims
+    ((DigestBudgets.openRep_bound prims K ctx _ _).mono (by simp [DigestBudgets.copyCost]))
+    ((DigestBudgets.openRep_bound prims K ctx _ _).mono (by simp [DigestBudgets.copyCost]))))).bind
+      prims fun _ => PWholeS.pure prims _
 
 end Run
 
@@ -189,86 +234,128 @@ end Run
 
 section Tree
 
-variable {C : Committee} {E : Type} [Field E] [Algebra Bit E] (K : Constants C E) (circuits : Circuits)
-  (settings : Settings)
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} [DecidableEq ι]
+  [∀ t, SampleableType (hs.Range t)] {E : Type} [Field E] [Algebra Bit E]
+  (prims : Primitives hs C) (K : Constants C E) (circuits : Circuits) (settings : Settings)
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- One ceremony has whole salt draws. -/
-theorem ceremonyRun_whole (i : C.Party) (keys : Keys C) (jobs : List Job) :
-    PWholeS (ceremonyRun K circuits settings (fun ctx _ _ => realRunBuildingBlocks K ctx settings.mode) i keys jobs :
-      StateT (ℕ × ℕ) (PartyM C E RealSpec) _) := by
+theorem ceremonyRun_whole (i : C.Party) (keys : Tsig.Keys C) (jobs : List Job) :
+    PWholeS prims (ceremonyRun (signHash prims) K circuits settings
+        (fun ctx _ _ => realRunBuildingBlocks (signHash prims) K ctx settings.mode) i keys jobs :
+      StateT (ℕ × ℕ) (PartyM (RoSpec hs C) C E RealSpec) _) := by
   unfold ceremonyRun batched
-  refine (PWholeS.lift (PWhole.of_tail (PBound.of_classes
-    (DigestBudgets.prssSetup_bound (by decide) i) (DigestBudgets.prssSetup_bound (by decide) i)))).bind fun prss => ?_
-  refine (PWholeS.mapM _ (fun batch => ?_) _).bind fun _ => PWholeS.pure _
-  refine (PWholeS.of_tail PState.get).bind fun lk => ?_
+  rw [show prssSetup (E := E) (G := RealSpec) (signHash prims) = prssSetup prims.hash from
+    prssSetup_withLanes]
+  refine (PWholeS.lift prims (PWhole.of_tail prims (PBound.of_classes prims
+    (DigestBudgets.prssSetup_bound prims (by decide) i)
+    (DigestBudgets.prssSetup_bound prims (by decide) i)))).bind prims fun prss => ?_
+  refine (PWholeS.mapM prims _ (fun batch => ?_) _).bind prims fun _ => PWholeS.pure prims _
+  refine (PWholeS.of_tail prims PState.get).bind prims fun lk => ?_
   rcases lk with ⟨label, k⟩
-  refine (PWholeS.lift (PWhole.of_tail (PBound.mapM_zero _ (fun job => PBound.of_classes
-    (DigestBudgets.inputShares_bound _ (by decide) job) (DigestBudgets.inputShares_bound _ (by decide) job)) _))).bind
-    fun inputs => ?_
-  refine (PWholeS.lift (runJobs_whole K _ _ _ _ _)).bind fun r => ?_
+  refine (PWholeS.lift prims (PWhole.of_tail prims (PBound.mapM_zero _ (fun job => PBound.of_classes
+    prims (DigestBudgets.inputShares_bound prims _ (by decide) job)
+    (DigestBudgets.inputShares_bound prims _ (by decide) job)) _))).bind prims fun inputs => ?_
+  refine (PWholeS.lift prims (runJobs_whole prims K _ _ _ _ _)).bind prims fun r => ?_
   rcases r with ⟨outputs, state⟩
-  exact (PWholeS.of_tail (PState.set _)).bind fun _ => PWholeS.pure _
+  exact (PWholeS.of_tail prims (PState.set _)).bind prims fun _ => PWholeS.pure prims _
 
-omit [Field E] [Algebra Bit E] in
-/-- The ceremonies of a tree have whole salt draws. -/
-theorem ceremonyOutput_whole (lift : ∀ {α : Type}, OracleComp HashSpec α → StateT (ℕ × ℕ) (PartyM C E RealSpec) α)
-    (hlift : ∀ {α : Type} (oa : OracleComp HashSpec α), PWholeS (lift oa)) (parameter : PublicParameter)
-    (run : List Job → StateT (ℕ × ℕ) (PartyM C E RealSpec) (Option (List (List Bit))))
-    (hrun : ∀ jobs, PWholeS (run jobs)) (top : TopTree) (tree : Tree) :
-    PWholeS (ceremonyOutput lift parameter run top tree) := by
+omit [Field E] [Algebra Bit E] [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
+/-- The ceremonies of a tree have whole salt draws, when each hash call is a ceremony step with no
+call of `SaltDraw`. -/
+theorem ceremonyOutput_whole (H : Tsig.Hash C (QuietP (E := E) (SaltDraw (hs := hs) (C := C))))
+    (publicParam : PublicParam)
+    (run : List Job → StateT (ℕ × ℕ) (PartyM (RoSpec hs C) C E RealSpec) (Option (List
+        (List Bit))))
+    (hrun : ∀ jobs, PWholeS prims (run jobs)) (held : HeldTop) (tree : Tree) :
+    PWholeS prims (ceremonyOutput (mapHash (quietPVal SaltDraw) H) publicParam run held tree) := by
+  have hv : ∀ {α : Type} (x : QuietP (E := E) (SaltDraw (hs := hs) (C := C)) α),
+      PWholeS prims (quietPVal SaltDraw x) := fun x => PWholeS.of_salt prims x.2
+  have hmap : ∀ {β : Type} (b : β),
+      quietPVal SaltDraw (pure b : QuietP (E := E) (SaltDraw (hs := hs) (C := C)) β) = pure b :=
+    fun _ => rfl
+  have hbind : ∀ {β γ : Type} (x : QuietP (E := E) (SaltDraw (hs := hs) (C := C)) β)
+      (g : β → QuietP (E := E) (SaltDraw (hs := hs) (C := C)) γ),
+      quietPVal SaltDraw (x >>= g) = quietPVal SaltDraw x >>= fun b => quietPVal SaltDraw (g b) :=
+    fun _ _ => rfl
   cases tree with
   | top =>
     unfold ceremonyOutput
-    refine (hrun topJobs).bind fun out => ?_
+    refine (hrun topJobs).bind prims fun out => ?_
     rcases out with _ | outputs
-    · exact PWholeS.pure _
-    · exact (hlift _).bind fun _ => PWholeS.pure _
+    · exact PWholeS.pure prims _
+    dsimp only
+    rw [← topOutputOf_map_monad (m := QuietP (E := E) (SaltDraw (hs := hs) (C := C)))
+      (quietPVal SaltDraw) hmap hbind, map_eq_bind_pure_comp]
+    exact (hv _).bind prims fun _ => PWholeS.pure prims _
   | bottom b =>
     unfold ceremonyOutput
-    refine (hrun (bottomJobs b)).bind fun out => ?_
+    refine (hrun (bottomJobs b)).bind prims fun out => ?_
     rcases out with _ | outputs
-    · exact PWholeS.pure _
-    refine (hlift _).bind fun root => ?_
-    refine (hlift _).bind fun base => ?_
-    refine (hlift _).bind fun found => ?_
-    rcases found with _ | ⟨randomness, encoding⟩
-    · exact PWholeS.pure _
-    refine (hrun _).bind fun out => ?_
+    · exact PWholeS.pure prims _
+    dsimp only
+    rw [← Reduction.MapMonad.treeRoot_map_monad (m := QuietP (E := E) (SaltDraw (hs := hs)
+        (C := C)))
+      (quietPVal SaltDraw) hmap hbind]
+    refine (hv _).bind prims fun root => ?_
+    refine (hv (H.lanes _)).bind prims fun base => ?_
+    rw [show (mapHash (quietPVal SaltDraw) H).lanes = fun x => quietPVal SaltDraw
+        (H.lanes x) from rfl]
+    rw [← findCodeword_map_monad (m := QuietP (E := E) (SaltDraw (hs := hs) (C := C)))
+      (quietPVal SaltDraw) hmap hbind]
+    refine (hv _).bind prims fun found => ?_
+    rcases found with _ | ⟨randomizer, x⟩
+    · exact PWholeS.pure prims _
+    dsimp only
+    refine (hrun _).bind prims fun out => ?_
     rcases out with _ | values
-    · exact PWholeS.pure _
-    refine (hlift _).bind fun path => ?_
-    refine (hlift _).bind fun topRoot => ?_
+    · exact PWholeS.pure prims _
+    dsimp only
+    rw [← heldPath_map_monad (m := QuietP (E := E) (SaltDraw (hs := hs) (C := C)))
+      (quietPVal SaltDraw) hmap hbind]
+    refine (hv _).bind prims fun path => ?_
+    rw [← layerRoot_map_monad (m := QuietP (E := E) (SaltDraw (hs := hs) (C := C)))
+      (quietPVal SaltDraw) hmap hbind]
+    refine (hv _).bind prims fun topRoot => ?_
     split_ifs
-    · exact PWholeS.pure _
-    · exact PWholeS.pure _
+    · exact PWholeS.pure prims _
+    · exact PWholeS.pure prims _
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- The ceremonies of a tree at one operator have whole salt draws. -/
-theorem newTree_whole (i : C.Party) (keys : Keys C) (top : TopTree) (tree : Tree) :
-    PWhole (newTree K circuits settings i keys top tree : PartyM C E RealSpec _) := by
-  have hrun := ceremonyOutput_whole (fun oa => StateT.lift (oracleStep (tweakable oa)))
-    (fun oa => PWholeS.of_tail (PState.of_classes (DigestBudgets.lift_tweakable_bound (by decide) oa)
-      (DigestBudgets.lift_tweakable_bound (by decide) oa))) keys.parameter
-    (ceremonyRun K circuits settings (fun ctx _ _ => realRunBuildingBlocks K ctx settings.mode) i keys)
-    (fun jobs => ceremonyRun_whole K circuits settings i keys jobs) top tree (0, 0)
-  unfold newTree
-  refine PWhole.bind ?_ fun out => ?_
+theorem newTree_whole (i : C.Party) (keys : Tsig.Keys C) (held : HeldTop) (tree : Tree) :
+    PWhole prims (newTree (signHash prims) K circuits settings i keys held tree :
+      PartyM (RoSpec hs C) C E RealSpec _) := by
+  have hrun := ceremonyOutput_whole prims
+    (tailHash prims (saltDraw_tail prims) (GameCount.signLanes prims)
+      (GameCount.onlySign_signLanes prims))
+    keys.publicParam
+    (ceremonyRun (signHash prims) K circuits settings
+      (fun ctx _ _ => realRunBuildingBlocks (signHash prims) K ctx settings.mode) i keys)
+    (fun jobs => ceremonyRun_whole prims K circuits settings i keys jobs) held tree (0, 0)
+  rw [mapHash_tailHash] at hrun
+  unfold newTree newTreeWith
+  rw [ceremonyHash_withLanes]
+  refine PWhole.bind prims ?_ fun out => ?_
   · unfold StateT.run'
     rw [map_eq_bind_pure_comp]
-    exact PWhole.bind hrun fun _ => PWhole.pure _
+    exact PWhole.bind prims hrun fun _ => PWhole.pure prims _
   · rcases out with _ | output
     · exact SaltWhole.pure _
-    · exact PWhole.pure _
+    · exact PWhole.pure prims _
 
+omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- The program of each operator in a run of a tree has whole salt draws. -/
-theorem treeWhole : TreeWhole (C := C) (E := E) K circuits settings := by
+theorem treeWhole : TreeWhole (C := C) (E := E) prims K circuits settings := by
   intro i operator tree
+  rw [← treeProgram_withLanes (GameCount.lanesAgree_signLanes prims) K circuits settings]
   cases tree with
   | top =>
     rcases hk : operator.keys with _ | keys
     · simp only [treeProgram, hk]
       exact SaltWhole.pure _
     · simp only [treeProgram, hk]
-      exact newTree_whole K circuits settings _ _ _ _
+      exact newTree_whole prims K circuits settings _ _ _ _
   | bottom b' =>
     rcases hk : operator.keys with _ | keys <;> rcases ht : operator.top with _ | top
     · simp only [treeProgram, hk]
@@ -278,7 +365,7 @@ theorem treeWhole : TreeWhole (C := C) (E := E) K circuits settings := by
     · simp only [treeProgram, hk, ht]
       exact SaltWhole.pure _
     · simp only [treeProgram, hk, ht]
-      exact newTree_whole K circuits settings _ _ _ _
+      exact newTree_whole prims K circuits settings _ _ _ _
 
 end Tree
 

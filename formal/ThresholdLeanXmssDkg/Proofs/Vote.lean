@@ -1,19 +1,20 @@
-import ThresholdLeanXmssDkg.Proofs.Games
+module
+
+public import ThresholdLeanXmssDkg.Vote
 
 /-!
 # The vote after a setup ceremony
 
-The facts on `broadcast`, `decision`, `committed` and `split` of `Games.lean` that the
-proofs of the three claims of the setup share.
-
-* `split_committed` states the unanimous delivery. The outputs after the vote have no split, for
-  each round of the adversary.
-* `committed_eq_some` states that the vote only removes outputs.
+The facts on the vote of `ThresholdLeanXmssDkg/Vote.lean` that the three claims of the setup
+share. The outputs after the vote have no split, for each round of the adversary
+(`split_committed`), and the vote only removes outputs (`committed_eq_some`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ENNReal ThresholdLeanXmss
+open OracleComp OracleSpec ENNReal ThresholdLeanXmss ThresholdLeanXmss.Dkg
 
 noncomputable section
 
@@ -24,8 +25,6 @@ attribute [local instance] Classical.propDecidable
 variable {C : Committee} {E α : Type}
 
 @[simp] theorem committed_true (outputs : C.Party → Option α) : committed true outputs = outputs := rfl
-
-@[simp] theorem committed_false (outputs : C.Party → Option α) : committed false outputs = fun _ => none := rfl
 
 /-- An output after the vote is an output before the vote. -/
 theorem committed_eq_some {ok : Bool} {outputs : C.Party → Option α} {i : C.Party} {a : α}

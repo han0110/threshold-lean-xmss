@@ -1,19 +1,26 @@
-import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Table.Forger
+module
+
+public import ThresholdLeanXmssDkg.Proofs.SecurityPreservation.Table.Forger
 
 /-!
-# The table of the forger moves into the world
+# The tables of the forger move into the typed world
 
-`accepts_dkgReduction` shows that the forger `dkgReduction` wins `tsigGame` as often as
-`forgerWorldGame` wins in `streamWorld`. `forgerWorldGame` runs the dealer first and then the code of
-the forger with its table in the world.
-
+`advantage_typedWorld` shows that the forger of the typed world wins `Tsig.game` in the model of
+`Th` as often as `forgerWorldGame` wins in `streamWorld`. `forgerWorldGame` runs the dealer first
+and then the code of the forger with its tables in the world.
 `DealerFirst` states that `dealtGame` with each run emulated wins at most as often as
 `forgerWorldGame`, two programs of the world. `tableHop_of_dealerFirst` gives `TableHop` from it.
 -/
 
+@[expose] public section
+
 set_option autoImplicit false
 
-open OracleComp OracleSpec HashSig LeanXmss ThresholdLeanXmss ThresholdLeanXmssSecurity
+open OracleComp OracleSpec ThresholdLeanXmss ThresholdLeanXmss.Dkg ThresholdLeanXmssSecurity
+open EthLib.Cryptography EthLib.Cryptography.Xmss EthLib.Cryptography.Xmss.Constants
+open EthLib.Cryptography.HashSig (HashSpec HashInput HashOutput)
+open ThresholdLeanXmss.Reduction.MapMonad (mapHash)
+open EthLib.Cryptography.SufCma (runIn)
 
 noncomputable section
 
@@ -21,96 +28,131 @@ namespace ThresholdLeanXmssSecurity.DkgSecurityProof
 
 attribute [local instance] Classical.propDecidable
 
-variable {C : Committee} {E : Type} [Field E] [Algebra Bit E]
+variable {C : Committee} {E : Type}
 
-theorem curryStreams_empty : curryStreams (C := C) ∅ = ∅ := QueryCache.ext fun _ => rfl
+/-! ## The win test over a map of monads -/
 
-variable (prims : Primitives) (K : Constants C E) (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
+section MapMonad
 
-/-- One dealt key. The forger in `tsigGame` and the forger in the world give the same result, from
-a cache of the world and the same cache with no setup cell. -/
-theorem forger_run {dealt : Dealt C (OracleComp (WorldSpec C))} (hdealt : SafeDealt dealt) (D : C.Coalition)
-    (A : DkgTsigAdversary C E) (s : HashCache C) :
-    Prod.fst <$> (simulateQ (streamWorld prims D) (do
-        let ((forgery, _), st) ← ((bodyW K circuits settings runLimit D dealt A ⟨dealt.top.root, dealt.parameter⟩
-          dealt.top).run []).run SigningCoreProof.tsigInit
-        forgeryWins (fun oa => SigningCoreProof.honestLift oa) dealt st forgery)).run (SeedPartition.merge isSetupQuery s ∅, ∅) =
-      (simulateQ (baseAnswer prims)
-        ((·.1) <$> tsigGameWith worldRoles dealt (dkgReduction K circuits settings runLimit prims.aes D A))).run' s := by
-  rw [game_eq, dkgReduction_eq]
-  have hR : ∀ (f : (Forgery × TsigState C) → OracleComp (WorldSpec C) Bool),
-      (simulateQ (baseAnswer prims) ((simulateQ (SigningCoreProof.gameOracles dealt)
-        ((bodyR K circuits settings runLimit prims.aes D A ⟨dealt.top.root, dealt.parameter⟩ dealt.top).run'
-          ⟨∅, ∅, []⟩)).run SigningCoreProof.tsigInit >>= f)).run' s =
-        semR prims dealt (bodyR K circuits settings runLimit prims.aes D A ⟨dealt.top.root, dealt.parameter⟩ dealt.top)
-          ⟨∅, ∅, []⟩ SigningCoreProof.tsigInit s >>= fun w =>
-            (simulateQ (baseAnswer prims) (f (w.1.1.1, w.1.2))).run' w.2 := by
-    intro f
-    simp [semR, StateT.run'_eq, simulateQ_bind, StateT.run_bind, simulateQ_map, StateT.run_map]
-  have hW : ∀ (g : ((Forgery × CallLog C) × TsigState C) → OracleComp (WorldSpec C) Bool) c,
-      Prod.fst <$> (simulateQ (streamWorld prims D) (((bodyW K circuits settings runLimit D dealt A
-        ⟨dealt.top.root, dealt.parameter⟩ dealt.top).run []).run SigningCoreProof.tsigInit >>= g)).run c =
-        semW prims D (bodyW K circuits settings runLimit D dealt A ⟨dealt.top.root, dealt.parameter⟩ dealt.top)
-          [] SigningCoreProof.tsigInit c >>= fun w =>
-            Prod.fst <$> (simulateQ (streamWorld prims D) (g w.1)).run w.2 := by
-    intro g c
-    simp [semW, simulateQ_bind, StateT.run_bind]
-  rw [hR, hW]
-  have hc : (SeedPartition.merge isSetupQuery s ∅, (∅ : HiddenCache C)) = tableImage ⟨∅, ∅, []⟩ s := by
-    simp [tableImage, curryStreams_empty]
-  rw [hc, couple_body hdealt A _ _ ⟨∅, ∅, []⟩ SigningCoreProof.tsigInit s, bind_map_left]
+variable {m m' : Type → Type} [Monad m] [Monad m'] [LawfulMonad m] [LawfulMonad m']
+  (φ : ∀ {β : Type}, m β → m' β)
+  (map_pure : ∀ {β : Type} (b : β), φ (pure b) = pure b)
+  (map_bind : ∀ {β γ : Type} (x : m β) (f : β → m γ), φ (x >>= f) = φ x >>= fun b => φ (f b))
+
+include map_pure map_bind
+
+theorem forgeryWins_map_monad (H : Tsig.Hash C m) (dealt : Dealt C m) (st : TsigState C)
+    (forgery : Tsig.Forgery) :
+    φ (forgeryWins H dealt st forgery) = forgeryWins (mapHash φ H) (Dealt.map φ dealt) st forgery := by
+  unfold forgeryWins
+  rw [map_bind, verifyWith_map_monad φ map_pure map_bind]
+  refine bind_congr fun verified => ?_
+  split
+  · simp only [pure_bind, map_pure]
+  · simp only [map_bind, pure_bind, map_pure]
+    rfl
+
+end MapMonad
+
+/-! ## The forger in the signing game and in the typed world -/
+
+variable [Field E] [Algebra Bit E] (Th : HashInput → HashOutput) (aes : Aes) (K : Constants C E)
+  (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
+
+theorem liftStreams_liftTyped_liftM {β : Type} (p : ProbComp β) :
+    liftStreams (C := C) (liftTyped (C := C) (liftM p : OracleComp SetupSpec β)) =
+      (liftM p : OracleComp (unifSpec + StreamWorld (DkgSpec C) C) β) := by
+  induction p using OracleComp.inductionOn with
+  | pure a => simp [liftStreams, liftTyped]
+  | query_bind n k ih =>
+    simp only [liftM_bind, liftStreams, liftTyped, simulateQ_bind] at ih ⊢
+    simp only [ih]
+    congr 1
+
+theorem free_dealerKeyGen_typed :
+    free (Tsig.dealerKeyGen (Primitives.typed (C := C) Th aes).hash.toHash) =
+      freeBytes (Tsig.dealerKeyGen (Tsig.romHash C)) := by
+  have h := ThresholdLeanXmss.Reduction.MapMonad.dealerKeyGen_map_monad
+    (fun oa => liftStreams (C := C) (liftTyped (C := C) oa))
+    (fun b => by simp [liftStreams, liftTyped])
+    (fun x f => by simp [liftStreams, liftTyped, simulateQ_bind]) (Tsig.romHash C)
+    liftStreams_liftTyped_liftM
+  unfold freeBytes
+  rw [h]
+  rfl
+
+/-- One dealt key. The run of the forger in the signing game, from the cache `s` of the byte oracle,
+and the run of `bodyW` in `streamWorld` give the same result. -/
+theorem forger_run_typed (D : C.Coalition) (A : Adversary (DkgSpec C) C E) (dealer : Tsig.Dealer C)
+    (s : HashSpec.QueryCache) :
+    Prod.fst <$> (simulateQ (streamWorld (Primitives.typed Th aes) D) (do
+        let ((forgery, _), st) ← ((bodyW (Primitives.typed Th aes) K circuits settings runLimit D
+          (dealtOf (worldHash (Primitives.typed Th aes)) dealer) A
+            ⟨⟨dealer.top.root, dealer.publicParam⟩, dealer.top⟩).run []).run (tsigStart ∅)
+        forgeryWins (worldHash (Primitives.typed Th aes))
+          (dealtOf (worldHash (Primitives.typed Th aes)) dealer) st forgery)).run
+          (QueryCache.addEquiv HashSpec (TypedSetupSpec C) (s, ∅), ∅) =
+      (simulateQ (localAnswer (thCache Th))
+        (tsigGameWith (Tsig.romHash C) (dealtOf (Tsig.romHash C) dealer)
+          (reductionIn (typedWorld aes) D K circuits settings runLimit A))).run' s := by
+  have hdealt : dealtOf (worldHash (Primitives.typed (C := C) Th aes)) dealer =
+      Dealt.map (fun oa => freeBytes oa) (dealtOf (Tsig.romHash C) dealer) := by
+    rw [worldHash_typed, dealtOf_map_monad _ (fun b => freeBytes_pure b)
+      (fun x f => freeBytes_bind x f)]
+  have hbody := couple_body (Th := Th) (aes := aes) (D := D) K circuits settings runLimit dealer A
+    ⟨⟨dealer.top.root, dealer.publicParam⟩, dealer.top⟩ ⟨∅, ∅, ∅, [], []⟩ (tsigStart ∅) s
+  simp only [semW, semR, typedImage, List.map_nil] at hbody
+  unfold tsigGameWith
+  rw [reductionIn_eq]
+  simp only [simulateQ_bind, StateT.run_bind, StateT.run'_eq, map_bind]
+  rw [hbody]
+  simp only [simulateQ_map, StateT.run_map, bind_map_left]
   refine bind_congr fun z => ?_
-  have hsafe : AllQueriesSatisfy (forgeryWins (fun oa => worldRoles.honest (liftComp oa (LocalSpec C))) dealt
-      z.1.2 z.1.1.1) WorldSafe := forgeryWins_safe freeLift_safe hdealt _ _
-  simp only [image, tableImage, SigningCoreProof.honestLift]
-  rw [streamWorld_safe hsafe, Functor.map_map, simulate_frame prims hsafe, Functor.map_map, StateT.run'_eq]
+  rw [hdealt, worldHash_typed, ← forgeryWins_map_monad (fun oa => freeBytes oa)
+    (fun b => freeBytes_pure b) (fun x f => freeBytes_bind x f)]
+  simp only [image, typedImage]
+  rw [streamWorld_freeBytes, Functor.map_map]
 
-/-- The forger `dkgReduction` wins `tsigGame` as often as `forgerWorldGame` wins in `streamWorld`. -/
-theorem accepts_dkgReduction (D : C.Coalition) (A : DkgTsigAdversary C E) :
-    accepts prims (tsigGame (dkgReduction K circuits settings runLimit prims.aes D A)) =
-      streamAccepts prims D (forgerWorldGame K circuits settings runLimit D A) := by
-  rw [accepts_eq]
-  unfold streamAccepts
-  have hdealer : (simulateQ (baseAnswer prims) (dealerKeyGen (C := C))).run ∅ =
-      (fun z => (z.1, SeedPartition.merge isSetupQuery z.2 ∅)) <$> (simulateQ (baseAnswer prims) (dealerKeyGen (C := C))).run ∅ := by
-    conv_lhs => rw [← SeedPartition.merge_empty isSetupQuery]
-    exact simulate_frame prims dealerKeyGen_safe ∅ ∅
-  have key : Prod.fst <$> (simulateQ (streamWorld prims D) (forgerWorldGame K circuits settings runLimit D A)).run
-      (∅, ∅) =ᵈ (simulateQ (baseAnswer prims) (tsigGame (dkgReduction K circuits settings runLimit prims.aes D A))).run' ∅ := by
-    unfold forgerWorldGame tsigGame
-    rw [simulateQ_bind, StateT.run_bind, streamWorld_safe dealerKeyGen_safe, hdealer, run'_bind, Functor.map_map,
-      bind_map_left, map_bind]
-    refine EvalDistEq.bind_congr_of_support _ fun z hz => ?_
-    obtain ⟨output, c⟩ := z
-    have hmem : output ∈ support (dealerKeyGen (C := C)) := by
-      refine support_simulateQ_run'_subset (baseAnswer prims) _ ∅ ?_
-      rw [StateT.run'_eq, support_map]
-      exact ⟨_, hz, rfl⟩
-    cases output with
-    | none => simp
-    | some dealt =>
-      have hdealt := dealerKeyGen_support _ hmem dealt rfl
-      dsimp only
-      rw [forger_run prims K circuits settings runLimit hdealt D A c]
-  refine congrArg ENNReal.toReal ?_
-  rw [← key.prEvent_eq]
+/-- The forger of the typed world wins `Tsig.game` in the model of `Th` as often as
+`forgerWorldGame` wins in `streamWorld`. -/
+theorem advantage_typedWorld (D : C.Coalition) (A : Adversary (DkgSpec C) C E) :
+    (Tsig.advantage (Tsig.scheme C (Tsig.romHash C)) (model Th)
+        (reductionIn (typedWorld aes) D K circuits settings runLimit A)).toReal =
+      streamAccepts (Primitives.typed Th aes) D
+        (forgerWorldGame (Primitives.typed Th aes) K circuits settings runLimit D A) := by
+  have key : Prod.fst <$> (simulateQ (streamWorld (Primitives.typed Th aes) D)
+      (forgerWorldGame (Primitives.typed Th aes) K circuits settings runLimit D A)).run (∅, ∅) =
+      runIn (model Th) (Tsig.game (Tsig.scheme C (Tsig.romHash C))
+        (reductionIn (typedWorld aes) D K circuits settings runLimit A)) := by
+    rw [game_eq_tsigGameWith, show runIn (model Th) = runIn (lazyFrom (thCache Th)) from rfl,
+      ← run'_simulateQ_localAnswer]
+    unfold forgerWorldGame
+    rw [free_dealerKeyGen_typed, ← QueryCache.addEquiv_empty (spec₁ := HashSpec) (spec₂ := TypedSetupSpec C),
+      simulateQ_bind, StateT.run_bind, streamWorld_freeBytes, simulateQ_bind, StateT.run'_eq,
+      StateT.run_bind, bind_map_left, map_bind, map_bind]
+    refine bind_congr fun z => ?_
+    exact forger_run_typed Th aes K circuits settings runLimit D A z.1 z.2
+  unfold Tsig.advantage streamAccepts
+  rw [← key]
   simp
 
-/-- `dealtGame` with each run emulated wins at most as often as `forgerWorldGame`. Both are programs
-of the world. They differ in the place of the dealer, in the
-recomputation of the dealer in each emulated run, in the log of the calls of `A`, in the keys of the
-start state, and in the branch with no top holder. -/
+/-- `dealtGame` with each run emulated wins at most as often as `forgerWorldGame`, in the typed
+world. Both are programs of the world. -/
 def DealerFirst : Prop :=
-  ∀ (D : C.Coalition) (A : DkgTsigAdversary C E),
-    streamAccepts prims D (dealtGame K circuits settings runLimit ⟨true, fun _ => runLimit⟩ D A) ≤
-      streamAccepts prims D (forgerWorldGame K circuits settings runLimit D A)
+  ∀ (D : C.Coalition) (A : Adversary (DkgSpec C) C E),
+    streamAccepts (Primitives.typed Th aes) D (dealtGame (Primitives.typed Th aes) K circuits settings
+        runLimit ⟨true, fun _ => runLimit⟩ D A.liftStreams) ≤
+      streamAccepts (Primitives.typed Th aes) D
+        (forgerWorldGame (Primitives.typed Th aes) K circuits settings runLimit D A)
 
-/-- `TableHop` from `DealerFirst`. -/
-theorem tableHop_of_dealerFirst (h : DealerFirst prims K circuits settings runLimit) :
-    ∀ (D : C.Coalition) (A : DkgTsigAdversary C E),
-      streamAccepts prims D (dealtGame K circuits settings runLimit ⟨true, fun _ => runLimit⟩ D A) ≤
-        accepts prims (tsigGame (dkgReduction K circuits settings runLimit prims.aes D A)) := fun D A => by
-  rw [accepts_dkgReduction]
+/-- The table hop of the typed world from `DealerFirst`. -/
+theorem tableHop_of_dealerFirst (h : DealerFirst Th aes K circuits settings runLimit) :
+    ∀ (D : C.Coalition) (A : Adversary (DkgSpec C) C E),
+      streamAccepts (Primitives.typed Th aes) D (dealtGame (Primitives.typed Th aes) K circuits
+          settings runLimit ⟨true, fun _ => runLimit⟩ D A.liftStreams) ≤
+        (Tsig.advantage (Tsig.scheme C (Tsig.romHash C)) (model Th)
+          (reductionIn (typedWorld aes) D K circuits settings runLimit A)).toReal := fun D A => by
+  rw [advantage_typedWorld]
   exact h D A
 
 end ThresholdLeanXmssSecurity.DkgSecurityProof

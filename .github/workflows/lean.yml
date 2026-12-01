@@ -23,19 +23,16 @@ jobs:
       - name: Forbid kernel-skipping options in the lakefile
         run: |
           ! grep -nE 'skipKernelTC|debug\.' formal/lakefile.toml
-      # The library code imports no proof, so a proof cannot change a definition. The signing and the DKG import
-      # nothing of each other, because one environment cannot hold both schemes. No library imports the tests.
-      - name: Keep the library code apart from the proofs, and the two sides apart
+      # The library code imports no proof, so a proof cannot change a definition. The signing side imports nothing
+      # of the DKG side, and the DKG side can import the signing side. No library imports the tests.
+      - name: Keep the library code apart from the proofs, and the signing side apart from the DKG
         run: |
           import='^\s*(public\s+)?(meta\s+)?import\s+(all\s+)?'
           if grep -rnE --include='*.lean' --exclude-dir=Proofs --exclude=Proofs.lean "${import}ThresholdLeanXmss(Dkg)?\.Proofs" \
             formal/ThresholdLeanXmss formal/ThresholdLeanXmss.lean formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
           then exit 1; fi
           if grep -rnE --include='*.lean' "${import}ThresholdLeanXmssDkg" \
-            formal/ThresholdLeanXmss formal/ThresholdLeanXmss.lean formal/ThresholdLeanXmssTest
-          then exit 1; fi
-          if grep -rnE --include='*.lean' "${import}ThresholdLeanXmss(Test)?(\.|\s*$)" \
-            formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
+            formal/ThresholdLeanXmss formal/ThresholdLeanXmss.lean
           then exit 1; fi
           if grep -rnE --include='*.lean' "${import}ThresholdLeanXmssTest" \
             formal/ThresholdLeanXmss formal/ThresholdLeanXmss.lean formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
@@ -48,8 +45,8 @@ jobs:
         with:
           lake-package-directory: formal
       # Lean parses the header of each file, so an import that spans lines or follows a comment is checked too.
-      # The library code imports no module of a `Proofs` folder, the signing and the DKG import nothing of each
-      # other, and only the tests import the signing.
+      # The library code imports no module of a `Proofs` folder. Across the roots, the DKG imports the signing, and
+      # the tests import both sides.
       - name: Check the parsed imports against the library roots
         working-directory: formal
         run: |
@@ -68,6 +65,8 @@ jobs:
                   return None
               return parts[0], parts[0] != 'ThresholdLeanXmssTest' and parts[1:2] == ['Proofs']
 
+          allowed = {('ThresholdLeanXmssDkg', 'ThresholdLeanXmss'), ('ThresholdLeanXmssTest', 'ThresholdLeanXmss'),
+                     ('ThresholdLeanXmssTest', 'ThresholdLeanXmssDkg')}
           bad = []
           for file, entry in zip(files, entries):
               assert not entry['errors'], (file, entry['errors'])
@@ -76,7 +75,7 @@ jobs:
                   other = place(module)
                   if root != 'ThresholdLeanXmssTest' and not proof and 'Proofs' in module.split('.'):
                       bad.append(f'{file}: library code imports the proof module {module}')
-                  if other and other[0] != root and (root, other[0]) != ('ThresholdLeanXmssTest', 'ThresholdLeanXmss'):
+                  if other and other[0] != root and (root, other[0]) not in allowed:
                       bad.append(f'{file}: imports {module} across the roots')
           print('\n'.join(bad))
           raise SystemExit(1 if bad else 0)
@@ -93,7 +92,7 @@ jobs:
             formal/ThresholdLeanXmss formal/ThresholdLeanXmss.lean formal/ThresholdLeanXmssTest \
             formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
       # Each of the five theorems depends only on `propext`, `Classical.choice` and `Quot.sound`, and each lemma of the
-      # tests on its own list. Each side runs in its own Lean process, because one environment cannot import both.
+      # tests on its own list. Each proof library runs in its own Lean process.
       - name: Check the axiom footprint
         working-directory: formal
         run: |
@@ -111,8 +110,9 @@ jobs:
           }
           standard='propext, Classical.choice, Quot.sound'
           check "$standard" ThresholdLeanXmss.Proofs ThresholdLeanXmss.stronglyUnforgeable ThresholdLeanXmss.signingCorrectness
-          check "$standard" ThresholdLeanXmssDkg.Proofs ThresholdLeanXmssSecurity.dkgSecurityPreservation \
-            ThresholdLeanXmssSecurity.dkgCorrectness ThresholdLeanXmssSecurity.dkgCompleteness
+          check "$standard" ThresholdLeanXmssDkg.Proofs ThresholdLeanXmss.Dkg.dkgSecurityPreservation \
+            ThresholdLeanXmss.Dkg.dkgCorrectness ThresholdLeanXmss.Dkg.dkgCompleteness \
+            ThresholdLeanXmss.Dkg.accepts_dkgGame_le_of_sharedStep
           check "$standard" "ThresholdLeanXmss.Proofs.Bytes.TreeRefinement \
               ThresholdLeanXmssTest.Correctness.BadScheme \
               ThresholdLeanXmssTest.Correctness.Controls \
