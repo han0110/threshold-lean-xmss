@@ -38,11 +38,10 @@ jobs:
       - name: Build the controls and the test vectors
         working-directory: formal
         run: lake build ThresholdLeanXmssTest
-      # The scan is the one of leanVM, from the package that Lake fetched at the pinned revision. It reads the source
-      # of each file, so it also finds a way to skip the kernel that leaves no axiom.
+      # The scan reads the source of each file, so it also finds a way to skip the kernel that leaves no axiom.
       - name: Forbid proof escapes
         run: |
-          python3 -I formal/.lake/packages/lean-xmss-security/formal/tools/escape-scan.py \
+          python3 -I .github/scripts/escape_scan.py \
             formal/ThresholdLeanXmss formal/ThresholdLeanXmss.lean formal/ThresholdLeanXmssTest
       # Each declaration of the library, of its proofs and of the tests depends only on `propext`, `Classical.choice`
       # and `Quot.sound`. Lean collects the axioms through each dependency, as `#print axioms` does.

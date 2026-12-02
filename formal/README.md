@@ -29,5 +29,5 @@ lake build ThresholdLeanXmssTest  # the controls and the test vectors
 
 The Lean workflow runs both builds and three checks.
 `.github/scripts/check_imports.py` checks the two import rules above.
-The escape scan of leanVM reads the source of each file for a `sorry`, an `axiom`, a `native_decide` or a way to skip the kernel.
+`.github/scripts/escape_scan.py` reads the source of each file for a `sorry`, an `axiom`, a `native_decide` or a way to skip the kernel.
 `.github/scripts/check_axioms.sh` checks that each declaration depends only on `propext`, `Classical.choice` and `Quot.sound`, through each dependency.
