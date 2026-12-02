@@ -64,9 +64,16 @@ Each $\texttt{"name"}$ is a tag block of 32 bytes, as [`dkg.md`, 1.1.4](dkg.md#1
 
 #### Security
 
-With the masks, $\mathsf{Eval}$ and $\mathsf{Combine}$ form a context-aware threshold PRF with the evaluation context $m$ [BBDLN26, Sec. 5.1](https://eprint.iacr.org/2026/2142). It is adaptively secure in the random-oracle model [BBDLN26, Def. 2.2, Thm. 5.1](https://eprint.iacr.org/2026/2142).
+With the masks, $\mathsf{Eval}$ and $\mathsf{Combine}$ form a context-aware threshold PRF with the evaluation context $m$ [BBDLN26, Sec. 5.1](https://eprint.iacr.org/2026/2142).
 
-So shares of $F(x)$ for two different messages do not combine to $F(x)$.
+| part          | [BBDLN26](https://eprint.iacr.org/2026/2142)                        | here                                                                      |
+| ------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| term function | a secure PRF                                                        | a hash with the tag $\texttt{"thlxmss-prf"}$                              |
+| masks         | two for each pair, under $k_{ij}$ and $k_{ji}$                      | one for each pair, under $K_{ij}$, with the tag $\texttt{"thlxmss-mask"}$ |
+| proof         | adaptive security in the random-oracle model, Def. 2.2 and Thm. 5.1 | the Lean proof of the signing claim, with one context for each point      |
+
+- The combination of shares of $F(x)$ for two different messages leaves a sum of masks of the two contexts.
+- The result is $F(x)$ only if that sum is zero.
 
 <details>
 <summary>Example 2-of-3</summary>
@@ -190,7 +197,7 @@ Let $k$ be the number of chains with $p_l < 3$. Then $23 \le k \le 58$, and $k \
 
 ## 4. Security
 
-The signing targets the unforgeability of a threshold one-time signature, the game of [BBDLN26, Def. 3.2, Fig. 3](https://eprint.iacr.org/2026/2142). Lean proves the formal claim of 4.2 in `formal/`, for the signing with a trusted dealer. No theorem joins it with the claims of the key generation.
+The signing targets the unforgeability of a threshold one-time signature, the game of [BBDLN26, Def. 3.2, Fig. 3](https://eprint.iacr.org/2026/2142). Lean proves the formal claim of 4.2 in `formal/`, for the signing with a trusted dealer. Both theorems use the key generation of a trusted dealer, and no Lean claim covers the key generation of [`dkg.md`](dkg.md).
 
 The formal claim replaces the threshold PRF property below by the terms of a call on a hidden key. The reduction of [BBDLN26, Thm. 3.1](https://eprint.iacr.org/2026/2142) uses two properties.
 
@@ -207,7 +214,15 @@ The game differs from [BBDLN26, Fig. 3](https://eprint.iacr.org/2026/2142) in th
 
 So signing the same $m$ again at key $e$ gives the same signature.
 
-The signing claim covers adaptive corruptions [BBDLN26, Def. 3.2](https://eprint.iacr.org/2026/2142) of at most $t - 1$ operators over the lifetime of the key. It is separate from the key generation claims of [`dkg.md`, Section 3.3](dkg.md#33-security). The adversary gets every public output of the key generation.
+The corruption model of the signing claim has these points.
+
+- The claim covers adaptive corruptions [BBDLN26, Def. 3.2](https://eprint.iacr.org/2026/2142) of at most $t - 1$ operators over the lifetime of the key.
+- It is separate from the security argument of the key generation in [`dkg.md`, Section 3.3](dkg.md#33-security).
+- The adversary gets the public key and the top tree at the start. A successful tree request gives a bottom tree with the opened randomizer value of its top key.
+- A corruption gives only the keys of an operator.
+  - So an operator must erase the private state of the seed generation and of each ceremony, with its PRSS keys.
+  - It keeps its keys, its public tree outputs and the records that the retry and the agreement on the message need.
+  - The erasure does not make the key generation of [`dkg.md`](dkg.md) secure against adaptive corruption.
 
 ### 4.1 Authorization
 

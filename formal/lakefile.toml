@@ -1,16 +1,13 @@
 name = "threshold-lean-xmss-security"
 version = "0.1.0"
-defaultTargets = [
-  "ThresholdLeanXmss", "ThresholdLeanXmssProofs", "ThresholdLeanXmssDkg", "ThresholdLeanXmssDkgProofs",
-]
+defaultTargets = ["ThresholdLeanXmss", "ThresholdLeanXmssProofs"]
 
 [[require]]
 name = "VCVio"
 git = "https://github.com/Verified-zkEVM/VCVio.git"
 rev = "f1e63c780de398fb62206dd5890f27e1ad64e0e6"
 
-# No module imports leanVM.
-# The requirement stays for the escape scan of the CI and as the revision that the comparison cites.
+# No module imports leanVM. The CI runs the escape scan of this package.
 [[require]]
 name = "lean-xmss-security"
 git = "https://github.com/leanEthereum/leanVM.git"
@@ -23,31 +20,18 @@ name = "EthLib"
 git = "https://github.com/ethereum/EthLib"
 rev = "48a333a413f3337a7e463096c6f38a4fee3be8c1"
 
-# Threshold leanXMSS with the trusted dealer, on the types and the algorithms of leanXMSS in EthLib.
+# The threshold signing scheme with the trusted dealer.
 [[lean_lib]]
 name = "ThresholdLeanXmss"
 
-# The proofs of the signing, on leanXMSS of EthLib. Lake gives a module to the last library whose
+# The security game, the two claims and their proofs. Lake gives a module to the last library whose
 # roots match it, so this library stays after `ThresholdLeanXmss`.
 [[lean_lib]]
 name = "ThresholdLeanXmssProofs"
 roots = ["ThresholdLeanXmss.Proofs"]
 
-# The controls and the test vectors of the signing and of the DKG.
+# The controls and the test vectors of the signing.
 # They are outside the default targets.
 [[lean_lib]]
 name = "ThresholdLeanXmssTest"
 globs = ["ThresholdLeanXmssTest.+"]
-
-# The DKG of threshold leanXMSS, on the types and the algorithms of leanXMSS in EthLib.
-[[lean_lib]]
-name = "ThresholdLeanXmssDkg"
-
-# The games, the claims and the proofs of the DKG. Lake gives a module to the last library whose
-# roots match it, so this library stays after `ThresholdLeanXmssDkg`.
-[[lean_lib]]
-name = "ThresholdLeanXmssDkgProofs"
-roots = ["ThresholdLeanXmssDkg.Proofs"]
-# This linter computes the normal form of the type of each bound variable. It gives no warning in the
-# proofs and costs up to half of the build time of a large module. The editor still runs it.
-weakLeanArgs = ["-Dlinter.constructorNameAsVariable=false"]

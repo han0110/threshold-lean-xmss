@@ -20,7 +20,7 @@
 //! - A bottom tree also opens the commitment `c_e` to `F(A_rnd(e))` of each key `e`, which a signer checks before it
 //!   grinds.
 //! - A ceremony can generate only the first keys of its tree, a power of two, with a public surrogate node in the place
-//!   of each subtree with no keys. No Lean claim covers a tree with fewer keys.
+//!   of each subtree with no keys. No proof covers a tree with fewer keys.
 
 use std::fs;
 use std::ops::Deref;
@@ -358,7 +358,7 @@ async fn ceremony(
 ///   with the hash of the public result in the place of one bit.
 /// - The vote assumes a broadcast channel, on which all operators receive the same vote of an operator. The proof of
 ///   concept sends the vote on the channels between the operators.
-/// - `doc/dkg.md`, Section 3.3, names each adaptation of the two sources.
+/// - `doc/dkg.md`, Section 3.1, names each adaptation of the two sources.
 async fn unanimous<T>(
     network: &Arc<Network>,
     time_limit: Duration,
