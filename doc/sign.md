@@ -132,18 +132,10 @@ The quorum $J$ signs $m$ at key $e$ in 2 rounds, after all operators agree on $(
 
 ### 3.1 The agreement on the message
 
-Let $f = t - 1$ and $Q = \lfloor (n + f)/2 \rfloor + 1$, the least integer above $(n + f)/2$. For $n = 3$, $Q = 3$.
+The honest operators must agree on one message for each key before a signer sends a part, as 4.1 explains. The note [Wam26, Section 2.3] assumes this agreement by consensus.
 
-1. $P_i$ acknowledges one message for each key. It saves $(e, m)$ to disk with an exclusive create before it sends anything. If it saved another message at $e$, it refuses.
-2. $P_i$ sends its acknowledgement of $(e, m)$ to each other operator. The acknowledgement is $e$ as 4 little-endian bytes and then $m$. A refusing operator sends an empty acknowledgement.
-3. $P_i$ saves a certificate of $(e, m)$ when $Q$ different operators, $P_i$ included, acknowledge exactly $(e, m)$.
-4. A signer aborts round 1 unless it holds a certificate of $(e, m)$.
-
-Two sets of $Q$ operators share at least $2Q - n > f$ operators, so they share an honest operator. So no two honest signers hold certificates of two messages at one key. A second request for the same $(e, m)$ uses the saved acknowledgement and certificate again.
-
-- The note [Wam26, Section 2.3] assumes this agreement by consensus. It names no protocol for it and counts no round.
-- A deployment with a consensus layer for the message can use it in place of the exchange.
-- The exchange is not in [BBDLN26](https://eprint.iacr.org/2026/2142) or in the leanSPHINCS prototype. Its count follows the condition $t > (n + f)/2$ of [BBDLN26, Sec. 1](https://eprint.iacr.org/2026/2142), with acknowledgements in place of signature parts.
+- A deployment needs an agreement layer above the signing, for example the consensus layer that gives the message.
+- The proof of concept has an exchange of acknowledgements in its place (`src/node/serve.rs`). An operator acknowledges one $(e, m)$ for each key, and a signer starts round 1 only with acknowledgements of $(e, m)$ from more than $(n + t - 1)/2$ operators.
 
 ### 3.2 Round 1, the randomizer value
 
@@ -219,8 +211,8 @@ The corruption is adaptive [BBDLN26, Def. 3.2](https://eprint.iacr.org/2026/2142
 ### 4.1 Authorization
 
 - Each honest operator signs at most one message at a key, but two quorums can have different honest operators. With $`D = \{0\}`$ in a 2-of-3 committee, the quorums $`\{0, 1\}`$ and $`\{0, 2\}`$ can sign two messages at one key.
-- So the honest operators agree on $(e, m)$ before any of them sends a part, by the exchange of 3.1. The formal game has this agreement as the field `bound` of `Tsig.SignerState`.
-- The exchange gives no liveness. It tolerates $n - Q$ refusals, and one silent operator stops it.
+- So the honest operators agree on $(e, m)$ before any of them sends a part, as in 3.1. The formal game has this agreement as the field `bound` of `Tsig.SignerState`.
+- The exchange of the proof of concept gives no liveness, because one silent operator stops it.
 
 ### 4.2 The formal claim
 
