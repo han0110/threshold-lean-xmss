@@ -34,7 +34,7 @@ open DeterministicSigning (Resolves)
 
 /-! ## The start of a step -/
 
-/-- **The start of each step.**
+/-- The start of each step.
 
 The source relation and the stable coupling of the model key generation hold.
 The monitored relation and the coverage by the record hold at the same cache and log. -/
@@ -64,7 +64,7 @@ def LeafAnswer (v : View) (w : StableRight) (c : QueryCache HashSpec)
         (if (n.causal.cache u).isNone then GlobalFilteredCausalHashPlan.redirect h
          else GlobalFilteredCausalHashPlan.cached h)
 
-/-- **A `tree` of the eager signer has the postcondition of `TreeStepPost` and the leaf answers.**
+/-- A `tree` of the eager signer has the postcondition of `TreeStepPost` and the leaf answers.
 
 `SourceStep` gives the source relation after the request. -/
 def TreeStep : Prop :=
@@ -173,7 +173,7 @@ def OrdinaryStepAt (q : RequestA) : Prop := OrdinaryStepAtOf schemeEager.sign q
 
 /-! ## An own hash call -/
 
-/-- **An own hash call keeps the start of a step, or the monitor is bad.**
+/-- An own hash call keeps the start of a step, or the monitor is bad.
 
 It is `relTriple_programmed_monitoredGlobalAttackerHashQuery_until_hit` with the source relation and
 the coverage in its good postcondition. -/
@@ -206,7 +206,7 @@ noncomputable def preparedRun {α β : Type} (j : StartLaw)
     pure (x.1, y, b))).run x.2
   pure (r, v)
 
-/-- **The prepared run has the law of the actual run, for the result with initial keys.**
+/-- The prepared run has the law of the actual run, for the result with initial keys.
 
 The result with initial keys is the initial keys, the output of the adversary, its log and the
 result of `post`. Only the public key goes to `main`. The initial state stays in the result as a
@@ -223,7 +223,7 @@ def PublicTransport (j : StartLaw) : Prop :=
 abbrev Outcome := (((PublicKeyA × StateE) ×
   (SufCma.Forgery Xmss.Message AnswerA × SLog) × Bool) × QueryCache HashSpec)
 
-/-- **The postcondition of a winning signature.**
+/-- The postcondition of a winning signature.
 
 - The cache `r.2` of the verification has the decodes of both layers.
 - In the cache `c`, the forgery has the honest top part, or a hidden top event.
@@ -252,7 +252,7 @@ def WinPost (r : Outcome) (v : View) (c : QueryCache HashSpec) : Prop :=
 
 /-! ## The end obligation -/
 
-/-- **Each result of a start law of `Starts` is the start of a step**, at the state `startAt`. -/
+/-- Each result of a start law of `Starts` is the start of a step, at the state `startAt`. -/
 theorem stepStart_of_starts (j : StartLaw) (hj : Starts j) (z : Input × View)
     (hz : z ∈ support j) (w : StableRight)
     (hw : ProgrammedGlobalChainKeygenBaseHighStableRelation z.2 w)

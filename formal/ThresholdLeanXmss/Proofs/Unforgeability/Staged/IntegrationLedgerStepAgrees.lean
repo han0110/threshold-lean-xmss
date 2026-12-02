@@ -94,7 +94,7 @@ theorem treeNode_eq_of_correspondence {parameter : PublicParameter}
         rw [htree.merkle _ (merkleHashInput_merkleInput _ _ _ _ _)]
       · rfl
 
-/-- **The two views have the same bottom roots**, also at a top key whose grind failed. -/
+/-- The two views have the same bottom roots, also at a top key whose grind failed. -/
 theorem bottomRoot_eq_of_stableRelation (v : View) (table : GlobalChainValueIndex → Digest)
     (r : RightStart)
     (hrel : ProgrammedGlobalChainKeygenBaseHighStableRelation v ((r.view, table), r.edgeHigh))
@@ -110,7 +110,7 @@ theorem bottomRoot_eq_of_stableRelation (v : View) (table : GlobalChainValueInde
   rw [hP]
   exact treeNode_eq_of_correspondence htree hleft hright _ _
 
-/-- **The signature of the view is the signature of the right-hand program**, also at a bottom
+/-- The signature of the view is the signature of the right-hand program, also at a bottom
 tree whose top grind failed. -/
 theorem signature_eq_rightSignature (v : View) (table : GlobalChainValueIndex → Digest)
     (r : RightStart) (revealed : GlobalChainValueIndex → Option Digest) (e : LeafIndex)
@@ -170,12 +170,12 @@ theorem signature_eq_rightSignature (v : View) (table : GlobalChainValueIndex �
       | none => rfl
       | some signed => exact funext (hR.2.2.2.2 (topKeyOf e))
 
-/-- **`SignatureAgrees` holds.** -/
+/-- `SignatureAgrees` holds. -/
 theorem signatureAgrees : SignatureAgrees :=
   fun v table r revealed e ρ encoding hrel hv _ _ hrev =>
     signature_eq_rightSignature v table r revealed e ρ encoding hrel hv hrev
 
-/-- **`TreeDataAgrees` holds.** -/
+/-- `TreeDataAgrees` holds. -/
 theorem treeDataAgrees : TreeDataAgrees := by
   intro v table r revealed b signed d hrel hv hr hsigned hrev hseed hroot hsig hends
   obtain ⟨topRandomness, topEncoding⟩ := signed
@@ -210,7 +210,7 @@ theorem treeDataAgrees : TreeDataAgrees := by
     · simp only [Concrete.CacheReplay.topPartFromCache, hTop, hsigned]
       exact funext (hR.2.2.2.2 b)
 
-/-- **The adaptive step couples**, with no hypothesis. -/
+/-- The adaptive step couples, with no hypothesis. -/
 theorem rightStepCouplingLedger : RightStepCouplingLedger :=
   rightStepCouplingLedger_of_agrees treeDataAgrees signatureAgrees
 

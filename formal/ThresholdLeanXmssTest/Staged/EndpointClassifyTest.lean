@@ -24,8 +24,8 @@ open EthLib.Cryptography
 open LeanXmssStaged
 open EthLib.Cryptography.Xmss.Unforgeability
 
-/-- **A reply that replaces one chain value of the honest signature by another value does not match
-the model key.** -/
+/-- A reply that replaces one chain value of the honest signature by another value does not match
+the model key. -/
 theorem not_signReplyMatches_lowered (v : View) (c : QueryCache HashSpec) (e : Xmss.LeafIndex)
     (m : Xmss.Message) (t : Xmss.Signature) (x : Encoding)
     (hx : TargetSum.decodeDigest (Concrete.CacheView.encodingHash c v.secretKey.parameter
@@ -45,7 +45,7 @@ theorem not_signReplyMatches_lowered (v : View) (c : QueryCache HashSpec) (e : X
     (hlowered.symm.trans hsignature)
   simpa [replaceSignatureChainValue, Concrete.precomputedSignWithEncoding] using hvalue
 
-/-- **The lowered reply in the log breaks the signed source state**, at each cache. -/
+/-- The lowered reply in the log breaks the signed source state, at each cache. -/
 theorem not_signedSource_lowered (v : View) (pk : PublicKeyA) (initial st : StateE)
     (c : QueryCache HashSpec) (l : SLog) (e : Xmss.LeafIndex) (m : Xmss.Message)
     (t : Xmss.Signature) (x : Encoding)

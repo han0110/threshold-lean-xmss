@@ -6,13 +6,10 @@ public import ThresholdLeanXmss.Proofs.Correctness.Proof
 # A test of `SignsCorrectly` with bad operators
 
 The operators `skipCheckAnswer` answer as `answer`, except that a tree request skips the build of
-`bottomTree` with its check of the top signature. They return a bottom tree whose top signature has
-the randomizer `⟨0, 1⟩`. Under the hash `testHash`, the honest rounds of the quorum succeed on that
-tree, its end check passes, and the verification rejects its top signature. So `SignsCorrectly`
-fails for them.
-
-`testHash` gives a codeword digest for each input that does not end with the lane `1`, and a digest
-that is no codeword for each other input.
+`bottomTree` with its check of the top signature.
+Under the hash `testHash`, the honest rounds of the quorum succeed on the returned tree, its end
+check passes, and the verification rejects its top signature.
+So `SignsCorrectly` fails for them.
 -/
 
 @[expose] public section
@@ -233,7 +230,7 @@ theorem verify_testHash (pk : PublicKey) (σ : Signature) (h : σ.top.randomizer
     erw [layerRoot_testHash _ _ _ _ h]
     rfl
 
-/-- **The bad operators break `SignsCorrectly`.** -/
+/-- The bad operators break `SignsCorrectly`. -/
 theorem not_signsCorrectly_skipCheck : ¬ SignsCorrectly (C := one) skipCheckAnswer := by
   intro hcorrect
   obtain ⟨σ, hrun, htop⟩ := quorumRun_skipCheck

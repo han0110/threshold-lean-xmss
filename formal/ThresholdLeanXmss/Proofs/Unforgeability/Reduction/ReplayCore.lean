@@ -7,14 +7,7 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.SourceTrees
 # The replay of the staged signer on the cache of the random oracle
 
 A computation of the staged signer that ran is fixed by the cache (`Resolves`). This file has the
-facts on one computation.
-
-- `FindReplay`: each successful `find` of `R` is the search of the bound message that the cache fixes.
-- `sign_of_find`: after a fixed search with a result and a fixed tree with a top signature, `sign`
-  gives a signature with that randomizer and with the chain values at the digits of the codeword.
-- `cold_of_resolves`: `sign` from a key with replayed kept trees gives the result of `cold`, the
-  same signer from a key with no kept tree.
-- `coldReplay : ColdReplay`.
+facts on one computation, up to `coldReplay : ColdReplay`.
 -/
 
 @[expose] public section
@@ -68,14 +61,15 @@ def chainVector (key : IdealKey) (e : LeafIndex) (d : Vector (Fin CHAIN_LENGTH) 
   HashSig.ofFnInOrder V fun i =>
     chain Unforgeability.H key.publicParam .bottom (UInt32.ofNat e.toNat) i 0 d[i] (by simp) starts[i]
 
-/-- The signer from a key with `P`, the top tree `T` and no kept tree. It reads no cache of trees. -/
+/-- The signer from a key with `P`, the top tree `T` and no kept tree. It reads no cache of
+trees. -/
 def cold (k : IdealKey) (P : PublicParam) (T : Merkle.Built Digest) (e : LeafIndex) (m : Message) :
     OracleComp HashSpec (Except XmssError Signature) :=
   Prod.fst <$> Internal.signWithTrials Unforgeability.H (k.prf Unforgeability.H) ⟨⟨0, 0, 0, 0⟩, P, T, []⟩ e m
     (hashTrials Unforgeability.H)
 
-/-- **The cold replay.** A run of the signer from a key with replayed kept trees fixes the result of
-`cold` in the cache after it. -/
+/-- A run of the signer from a key with replayed kept trees fixes the result of `cold` in the cache
+after it. -/
 def ColdReplay : Prop :=
   ∀ (k : IdealKey) (sk : SecretKey) (c : HashSpec.QueryCache) (e : LeafIndex) (m : Message)
     (z : (Except XmssError Signature × SecretKey) × HashSpec.QueryCache), KeptResolve c k sk →
@@ -102,8 +96,8 @@ theorem search_congr {st st' : StateA} (hkey : st'.key = st.key) (e : LeafIndex)
 
 theorem bottomTree_eq_treeOf (e : LeafIndex) : bottomTree e = (Tsig.treeOf e).val := rfl
 
-/-- **`sign` after a search and a tree.** A fixed search with the result `(r, d)` and a fixed tree
-with a top signature give a fixed `sign` with the randomizer `r` and the chain values at `d`. -/
+/-- A fixed search with the result `(r, d)` and a fixed tree with a top signature give a fixed
+`sign` with the randomizer `r` and the chain values at `d`. -/
 theorem sign_of_find {c : HashSpec.QueryCache} {st : StateA} {e : LeafIndex} {m : Message}
     {r : Randomizer} {d : Vector (Fin CHAIN_LENGTH) V} {t₀ : CachedTree} {top : LayerSignature}
     (hparam : st.secretKey.publicParam = st.key.publicParam) (hkept : KeptResolve c st.key st.secretKey)
@@ -134,8 +128,7 @@ theorem sign_of_find {c : HashSpec.QueryCache} {st : StateA} {e : LeafIndex} {m 
 /-- The key of `cold`, with the `P` and the top tree of `sk` and no kept tree. -/
 def coldKey (sk : SecretKey) : SecretKey := ⟨⟨0, 0, 0, 0⟩, sk.publicParam, sk.top, []⟩
 
-/-- **The cold signer.** A fixed `sign` from a key with replayed kept trees fixes `cold` with its
-result. -/
+/-- A fixed `sign` from a key with replayed kept trees fixes `cold` with its result. -/
 theorem cold_of_resolves {c : HashSpec.QueryCache} {k : IdealKey} {sk : SecretKey} {e : LeafIndex}
     {m : Message} {out : Except XmssError Signature × SecretKey} (hkept : KeptResolve c k sk)
     (hout : Resolves c (Internal.signWithTrials Unforgeability.H (k.prf Unforgeability.H) sk e m
@@ -177,7 +170,7 @@ theorem cold_of_resolves {c : HashSpec.QueryCache} {k : IdealKey} {sk : SecretKe
     dsimp only
     rcases htop : t.top with err | top <;> simp only [htop] at hout ⊢ <;> rw [← hout.pure_inv] <;> exact .pure _
 
-/-- **`ColdReplay` holds.** -/
+/-- `ColdReplay` holds. -/
 theorem coldReplay : ColdReplay := by
   intro k sk c e m z hkept hz
   exact cold_of_resolves (keptResolve_mono hkept (cache_le_of_run _ c z hz)) (resolves_of_run _ c z hz)

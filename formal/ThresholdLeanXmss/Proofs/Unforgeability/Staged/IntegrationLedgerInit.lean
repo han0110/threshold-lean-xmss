@@ -36,7 +36,7 @@ noncomputable def rightInitialState (r : RightStart) (table : GlobalChainValueIn
   ⟨fun _ => none, fun _ => none, [], globalIndicesRevealResult table topEndIndices
     { s with cache := QueryCache.ofFn fun input => (s.cache input).orElse fun _ => r.side input }⟩
 
-/-- **The first state of the right-hand program is one state**, with the trace of the reveals. -/
+/-- The first state of the right-hand program is one state, with the trace of the reveals. -/
 theorem simulate_eagerTrace_rightInitial (r : RightStart) (table : GlobalChainValueIndex → Digest) :
     (simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table) (rightInitial r)).run =
       pure (rightInitialState r table,
@@ -48,7 +48,7 @@ theorem simulate_eagerTrace_rightInitial (r : RightStart) (table : GlobalChainVa
     hfilter _ rfl]
   rfl
 
-/-- **The merged cache of the right-hand program is the cache of `startAt`**, by the two clauses
+/-- The merged cache of the right-hand program is the cache of `startAt`, by the two clauses
 of the side cache. -/
 theorem rightInitialState_monitored (z : Input × View) (r : RightStart)
     (table : GlobalChainValueIndex → Digest) (hmatch : StartMatches z r table) :
@@ -81,7 +81,7 @@ theorem mem_topEndIndices (i : ChainIndex) (b : TopIndex) :
   unfold topEndIndices
   exact List.mem_map_of_mem (Finset.mem_toList.2 (Finset.mem_univ (i, b)))
 
-/-- **The public key of the right-hand program is the key of the source** at a matched start. -/
+/-- The public key of the right-hand program is the key of the source at a matched start. -/
 theorem rightPublicKey_rightInitialState (z : Input × View) (r : RightStart)
     (table : GlobalChainValueIndex → Digest) (hmatch : StartMatches z r table)
     (hpublic : PublicStartMatches z.1.1.1 z.2) :
@@ -105,7 +105,7 @@ theorem rightPublicKey_rightInitialState (z : Input × View) (r : RightStart)
     rw [Vector.getElem_ofFn]
     exact (hcommitments ⟨e, he⟩).symm
 
-/-- **The first state of the right-hand program has the relation with the ledger.** -/
+/-- The first state of the right-hand program has the relation with the ledger. -/
 theorem rightStartRelLedger (j : StartLaw) : RightStartRelLedger j := by
   intro hj hfree z hz r table hmatch y hy
   rw [simulate_eagerTrace_rightInitial, support_pure, Set.mem_singleton_iff] at hy

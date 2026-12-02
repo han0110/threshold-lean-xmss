@@ -6,19 +6,13 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.LayoutProof
 /-!
 # Hop 2: the eager term slots
 
-`eagerHop` proves `EagerHop C`. The split world is the real world by `splitWorld_run_eq`, so the
-proof compares the real world and the eager world for each master key.
+`eagerHop` proves `EagerHop C`. The split world is the real world by `splitWorld_run_eq`.
 
-- With two terms of one seed, both worlds stop at the start, and no event before the stop has a
-  weight.
-- With distinct seeds, `eagerAt m u` is the eager world with the master key `m` and the slots `u`
-  fixed (`eager_reduce`).
-- `eagerAt m u` runs as the real world from the cache with `u` at the bytes of each term slot
-  (`eager_to_real`). It needs `Layout` and distinct seeds for `value`, by `Layout.slotOf_eq`.
-- `prefill` removes the values `u` from the cache.
+So the proof compares the real world and the eager world for each master key.
 
-The proof ports the argument of `stateMap_ro_of_not_slot` of
-`ThresholdLeanXmssDkg/Proofs/SeedHit.lean`, and of VCVio `RandomOracle/EagerTable.lean`.
+With distinct seeds, `eagerAt m u` runs as the real world, and `prefill` removes the values `u`.
+
+The argument follows VCVio `OracleComp/QueryTracking/RandomOracle/EagerTable.lean`.
 -/
 
 @[expose] public section
@@ -131,6 +125,9 @@ theorem mapM_run_const {σ β γ : Type} (f : γ → StateT σ ProbComp β) (g :
   | [] => by simp
   | a :: l => by simp [List.mapM_cons, StateT.run_bind, h, mapM_run_const f g s h l]
 
+/-- `eagerAt m u` runs as the real world from the cache with `u` at the bytes of each term slot.
+
+It needs `Layout` and distinct seeds for `value`, by `Layout.slotOf_eq`. -/
 theorem eager_to_real (m : MasterKey C) (hm : Function.Injective m.seeds) (u : C.Term × Point → HashOutput)
     {α : Type} (distinguisher : OracleComp (DistinguisherSpec C) α) :
     (simulateQ HashSpec.romImpl ((realTable C).world.stoppedFrom distinguisher (m, Log.empty))).run'
@@ -181,26 +178,9 @@ theorem eager_to_real (m : MasterKey C) (hm : Function.Injective m.seeds) (u : C
     simp only [pure_bind, StateT.run_pure, flat_pure, map_pure]
     rfl
 
-/-! ## Two terms with one seed stop the run at the start -/
+/-! ## Two terms with one seed stop the run at the start
 
--- Source: `support_simulateQ_inv` of `ThresholdLeanXmssDkg/Proofs/SeedHit.lean`, with no change.
-/-- An invariant of each step holds after a simulation. -/
-theorem support_simulateQ_inv {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'} {σ α : Type}
-    (impl : QueryImpl spec (StateT σ (OracleComp spec'))) (Inv : σ → Prop)
-    (h : ∀ t s, Inv s → ∀ z ∈ support ((impl t).run s), Inv z.2) (oa : OracleComp spec α) (s : σ) (hs : Inv s) :
-    ∀ z ∈ support ((simulateQ impl oa).run s), Inv z.2 := by
-  induction oa using OracleComp.inductionOn generalizing s with
-  | pure a =>
-    intro z hz
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    subst hz
-    exact hs
-  | query_bind t k ih =>
-    intro z hz
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query, id_map,
-      StateT.run_bind, mem_support_bind_iff] at hz
-    obtain ⟨w, hw, hz⟩ := hz
-    exact ih w.1 w.2 (h t s hs w hw) z hz
+Both worlds stop at the start, so no event before the stop has a weight. -/
 
 /-- With two terms of one seed, each output of the stopped run has the cause `collision`. -/
 theorem World.stoppedFrom_collision (world : World C) {α : Type} (distinguisher : OracleComp (DistinguisherSpec C) α)
@@ -252,7 +232,7 @@ theorem real_agrees_eager (C : Committee) : (realWorld C).AgreesBeforeStop (eage
     exact hstop z (World.stoppedFrom_collision (eagerWorld C false).world distinguisher
       (eagerState false m f u, Log.empty) hm ∅ z hz)
 
-/-- **Hop 2.** -/
+/-- Hop 2 holds. -/
 theorem eagerHop (C : Committee) : EagerHop C := fun distinguisher p => by
   rw [splitWorld_run_eq]
   exact real_agrees_eager C distinguisher p

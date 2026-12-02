@@ -125,7 +125,7 @@ def startIndexEquiv : (Bool × Fin UInt32.size × Fin (Xmss.Constants.V / 2)) �
     · have h : ¬ k.val < topLifetime := Nat.not_lt.mpr hk
       simp only [h, ↓reduceDIte]
 
-/-- **A uniform table of chain starts gives uniform and independent bottom and top derivations.** -/
+/-- A uniform table of chain starts gives uniform and independent bottom and top derivations. -/
 theorem evalDist_starts_split {γ : Type}
     (F : (Bridge.BottomPos → HashOutput) → (Bridge.TopOtsPos → HashOutput) → ProbComp γ) :
     (($ᵗ StartTable : ProbComp StartTable) >>= fun starts => F (bottomOf starts) (topOf starts)) =ᵈ
@@ -155,8 +155,8 @@ theorem evalDist_starts_split {γ : Type}
           OracleComp.EvalDistEq.bind_congr_of_support _ fun t _ =>
             OracleComp.EvalDistEq.bind_const _ _
 
-/-- **The law of the ideal key.** Its parameter and its chain starts of both layers have the law of
-the model key generation, and its seeds do not change it. -/
+/-- The parameter and the chain starts of both layers of the ideal key have the law of the model
+key generation. Its seeds do not change this law. -/
 theorem evalDist_idealKey {γ : Type}
     (F : PublicParameter → (LeafIndex → ChainIndex → Digest) → (TopIndex → ChainIndex → Digest) →
       ProbComp γ) :
@@ -260,7 +260,7 @@ theorem replayErase_query_run {β : Type} (key : IdealKey) (c : QueryCache HashS
     id_map, StateT.run_bind, replayEraseImpl]
   by_cases hx : TopBaseInput key x <;> simp only [hx, ↓reduceIte] <;> rfl
 
-/-- **The replay without the top bases** is the replay with its cache erased. -/
+/-- The replay without the top bases is the replay with its cache erased. -/
 theorem replayErase_run (key : IdealKey) (c : QueryCache HashSpec) {α : Type}
     (comp : OracleComp HashSpec α) (s : QueryCache HashSpec) :
     (simulateQ (replayEraseImpl key c) comp).run (eraseTopBases key s) =
@@ -355,14 +355,14 @@ theorem replayRun_eq_of_replayErase (key : IdealKey) (c : QueryCache HashSpec)
     (hrun M).symm, hMK, hrun]
   exact Prod.ext rfl (replay_eraseTopBases_of_bound key c K hK ∅ (eraseTopBases_empty key)).symm
 
-/-- **The replay of the model key generation** is the replay with hashed top bases, without them. -/
+/-- The replay of the model key generation is the replay with hashed top bases, without them. -/
 theorem replayRun_replayKeygen_eq (key : IdealKey) (c : QueryCache HashSpec) :
     replayRun c (replayKeygen key c) =
       eraseResult key (replayRun c (queriedKeygen key)) :=
   replayRun_eq_of_replayErase key c _ _ (replayErase_queriedKeygen key c)
       (replayKeygen_queryBound key c)
 
-/-- **The top bases are fresh and uniform.**
+/-- The top bases are fresh and uniform.
 
 A top base input has its own address, and distinct keys give distinct inputs. -/
 def TopBaseSeparation : Prop :=

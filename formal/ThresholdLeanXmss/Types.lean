@@ -47,9 +47,6 @@ abbrev Term := {T : Finset C.Party // T.card = C.t - 1}
 /-- The `t` operators that hold a term. -/
 def holders (T : C.Term) : Finset C.Party := T.1ᶜ
 
-/-- At most `t - 1` corrupt operators. -/
-abbrev Coalition := {D : Finset C.Party // D.card ≤ C.t - 1}
-
 /-- `t` operators that sign together. -/
 abbrev Quorum := {J : Finset C.Party // J.card = C.t}
 

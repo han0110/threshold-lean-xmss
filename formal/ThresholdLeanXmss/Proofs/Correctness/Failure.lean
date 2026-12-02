@@ -5,17 +5,10 @@ public import ThresholdLeanXmss.Proofs.Correctness.Support
 /-!
 # The rare failure of an honest run, reduced to two searches
 
-In the random-oracle model, an honest run outputs no signature at most as often as the top search
-or the bottom search of `honestSignature` finds no codeword after `KeyGen`.
+In the random-oracle model, an honest run outputs no signature at most as often as a search finds
+no codeword after `KeyGen`.
 
-- A computation that runs after an event and is not read keeps its probability (`prEvent_append`).
-- Two computations after a common prefix commute (EthLib `run_bind_bind_comm`).
-- Each reachable result is a result with the hash of a table (VCVio
-  `exists_agreesWithFn_mem_support_simulateQ_unifFwdAnswerImpl_iff`). So the implications between
-  the outputs come from the fixed-hash facts `quorumRun_answer`, `quorumSign_eq` and `bottomTree_run`.
-
-So each search runs right after `KeyGen` and its trial inputs are fresh. The searches stay in the
-order of the scheme, and no independence between them is needed.
+The two searches are the top search and the bottom search of `honestSignature`.
 -/
 
 @[expose] public section
@@ -65,7 +58,9 @@ theorem prEvent_append {α β γ δ : Type} (V : RomComp α) (K : α → RomComp
   · rw [(prEvent_eq_zero_iff _ _).2 fun x hx => fun h => hz ((hsupp x hx).1 h),
       (prEvent_eq_zero_iff _ _).2 fun w hw => by rw [support_pure, Set.mem_singleton_iff] at hw; rwa [hw]]
 
-/-- Two computations after a common prefix commute in the random-oracle model. -/
+/-- Two computations after a common prefix commute in the random-oracle model.
+
+The proof uses `run_bind_bind_comm`. -/
 theorem prEvent_comm {α β γ δ : Type} (A : RomComp α) (X : α → RomComp β) (Y : α → RomComp γ)
     (W : α → β → γ → RomComp δ) (cache : HashSpec.QueryCache) (P : δ → Prop) :
     Pr{let y ← (simulateQ HashSpec.romImpl
@@ -77,7 +72,9 @@ theorem prEvent_comm {α β γ δ : Type} (A : RomComp α) (X : α → RomComp �
   rw [StateT.run'_eq, StateT.run'_eq]
   exact (run_bind_bind_comm (X z.1) (Y z.1) (W z.1) z.2).map Prod.fst
 
-/-- A result of the random-oracle model is a result with the hash of a table. -/
+/-- A result of the random-oracle model is a result with the hash of a table.
+
+The proof uses `exists_agreesWithFn_mem_support_simulateQ_unifFwdAnswerImpl_iff` of VCVio. -/
 theorem exists_table {α : Type} (oa : RomComp α) (cache : HashSpec.QueryCache) {x : α}
     (hx : x ∈ support ((simulateQ HashSpec.romImpl oa).run' cache)) :
     ∃ f : QueryImpl HashSpec Id, cache.AgreesWithFn f ∧ x ∈ support (simulateQ (unifFwdAnswerImpl f) oa) := by
@@ -104,7 +101,10 @@ def bottomSearch {m : Type → Type} [Monad m] (hash : Hash C m) (dealer : Deale
     (message : Message) : m (Option (Randomizer × Vector Digest V)) :=
   otsSign hash.lanes dealer.publicParam (thresholdPrf hash dealer.seeds) .bottom leafIndex message.toArray
 
-/-! ## Facts with a fixed hash -/
+/-! ## Facts with a fixed hash
+
+The implications between the outputs come from `quorumRun_answer`, `quorumSign_eq` and
+`bottomTree_run`. -/
 
 /-- With a fixed hash, an honest tail with no signature has no honest signature. -/
 theorem honestSignature_of_honestTail (hash : Hash C Id) (dealer : Dealer C) (J : C.Quorum) (leafIndex : LeafIndex)
@@ -116,8 +116,8 @@ theorem honestSignature_of_honestTail (hash : Hash C Id) (dealer : Dealer C) (J 
   | none => exact fun _ => rfl
   | some σ => exact fun h => absurd h (by simp)
 
-/-- With a fixed hash and the honest top tree, `honestSignature` gives nothing only if a search finds
-no codeword. The top check passes by `bottomTree_run`. -/
+/-- With a fixed hash and the honest top tree, `honestSignature` gives nothing only if a search
+finds no codeword. The top check passes by `bottomTree_run`. -/
 theorem searches_of_honestSignature (hash : Hash C Id) (dealer : Dealer C)
     (htop : dealer.top = (topTree hash dealer.publicParam dealer.seeds).run) (leafIndex : LeafIndex)
     (message : Message) (h : (honestSignature hash dealer leafIndex message).run = none) :
@@ -213,9 +213,12 @@ theorem top_of_mem_support_dealerKeyGen {dealer : Dealer C}
 
 end Table
 
-/-! ## The reduction -/
+/-! ## The reduction
 
-/-- **An honest run fails at most as often as `honestSignature` after `KeyGen`.** -/
+The bound is the sum of two experiments, each one `KeyGen` and then one search, from any cache.
+The searches stay in the order of the scheme, and no independence between them is necessary. -/
+
+/-- An honest run fails at most as often as `honestSignature` after `KeyGen`. -/
 theorem prEvent_honestRun_le (J : C.Quorum) (leafIndex : LeafIndex) (message : Message)
     (cache : HashSpec.QueryCache) :
     Pr{let z ← (simulateQ HashSpec.romImpl
@@ -242,7 +245,7 @@ theorem prEvent_honestRun_le (J : C.Quorum) (leafIndex : LeafIndex) (message : M
   obtain ⟨dealer, -, rfl⟩ := hx
   exact honestSignature_of_honestTail (tableHash C f) dealer J leafIndex message hz
 
-/-- **`honestSignature` after `KeyGen` fails at most as often as its two searches.** -/
+/-- `honestSignature` after `KeyGen` fails at most as often as its two searches. -/
 theorem prEvent_honestSignature_le (leafIndex : LeafIndex) (message : Message) (cache : HashSpec.QueryCache) :
     Pr{let s ← (simulateQ HashSpec.romImpl (dealerKeyGen (romHash C) >>= fun dealer =>
         honestSignature (romHash C) dealer leafIndex message)).run' cache}[s = none] ≤

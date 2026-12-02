@@ -112,7 +112,7 @@ theorem run_simulateQ_traced_query_bind {ι' : Type} {spec' : OracleSpec ι'} {�
   rw [bind_map_left]
   rfl
 
-/-- **A program with a trace of events couples on two handlers by a step that keeps an invariant.**
+/-- A program with a trace of events couples on two handlers by a step that keeps an invariant.
 
 The joint trace has a hit, or the outputs with their events are equal and the invariant holds. -/
 theorem relTriple_traced_of_step {chain : GlobalChainValueIndex → Digest}
@@ -243,7 +243,7 @@ theorem treeGiven_of_disclosedIn {events : List Event}
 
 /-! ## The relation of a run -/
 
-/-- **The relation of the run of the adversary.** The states are aligned.
+/-- The relation of the run of the adversary. The states are aligned.
 
 Each joint seed has its disclosure in the trace of the adversary, and the trace has no hidden guess.
 -/
@@ -254,7 +254,7 @@ structure RunAligned (r : RightStart) (seeds : SeedTable) (publicKey : PublicKey
   disclosed : ∀ i, right.opened i ≠ none → DisclosedIn events i
   unguessed : ¬ HiddenGuess (r.withSeeds seeds).key publicKey events
 
-/-- **A kept step keeps the relation of the run.** -/
+/-- A kept step keeps the relation of the run. -/
 theorem RunAligned.step {r : RightStart} {seeds : SeedTable} {publicKey : PublicKeyA}
     {left left' : RightState} {right right' : JointState}
     {middle middle' : ActionTrace GlobalChainValueIndex} {joint joint' : ActionTrace JointIndex}
@@ -290,7 +290,7 @@ theorem RunAligned.step {r : RightStart} {seeds : SeedTable} {publicKey : Public
 
 /-! ## The run -/
 
-/-- **The run of the adversary with its trace couples, from the step contracts.**
+/-- The run of the adversary with its trace couples, from the step contracts.
 
 From related states, the joint trace has a hit, or the outputs with their traces are equal. -/
 theorem relTriple_run_of_contracts {r : RightStart} {seeds : SeedTable}

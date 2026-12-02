@@ -40,13 +40,13 @@ def sideMatchesD (z : Input × View) (r : RightStart) : Prop :=
   (∀ u, z.2.cache u = none → z.1.2 u = r.side u) ∧
   ∀ u, z.2.cache u ≠ none → r.side u = none
 
-/-- **The marked view law.** The start law couples with the law of the public start, with one
-view and the marks of the source. -/
+/-- The marked view law states that the start law couples with the law of the public start.
+The coupling has one view and the marks of the source. -/
 def markedViewLaw (j : StartLaw) : Prop :=
   RelTriple j rightStartLaw (fun z r => z.2 = r.view ∧ sideMatchesD z r)
 
-/-- **The marked stable law.** The public start couples with a public start and an independent
-table, with the stable relation of the views and equal marks. -/
+/-- The marked stable law states that the public start couples with a public start and an
+independent table. The coupling has the stable relation of the views and equal marks. -/
 def markedStableLaw : Prop :=
   RelTriple rightStartLaw
     (do let r ← rightStartLaw
@@ -59,7 +59,7 @@ def markedStableLaw : Prop :=
       l.commitmentWords = y.1.commitmentWords ∧
       l.key = y.1.key ∧ l.side = y.1.side)
 
-/-- **The two marked laws give the joint start.** -/
+/-- The two marked laws give the joint start. -/
 theorem jointStart_of_marked {j : StartLaw} (hview : markedViewLaw j)
     (hstable : markedStableLaw) : JointStart j := by
   refine relTriple_post_mono (relTriple_trans_exists hview hstable) ?_
@@ -109,13 +109,13 @@ theorem sideMatchesD_of_mark (z : Input × View) (r : RightStart)
     simp only [QueryCache.ofFn_apply, ho, Option.isNone_some, Bool.false_eq_true, ite_false] at h
     exact h.symm
 
-/-- **The marked start.** The view of a start with its marks has the law of the view of the
+/-- The marked start. The view of a start with its marks has the law of the view of the
 public start with its marks. It is `ViewLaw` with the words that `ViewLaw` drops. -/
 def MarkedStart (W : ProbComp Input) (view : Input → View) : Prop :=
   (fun x => (view x, sourceMark (x, view x))) <$> W =ᵈ
     (fun r : RightStart => (r.view, rightMark r)) <$> rightStartLaw
 
-/-- **The marked start gives the marked view law** of the start law `(x, view x)`. -/
+/-- The marked start gives the marked view law of the start law `(x, view x)`. -/
 theorem markedViewLaw_of_markedStart (W : ProbComp Input) (view : Input → View)
     (h : MarkedStart W view) : markedViewLaw ((fun x => (x, view x)) <$> W) := by
   classical

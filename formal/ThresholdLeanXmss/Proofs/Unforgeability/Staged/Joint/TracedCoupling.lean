@@ -9,7 +9,7 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.Joint.HitTransfer
 
 The right-hand program runs the adversary with a trace, so a guess of a seed is visible on it.
 
-The instrumented run couples with it by the step family of the first lane, as it stands.
+The instrumented run couples with it by the step family of the first lane.
 
 On the good branch the traces, the public keys and the seeds of the two runs are equal.
 -/
@@ -70,7 +70,7 @@ def plainOf (y : (GlobalChainValueIndex → Digest) ×
       ((RightStart × (RightResult × RightState)) × ActionTrace GlobalChainValueIndex) :=
   (y.1, (y.2.1.plain, y.2.2))
 
-/-- **The right-hand program with the trace of the adversary.**
+/-- The right-hand program with the trace of the adversary.
 
 It runs the adversary with a trace, and it also returns the public key. -/
 noncomputable def rightProgramTraced (a : AdvD) : OracleComp GlobalFirstLaneWorld RightTraced := do
@@ -109,7 +109,7 @@ theorem rightTerminalOf {countLimit hitLimit : ℕ}
   · exact Or.inl ⟨by simp [h1], h2, h3⟩
   · exact Or.inr h4
 
-/-- **The run of the adversary and the check couples, for an output with a forgery.**
+/-- The run of the adversary and the check couples, for an output with a forgery.
 
 The result holds the output of the adversary. -/
 theorem relTriple_rightRunOf (hstep : RightStepCouplingLedger) (countLimit hitLimit : ℕ)
@@ -237,7 +237,7 @@ theorem eagerExperiment_rightProgramTraced (a : AdvD) :
 
 /-! ## The coupling with the trace -/
 
-/-- **The good branch of the coupling with the ledger.**
+/-- The good branch of the coupling with the ledger.
 
 It holds the finish relation, the monitored trace, the hazard budget and the encoding clause. -/
 def RightGood (q : ℕ) (z : (Outcome × View) × SigningCacheTrace)
@@ -249,7 +249,7 @@ def RightGood (q : ℕ) (z : (Outcome × View) × SigningCacheTrace)
     hazardCount y.2.2 ≤ q + 172 + forgeryProbeCount ∧
     EncodingLinked z.1.2.secretKey z.2 z.1.1.2 y.2.2.encodingActions
 
-/-- **The coupling of the instrumented run with the right-hand experiment with a trace.**
+/-- The coupling of the instrumented run with the right-hand experiment with a trace.
 
 Each pair has a hit of the enforced trace, or the good branch with three equalities. -/
 def RightCouplingTraced (j : StartLaw) : Prop :=
@@ -262,7 +262,7 @@ def RightCouplingTraced (j : StartLaw) : Prop :=
         x.1.1.1.1.2.key.publicParam = y.2.1.1.key.publicParam ∧
         x.1.1.1.1.2.key.seed = y.2.1.1.key.seed)
 
-/-- **The traced coupling follows from the joint start, the first state, the step and the check.**
+/-- The traced coupling follows from the joint start, the first state, the step and the check.
 
 The check has ordered limits. -/
 theorem rightCouplingTraced_of_steps (j : StartLaw) (hj : Starts j) (hfree : EncodingFreeStart j)
@@ -335,9 +335,9 @@ theorem rightCouplingTraced_of_steps (j : StartLaw) (hj : Starts j) (hfree : Enc
   · simp only [RightTraced.trace]
     rw [← hres2]
 
-/-- **The coupling with the trace at the canonical start law.** -/
+/-- The coupling with the trace at the canonical start law. -/
 theorem rightCouplingTraced_startLaw : RightCouplingTraced startLaw :=
-  rightCouplingTraced_of_steps startLaw starts encodingFreeStart_startLaw jointStart_startLaw'
+  rightCouplingTraced_of_steps startLaw starts encodingFreeStart_startLaw jointStart_startLaw
     (rightStartRelLedger startLaw) rightStepCouplingLedger rightTerminalOrderedLedger
 
 /-! ## A win of the instrumented run on the middle run -/
@@ -350,7 +350,7 @@ theorem hiddenGuess_of_key_eq {key key' : IdealKey} {publicKey : PublicKeyA} {tr
   rw [← hparam, ← hseed]
   exact h
 
-/-- **On the good branch, a hidden value or an uncached returned-encoding collision is a hit.** -/
+/-- On the good branch, a hidden value or an uncached returned-encoding collision is a hit. -/
 theorem hit_of_rightGood {j : StartLaw} (hj : Starts j) (a : AdvD) (q : ℕ)
     (z : (Outcome × View) × SigningCacheTrace)
     (hz : z ∈ support (ledgerPreparedRun j a.main (SufCma.checkForgery schemeEager)))
@@ -374,7 +374,7 @@ theorem hit_of_rightGood {j : StartLaw} (hj : Starts j) (a : AdvD) (q : ℕ)
   · exact Or.inl (uncachedHit z _ (ledgerPrefix_ledgerPreparedRun hj _ _ z hz)
       (ledgerSelectionFacts j hj a z hz) hlinked huncached)
 
-/-- **On the good branch, the enforced trace has a hit, or the two runs have one outcome.** -/
+/-- On the good branch, the enforced trace has a hit, or the two runs have one outcome. -/
 theorem hit_or_outcome_of_rightGood (q : ℕ) (z : (Outcome × View) × SigningCacheTrace)
     (y : (GlobalChainValueIndex → Digest) ×
       ((RightStart × (RightResult × RightState)) × ActionTrace GlobalChainValueIndex))
@@ -405,14 +405,14 @@ def RightTraced.forgery (y : RightTraced) : SufCma.Forgery Xmss.Message AnswerA 
 /-- The win of a result of the right-hand program with a trace. -/
 def RightTraced.won (y : RightTraced) : Bool := y.2.2.1.1.2
 
-/-- **The guess of a seed on the middle run.**
+/-- The guess of a seed on the middle run.
 
 It is a hidden guess of a seed of the right start, or a winning opening with the true seed. -/
 def MiddleSeedGuess (y : RightTraced) : Prop :=
   -- The hidden guess is in the trace of the adversary.
   HiddenGuess y.1.key y.2.1 y.trace ∨ OpeningAtSeed y.1.key y.forgery y.won
 
-/-- **The guess of the middle run.**
+/-- The guess of the middle run.
 
 It is a hit of the enforced trace of the first lane, or a guess of a seed. -/
 def MiddleGuess (q : ℕ)
@@ -420,7 +420,7 @@ def MiddleGuess (q : ℕ)
     Prop :=
   CombinedHit y.1 (enforceHazardTrace (q + 172 + forgeryProbeCount) y.2.2) ∨ MiddleSeedGuess y.2.1
 
-/-- **A win of the instrumented run splits into four cases.**
+/-- A win of the instrumented run splits into four cases.
 
 They are the first lane, a hidden seed guess, a winning opening at the true seed, or a fresh event.
 -/
@@ -429,7 +429,7 @@ def WinSplits (fresh : Instrumented → Prop) : Prop :=
     firstLane x ∨ HiddenGuess x.1.1.1.1.2.key x.1.1.1.1.1 x.2.2 ∨
       OpeningAtSeed x.1.1.1.1.2.key x.1.1.1.2.1.1 x.1.1.1.2.2 ∨ fresh x
 
-/-- **The first coupling of the chain.**
+/-- The first coupling of the chain holds.
 
 A win of the instrumented run is a guess of the middle run or a fresh event of the instrumented run.
 -/
@@ -461,7 +461,7 @@ theorem relTriple_instrumentedRun_middleGuess (fresh : Instrumented → Prop)
       rw [← hforgery, hsignature, hseed]
   · exact Or.inr hfresh
 
-/-- **The joint target from the second coupling, the split of a win and the fresh lane.** -/
+/-- The joint target from the second coupling, the split of a win and the fresh lane. -/
 theorem targetJoint_of_relTriple_middleGuess {γ : Type} (program : AdvD → OracleComp JointWorld γ)
     (fresh : Instrumented → Prop) (hsplit : WinSplits fresh)
     (hsecond : ∀ q (adversary : AdvD), Bounded q adversary →
@@ -476,7 +476,7 @@ theorem targetJoint_of_relTriple_middleGuess {γ : Type} (program : AdvD → Ora
 
 /-! ## The second coupling from an aligned coupling -/
 
-/-- **The second coupling from an aligned coupling and the fuel of the joint program.**
+/-- The second coupling follows from an aligned coupling and the fuel of the joint program.
 
 A hit of the middle trace is then a hit of the joint trace. -/
 theorem relTriple_middleGuess_of_embeds {γ : Type} (program : AdvD → OracleComp JointWorld γ)
@@ -502,7 +502,7 @@ theorem relTriple_middleGuess_of_embeds {γ : Type} (program : AdvD → OracleCo
     exact combinedHit_enforce_of_embeds w.1 htrace _ _ (hfuel w hw) hfirst
   · exact hseed hseedGuess
 
-/-- **The joint target from an aligned second coupling, the split of a win and the fresh lane.** -/
+/-- The joint target from an aligned second coupling, the split of a win and the fresh lane. -/
 theorem targetJoint_of_alignedCoupling {γ : Type} (program : AdvD → OracleComp JointWorld γ)
     (fresh : Instrumented → Prop) (hsplit : WinSplits fresh)
     (hfuel : ∀ q (adversary : AdvD), Bounded q adversary →

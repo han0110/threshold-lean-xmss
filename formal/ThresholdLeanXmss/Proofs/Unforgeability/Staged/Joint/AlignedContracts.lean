@@ -28,7 +28,7 @@ open EthLib.Cryptography
 open LeanXmssStaged
 open EthLib.Cryptography.Xmss.Unforgeability hiding Forgery
 
-/-- **The start couples.** The two first states are aligned on their traces.
+/-- The start couples. The two first states are aligned on their traces.
 
 The two public keys are equal. -/
 def StartCouples (r : RightStart) (seeds : SeedTable) (chain : GlobalChainValueIndex → Digest) :
@@ -38,7 +38,7 @@ def StartCouples (r : RightStart) (seeds : SeedTable) (chain : GlobalChainValueI
     (fun x y => Aligned r seeds x.1 y.1 x.2 y.2 ∧ (∀ i, y.1.opened i = none) ∧
       rightPublicKey (r.withSeeds seeds) x.1 = rightPublicKey r y.1.right)
 
-/-- **One query of the adversary couples.** It starts from aligned states.
+/-- One query of the adversary couples. It starts from aligned states.
 
 The joint trace has a hit, or the replies are equal and the step is kept. -/
 def StepCouples (r : RightStart) (seeds : SeedTable) (chain : GlobalChainValueIndex → Digest)
@@ -52,7 +52,7 @@ def StepCouples (r : RightStart) (seeds : SeedTable) (chain : GlobalChainValueIn
         (a.1.1 = c.1.1 ∧
           StepKept r seeds right (eventOf t a.1.1) a.1.2 c.1.2 (middle ++ a.2) (joint ++ c.2)))
 
-/-- **The finish couples.** From aligned states, the joint trace has a hit, or the good case holds.
+/-- The finish couples. From aligned states, the joint trace has a hit, or the good case holds.
 
 Each part of the good case has a comment above its line of the post. -/
 def FinishCouples (r : RightStart) (seeds : SeedTable) (chain : GlobalChainValueIndex → Digest) :
@@ -74,7 +74,7 @@ def FinishCouples (r : RightStart) (seeds : SeedTable) (chain : GlobalChainValue
           -- The forgery is no winning opening with the true seed.
           ¬ OpeningAtSeed (r.withSeeds seeds).key y.1 c.1.1.2))
 
-/-- **The contracts of the aligned coupling**, at one public start, seed table and chain table.
+/-- The contracts of the aligned coupling, at one public start, seed table and chain table.
 
 The own hash call has a case for a commitment input, a base input and each other input. -/
 structure JointContracts (r : RightStart) (seeds : SeedTable)

@@ -79,7 +79,7 @@ theorem foldl_xor (l : List Digest) (a : Digest) :
   | nil => cases a; simp [Tsig.xor]
   | cons b l ih => rw [List.foldl_cons, List.foldl_cons, ih, ih (Tsig.xor ⟨0, 0⟩ b), digest_zero_xor, digest_xor_assoc]
 
-/-- **The lemma of hop 3 on `fiberSlots`.** The slots of the table sum to `f` at each point. -/
+/-- The slots of `fiberSlots` sum to `f` at each point. Hop 3 uses this lemma. -/
 theorem fiberSum : FiberSum C := by
   intro f u x
   obtain ⟨T, -⟩ := exists_term_superset (C := C) ∅ (Nat.zero_le _)

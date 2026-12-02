@@ -5,13 +5,10 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.Statements
 /-!
 # The threshold game under a change of oracles
 
-This file ports EthLib `Cryptography/Proofs/SufCma/Simulate.lean` at `48a333a41` from
-`SufCma.game` to `Tsig.game`, with the names of EthLib. The operators have the place of the signer,
-and the check of the threshold game also calls `honest`.
-
-- A simulator with a state that turns one threshold scheme into another moves into the adversary.
-- The game commutes with a change of the oracles of the scheme and of the adversary.
-- A routed adversary keeps the bounds on its hash calls and on its queries to the operators.
+This file adapts EthLib `Cryptography/Proofs/SufCma/Simulate.lean` at `48a333a41` from
+`SufCma.game` to `Tsig.game`. The operators have the place of the signer,
+and the check of the threshold game also calls `honest`. The game commutes with a change of the
+oracles of the scheme and of the adversary.
 -/
 
 @[expose] public section
@@ -116,7 +113,7 @@ theorem run_simulateQ_checkForgery
   refine _root_.bind_congr fun verified => ?_
   split <;> simp [hhonest]
 
-/-- **A simulator that turns one threshold scheme into another moves into the adversary.** -/
+/-- A simulator that turns one threshold scheme into another moves into the adversary. -/
 theorem run'_simulateQ_game
     (ψ : QueryImpl (unifSpec + hs') (StateT σ (OracleComp (unifSpec + hs)))) (s₀ : σ)
     (scheme' : Tsig.Scheme hs' C SecretKey) (scheme : Tsig.Scheme hs C SecretKey)
@@ -179,8 +176,8 @@ theorem Adversary.route_liftTarget_eq_mapOracles (φ : QueryImpl (unifSpec + hs)
   obtain ⟨main⟩ := adversary
   simp only [Adversary.route, Adversary.mapOracles, StateT.run'_eq, key, Functor.map_map, id_map']
 
-/-- **Naturality of the threshold game.** Answering every query of the game by `φ` gives the same
-game with `φ` pushed into the scheme and into the adversary. -/
+/-- By the naturality of the threshold game, answering every query of the game by `φ` gives the
+same game with `φ` pushed into the scheme and into the adversary. -/
 theorem simulateQ_game (φ : QueryImpl (unifSpec + hs) (OracleComp (unifSpec + hs')))
     (scheme : Tsig.Scheme hs C SecretKey) (adversary : Tsig.Adversary hs C) :
     simulateQ φ (Tsig.game scheme adversary) = Tsig.game (mapOracles scheme φ) (Adversary.mapOracles φ adversary) := by

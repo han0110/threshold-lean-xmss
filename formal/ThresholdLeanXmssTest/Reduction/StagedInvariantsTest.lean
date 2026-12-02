@@ -40,7 +40,7 @@ def badAskSign (e : LeafIndex) : RM C (Option Signature) := do
   | none => pure none
   | some m => pure (signatureOf (← requestA (.sign e m)))
 
-/-- **A second `sign` breaks `AdmissibleInvariant`.** -/
+/-- A second `sign` breaks `AdmissibleInvariant`. -/
 theorem badAskSign_not_admissible (e : LeafIndex) (m : Message) (answer : Option AnswerA) (w : World C)
     (hlog : w.log = [⟨.sign e m, answer⟩]) (hbound : w.r.bound e = some m) (z : Option Signature × World C)
     (hz : z ∈ support (runW (badAskSign e) w)) : ¬AdmissibleA z.2.log := by
@@ -61,7 +61,7 @@ end SignTwice
 
 section WrongOpening
 
-/-- **An opening with another commitment does not verify.** -/
+/-- An opening with another commitment does not verify. -/
 theorem verify_opening_false (pk : PublicKeyA) (e : LeafIndex) (seed : Digest) (cache : HashSpec.QueryCache)
     (o : HashSpec.Range (commitmentInput pk.publicKey.publicParam e seed))
     (ho : cache (commitmentInput pk.publicKey.publicParam e seed) = some o)

@@ -5,18 +5,15 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.Exposure
 /-!
 # The inner cuts of the marked handler
 
-The adversary cannot cut inside `runSim next`, inside the sweep of an accepted corruption, or inside a
-round 2 after the insertion into `released`. This file has the entry of `Inv` at each of these cuts
-and its step over each fragment, on the actual marked handler.
+The adversary cannot cut inside `runSim next`, inside the sweep of an accepted corruption, or
+inside a round 2 after the insertion into `released`. This file has the entry of `Inv` at each of
+these cuts and its step over each fragment, on the actual marked handler.
 
-| Cut | Entry | Fragment |
-| --- | --- | --- |
-| Inside `runSim next` of a share | `entry_eval` (in `Exposure.lean`) | `evalR_inv` |
-| Inside the sweep of an accepted corruption of `i` | `entry_corrupt`, with `pending = .corrupt i` | `corrupt_inv` |
-| Inside a round 2 of `i` after the insertion into `released` | `entry_release`, with `pending = .release i e m` | `round2_inv` (in `MarkedCutsRound2.lean`) |
-
-The answer of a query adds the operators `signersAt [⟨request, answer⟩]` to the log of the game. Each
-walk ends with `Core` for these operators, and the append of the answer discharges them.
+- A share in `runSim next` has `entry_eval` (in `Exposure.lean`) and `evalR_inv`.
+- The sweep of an accepted corruption of `i` has `entry_corrupt` and `corrupt_inv`, with
+  `pending = .corrupt i`.
+- A round 2 of `i` after the insertion into `released` has `entry_release` and `round2_inv` (in
+  `MarkedCutsRound2.lean`), with `pending = .release i e m`.
 -/
 
 @[expose] public section
@@ -46,7 +43,9 @@ theorem signersAt_append (log : QueryLog (OperatorSpec C)) (entry : (request : T
     Tsig.signersAt (log ++ [entry]) e m = Tsig.signersAt log e m ∪ Tsig.signersAt [entry] e m := by
   simp [Tsig.signersAt, List.filterMap_append, List.toFinset_append]
 
-/-- `Core` with the operators of an answer, after the append of the answer, is `Core` with no operator in work. -/
+/-- The answer of a query adds the operators `signersAt [⟨request, answer⟩]` to the log of the
+game. Each walk ends with `Core` for these operators. After the append of the answer, this is
+`Core` with no operator in work. -/
 theorem Core.append {next : Log C} {st : RState C} {entry : (request : Tsig.Request C) × OperatorSpec C request}
     (h : Core (fun e m => Tsig.signersAt [entry] e m) next st) :
     Core (Pending.idle (C := C)).signers next { st with operatorLog := st.operatorLog ++ [entry] } :=
@@ -65,7 +64,7 @@ theorem idle_sub (extra : LeafIndex → Message → Finset C.Party) (e : LeafInd
 
 /-! ## The entries of the sweep and of the release -/
 
-/-- **The entry at the cut inside the sweep of an accepted corruption of `i`.** -/
+/-- The entry at the cut inside the sweep of an accepted corruption of `i`. -/
 theorem entry_corrupt {log next : Log C} {st : RState C} (h : Core (Pending.idle (C := C)).signers log st)
     {i : C.Party} (hstep : log.step true (.corrupt i) = some next) : Core (Pending.corrupt i).signers next st := by
   simp only [Log.step] at hstep
@@ -84,7 +83,7 @@ theorem entry_corrupt {log next : Log C} {st : RState C} (h : Core (Pending.idle
   · obtain ⟨m, hb, hcard⟩ := h.exposure e hs
     exact ⟨m, hb, hcard.trans (Finset.card_le_card (by simp [signers, Pending.signers]))⟩
 
-/-- **The entry at the cut inside a round 2 of `i` after the insertion into `released`.** -/
+/-- The entry at the cut inside a round 2 of `i` after the insertion into `released`. -/
 theorem entry_release {next : Log C} {st : RState C} (h : Core (Pending.idle (C := C)).signers next st)
     (i : C.Party) (e : LeafIndex) (m : Message) (released : LeafIndex → Finset C.Party)
     (hrel : ∀ e', st.released e' ⊆ released e') :
@@ -211,7 +210,7 @@ theorem Core.bindOpen {extra : LeafIndex → Message → Finset C.Party} {next :
   chainReleased := h.chainReleased
   signReleased := h.signReleased
 
-/-- **The binding of round 1 and its `opening`.** After them the leaf index is bound and `Core` holds. -/
+/-- After the binding of round 1 and its `opening`, the leaf index is bound and `Core` holds. -/
 theorem round1_open {pk : PublicKeyA} {extra : LeafIndex → Message → Finset C.Party} {next : Log C}
     {w : StagedRun.World C} (hw : LogInv pk w) (h : Core extra next w.r) {e : LeafIndex} {m : Message}
     (hm : ∀ m', w.r.bound e = some m' → m' = m) {z : Option Digest × StagedRun.World C}
@@ -261,7 +260,7 @@ theorem ownCoin_world (n : ℕ) {w : StagedRun.World C} {z : _ × StagedRun.Worl
   simp only at hc'
   rw [hz2, hc']
 
-/-- **A coin or a hash call of the adversary keeps the bit and `Core`.** -/
+/-- A coin or a hash call of the adversary keeps the bit and `Core`. -/
 theorem own_core {pk : PublicKeyA} {J : Joint C} (hJ : Inv pk .idle J.state.log J) (hbit : J.usedReadDefault = false)
     (t : (unifSpec + HashSpec).Domain) {z : _ × Joint C} (hz : z ∈ support (runFrom (ownRMarked (C := C) t) J)) :
     z.2.usedReadDefault = false ∧ Core (Pending.idle (C := C)).signers z.2.state.log z.2.state := by
@@ -283,7 +282,7 @@ theorem own_core {pk : PublicKeyA} {J : Joint C} (hJ : Inv pk .idle J.state.log 
       rw [hy2]
       exact ⟨hbit, hJ.2⟩
 
-/-- **The walk of a corruption.** The sweep runs under `pending = .corrupt i`, and an accepted
+/-- In the walk of a corruption, the sweep runs under `pending = .corrupt i`, and an accepted
 corruption ends with keys. -/
 theorem corrupt_core {pk : PublicKeyA} {J : Joint C} (hJ : Inv pk .idle J.state.log J) (hbit : J.usedReadDefault = false)
     (i : C.Party) {z : _ × Joint C} (hz : z ∈ support (runFrom (answerRMarked pk (.corrupt i)) J)) :
@@ -307,7 +306,7 @@ theorem corrupt_core {pk : PublicKeyA} {J : Joint C} (hJ : Inv pk .idle J.state.
     rw [this]
     exact Finset.subset_union_right
 
-/-- **The walk of a tree.** -/
+/-- The walk of a tree. -/
 theorem tree_core {pk : PublicKeyA} {J : Joint C} (hJ : Inv pk .idle J.state.log J) (hbit : J.usedReadDefault = false)
     (b : Fin (2 ^ LAYER_HEIGHT)) {z : _ × Joint C} (hz : z ∈ support (runFrom (answerRMarked pk (.tree b)) J)) :
     z.2.usedReadDefault = false ∧ Core (fun e m => Tsig.signersAt [⟨.tree b, z.1⟩] e m) z.2.state.log z.2.state := by
@@ -324,7 +323,7 @@ theorem tree_core {pk : PublicKeyA} {J : Joint C} (hJ : Inv pk .idle J.state.log
   · exact .inl h
   · exact .inr (.inl ⟨b, _, hb, h⟩)
 
-/-- **The walk of a round 1.** The share runs after the binding and the `opening`. -/
+/-- In the walk of a round 1, the share runs after the binding and the `opening`. -/
 theorem round1_core {pk : PublicKeyA} {J : Joint C} (hJ : Inv pk .idle J.state.log J) (hbit : J.usedReadDefault = false)
     (i : C.Party) (Q : C.Quorum) (e : LeafIndex) (m : Message) {z : _ × Joint C}
     (hz : z ∈ support (runFrom (answerRMarked pk (.round1 i Q e m)) J)) :

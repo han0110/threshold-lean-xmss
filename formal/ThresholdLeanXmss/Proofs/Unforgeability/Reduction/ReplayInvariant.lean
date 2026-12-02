@@ -7,13 +7,6 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.ReplayCore
 
 `Replay w` holds between two answers of `R`. The cache of the random oracle fixes each kept answer
 of `R` as a computation of the staged signer.
-
-- `trees`: each kept tree answer of `R` is the reply of a fixed build, also a failed one.
-- `finds`: each successful `find` of `R` is the fixed search of the bound message.
-- `signs`: after a successful `find`, the kept `sign` is a signature with the randomizer of `find` and
-  with the fixed chain values at its codeword.
-- `saved`: each kept signature is the fixed result of `cold` at the bound message.
-- `signFind`: a filled sign slot has a successful `find`.
 -/
 
 @[expose] public section
@@ -36,19 +29,25 @@ variable {C : Committee}
 -- A hypothesis `z ∈ support prog` used as a term makes Lean unfold the whole program otherwise.
 attribute [local irreducible] MonadAttach.support
 
-/-- **The replay facts** of a world between two answers of `R`. -/
+/-- The replay facts of a world between two answers of `R`. -/
 structure Replay (w : StagedRun.World C) : Prop where
   param : w.signer.secretKey.publicParam = w.signer.key.publicParam
   keyCache : KeptResolve w.cache w.signer.key w.signer.secretKey
+  /-- Each kept tree answer of `R` is the reply of a fixed build, also a failed one. -/
   trees : ∀ b kept, w.r.trees b = some kept → ∃ t,
     Resolves w.cache (treeComputation w.signer.key w.signer.secretKey b.val) t ∧
       Resolves w.cache (treeReply w.signer.key b t) (kept.map savedAnswer)
+  /-- Each successful `find` of `R` is the fixed search of the bound message. -/
   finds : FindReplay w
+  /-- After a successful `find`, the kept `sign` is a signature with the randomizer of `find` and
+  with the fixed chain values at its codeword. -/
   signs : ∀ e r d kept, w.r.finds e = some (some (r, d)) → w.r.signs e = some kept →
     ∃ σ, kept = some σ ∧ σ.bottom.randomizer = r ∧
       Resolves w.cache (chainVector w.signer.key e d) σ.bottom.chainValues
+  /-- Each kept signature is the fixed result of `cold` at the bound message. -/
   saved : ∀ e σ, w.r.signs e = some (some σ) → ∃ m, w.r.bound e = some m ∧
     Resolves w.cache (cold w.signer.key w.signer.secretKey.publicParam w.signer.secretKey.top e m) (.ok σ)
+  /-- A filled sign slot has a successful `find`. -/
   signFind : ∀ e, w.r.signs e ≠ none → ∃ found, w.r.finds e = some (some found)
 
 /-- The log facts and the replay facts. -/
@@ -65,7 +64,7 @@ structure SignerKeeps (st next : StateA) (c : HashSpec.QueryCache) : Prop where
   keyCache : KeptResolve c next.key next.secretKey
   bound : ∀ e m, st.bound e = some m → next.bound e = some m
 
-/-- **One answer of the staged signer in the random-oracle model** is fixed by the cache after it,
+/-- One answer of the staged signer in the random-oracle model is fixed by the cache after it,
 and it keeps the signer. -/
 theorem signer_run {st : StateA} {request : RequestA} {cache : HashSpec.QueryCache} {answer : Option AnswerA}
     {next : StateA} {cache' : HashSpec.QueryCache} (hkept : KeptResolve cache st.key st.secretKey)
@@ -215,7 +214,7 @@ theorem find_answer {c : HashSpec.QueryCache} {st next : StateA} {e : LeafIndex}
 
 /-! ## The start -/
 
-/-- **The replay invariant holds after key generation.** -/
+/-- The replay invariant holds after key generation. -/
 theorem replayInv_start (keys : PublicKeyA × StateA) (cache : HashSpec.QueryCache) (sim : SimulatorState C)
     (hkeys : (keys, cache) ∈ support ((simulateQ HashSpec.romImpl schemeA.keyGen).run ∅)) :
     ReplayInv keys.1 (⟨RState.init sim, keys.2, [], cache⟩ : StagedRun.World C) := by

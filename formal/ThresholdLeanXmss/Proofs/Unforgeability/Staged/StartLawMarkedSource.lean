@@ -112,8 +112,8 @@ theorem replayKeygen_warmExtra_none (key : IdealKey) (c : QueryCache HashSpec) {
 
 /-! ## The side entries -/
 
-/-- **The side entries of a cache.** Take a cache whose entries off `R` are at two families of
-inputs, with a word at each input. Its entries off `R` are those words. -/
+/-- Take a cache whose entries off `R` are at two families of inputs, with a word at each input.
+Then its side entries off `R` are those words. -/
 theorem side_eq_cacheFin {n : Nat} (c R : QueryCache HashSpec) (ci : Fin n → HashInput)
     (ti : TopIndex → HashInput) (hci : Function.Injective ci) (hti : Function.Injective ti)
     (hentries : ∀ y, c y ≠ none → R y ≠ none ∨ (∃ e, y = ci e) ∨ ∃ b, y = ti b)
@@ -246,7 +246,7 @@ theorem marks_of_replay (key : IdealKey) (seeds : SeedTable)
       ((x.2 (commitmentInputs key.publicParam key ⟨i, hi⟩)).getD 0))
     rw [ho, Option.getD_some]
 
-/-- **The marks of a warm cache** are those of the public start of its view, its seeds and its
+/-- The marks of a warm cache are those of the public start of its view, its seeds and its
 words. -/
 theorem markedSource_eq (key : IdealKey) (seeds : SeedTable)
     (hseed : key.seed = fun layer e => HashSig.ofDigestLanes (seeds (Layer.isTop layer, e.toFin)))
@@ -278,7 +278,7 @@ theorem markedSource_eq_of_warmRun (key : IdealKey) (seeds : SeedTable)
     (warmHash_mem_warmKeys key hkey w (by rw [← warmRun_eq]; exact hw))
     (warmHash_key key w (by rw [← warmRun_eq]; exact hw))
 
-/-- **Part 1 holds.** -/
+/-- Part 1 of the marked start holds. -/
 theorem sourceMarksOfWords : SourceMarksOfWords := fun p starts seeds =>
   markedSource_eq_of_warmRun (keyOf p starts seeds) seeds rfl (keyOf_mem_support p starts seeds)
 

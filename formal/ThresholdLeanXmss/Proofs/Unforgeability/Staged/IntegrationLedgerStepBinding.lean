@@ -44,7 +44,7 @@ open DeterministicSigning (Resolves)
 
 /-! ## One hash call of the right-hand signer -/
 
-/-- **One hash call of the right-hand signer.** A cached input changes nothing. A fresh input is
+/-- In one hash call of the right-hand signer, a cached input changes nothing. A fresh input is
 written with its output. A fresh encoding input is a sign attempt with its output. -/
 theorem rightSignerImpl_inr_support (r : RightStart) (table : GlobalChainValueIndex → Digest)
     (x : HashInput) (state : GlobalCausalHashState)
@@ -114,7 +114,7 @@ theorem rightSigner_run_cache_le {α : Type} (r : RightStart)
 
 /-! ## The new encoding inputs of a run -/
 
-/-- **Each encoding input that a run of the right-hand signer adds has its sign attempt.** -/
+/-- Each encoding input that a run of the right-hand signer adds has its sign attempt. -/
 theorem rightSigner_run_newEncoding {α : Type} (r : RightStart)
     (table : GlobalChainValueIndex → Digest) (oa : OracleComp OracleWorld α)
     (state : GlobalCausalHashState)
@@ -183,7 +183,7 @@ theorem simulateQ_rightSigner_liftM {α : Type} (r : RightStart) (oa : OracleCom
   rw [← liftComp_eq_liftM]
   exact QueryImpl.simulateQ_liftComp_right_eq_of_apply _ _ (fun _ => rfl) oa
 
-/-- **A trial loop has at most one valid sign attempt, at its leaf index.**
+/-- A trial loop has at most one valid sign attempt, at its leaf index.
 
 Each trial queries an encoding input of the leaf index `l`. A trial that the test rejects has no
 valid digest. -/
@@ -264,8 +264,8 @@ theorem rndInput_leaf_none (p : PublicParameter) (e : Xmss.LeafIndex) (payload :
   rw [lanesBytes_thInput, toList_encode_rnd] at hy
   exact not_keygenAddressed_rnd _ _ _ _ (hy ▸ keygenAddressed_encodingInput p e' y)
 
-/-- **The search of a binding on the right has at most one valid sign attempt, at its leaf
-index.** -/
+/-- The search of a binding on the right has at most one valid sign attempt, at its leaf
+index. -/
 theorem rightSearch_validSigns (r : RightStart) (table : GlobalChainValueIndex → Digest)
     (e : Xmss.LeafIndex) (m : Xmss.Message) (state : GlobalCausalHashState)
     (z : (Option Found × GlobalCausalHashState) ×
@@ -305,7 +305,7 @@ theorem rightSearch_validSigns (r : RightStart) (table : GlobalChainValueIndex �
 
 /-! ## The selected trial on the left -/
 
-/-- **A replayed search with a result has its selected trial in the cache.** -/
+/-- A replayed search with a result has its selected trial in the cache. -/
 theorem cached_of_search {c : QueryCache HashSpec} {st : StateA} {e : Xmss.LeafIndex}
     {m : Xmss.Message} {p : PublicParameter} (hP : st.key.publicParam = ofParam p)
     {ρ : Xmss.Randomizer} {y : Vector (Fin Xmss.Constants.CHAIN_LENGTH) Xmss.Constants.V}
@@ -325,7 +325,7 @@ theorem cached_of_search {c : QueryCache HashSpec} {st : StateA} {e : Xmss.LeafI
 
 /-! ## The encoding clause after a new binding -/
 
-/-- **A new binding with its sign attempts keeps the encoding clause.**
+/-- A new binding with its sign attempts keeps the encoding clause.
 
 The entry `E` is at a new leaf index. A fresh selection has its sign attempt in the new actions.
 These actions have at most one valid sign attempt, at the leaf index of `E`. -/

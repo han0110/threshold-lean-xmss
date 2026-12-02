@@ -7,14 +7,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedCouplingSt
 # The terminal check
 
 `terminalValues` proves `TerminalValues (hopInduction C)`, and `terminalContract` proves
-`TerminalContract (hopInduction C)` from it by `terminalContract_of_values`.
-
-- Each value of the left side is the value under a fixed oracle (`leftRun_fixed`). Its verification
-  is the verification under the answers, and its honest result is `cold` by `honestSignature_eq_cold`.
-  The fixed-key calculation `hfixed` gives the related key for each fixed hash with the PRF of the key,
-  so the pads that the left side samples do not change the honest result.
-- The right side is a hash computation under the answers. `coldReplay` gives `cold` for the signature
-  of the staged signer, with the key, `P` and the top tree of the key generation (`KeyFamily`).
+`TerminalContract (hopInduction C)` from it by `terminalContract_of_values`. Each value of the left
+side is the value under a fixed oracle (`leftRun_fixed`). Its verification is the verification
+under the answers, and its honest result is `cold` by `honestSignature_eq_cold`.
 -/
 
 @[expose] public section
@@ -37,8 +32,9 @@ variable {C : Committee}
 -- A hypothesis `z ∈ support prog` used as a term makes Lean unfold the whole program otherwise.
 attribute [local irreducible] MonadAttach.support
 
-/-- **The signature of the staged signer is `cold`** at the key, `P` and the top tree of the key
-generation. -/
+/-- The signature of the staged signer is `cold` at the key, `P` and the top tree of the key
+generation. The right side is a hash computation under the answers, and `coldReplay` gives this
+with `KeyFamily`. -/
 theorem sign_cold {answers : Answers} {w : StagedRun.World C} (hcache : w.cache.AgreesWithFn answers)
     {initial : StateA} (hfam : LeanXmssStaged.CappedChain.KeyFamily w.cache initial w.signer)
     (e : LeafIndex) (m : Message) :
@@ -65,8 +61,10 @@ theorem sign_cold {answers : Answers} {w : StagedRun.World C} (hcache : w.cache.
   rw [hfam.2.1, hfam.2.2.1] at hres
   exact (hres.eval answers fun x a hx => hnext hx).symm
 
-/-- **The terminal values.** With no stop, the verification and the honest result of the dealer of `D`
-on the left side are the verification and the signature of the staged signer on the right side. -/
+/-- With no stop, the verification and the honest result of the dealer of `D` on the left side are
+the verification and the signature of the staged signer on the right side. The fixed-key
+calculation `hfixed` gives the related key for each fixed hash with the PRF of the key. So the pads
+that the left side samples do not change the honest result. -/
 theorem terminalValues
     (hfixed : ∀ (a : Answers) (k : IdealKey) (pk : PublicKeyA) (i : StateA),
       KeygenUnder a k pk i →
@@ -121,7 +119,7 @@ theorem terminalValues
     simp only [evalWithAnswerFn_bind, evalWithAnswerFn_pure]
     rw [sign_cold hrel.inner.agrees hfam]
 
-/-- **The terminal contract** at the invariant of the pending-query induction. -/
+/-- The terminal contract at the invariant of the pending-query induction. -/
 theorem terminalContract
     (hfixed : ∀ (a : Answers) (k : IdealKey) (pk : PublicKeyA) (i : StateA),
       KeygenUnder a k pk i →

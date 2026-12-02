@@ -78,7 +78,7 @@ theorem advanceObserved_revealTrace (table : GlobalChainValueIndex → Digest)
         · simp only [AdaptiveRevealMonitor.State.install, GlobalCausalHashState.recordReveal,
             hrevealed]
 
-/-- **Reveals with the values of the table keep the monitored relation.** -/
+/-- Reveals with the values of the table keep the monitored relation. -/
 theorem _root_.XmssSecurity.CappedChain.GlobalMonitoredFilteredStateRelation.reveal {v : View}
     {right : View × (GlobalChainValueIndex → Digest)} {c : QueryCache HashSpec}
     {s : GlobalMonitoredCausalState} (h : GlobalMonitoredFilteredStateRelation v right c s)
@@ -173,7 +173,7 @@ theorem TreeReplyMatches.exists_tree {sk : IdealKey} {v : View} {b : TopIndex}
 
 /-! ## `TreeStep` -/
 
-/-- **`TreeStep` holds.** A `tree` of the eager signer has the postcondition of `TreeStepPost` and
+/-- `TreeStep` holds. A `tree` of the eager signer has the postcondition of `TreeStepPost` and
 the leaf answers. -/
 theorem treeStep : TreeStep := by
   intro v w pk initial st c l s b hstart x hx

@@ -10,7 +10,8 @@ A match of a public commitment leaves a fresh entry in the final cache that meet
 
 So it costs the expected calls at commitment inputs with another seed over `2^128`.
 
-The fresh event of the start law then costs `(q + 172) / 2^128`, with no premise.
+Under the own-query bound `q` and `q < 2^127`, the fresh event of the start law then costs
+`(q + 172) / 2^128`.
 -/
 
 @[expose] public section
@@ -29,7 +30,7 @@ open EthLib.Cryptography
 open LeanXmssStaged
 open EthLib.Cryptography.Xmss.Unforgeability
 
-/-- **A winning check of a forged opening has its commitment input in the cache.**
+/-- A winning check of a forged opening has its commitment input in the cache.
 
 The input has the first half of the public commitment. -/
 theorem check_opening_cached (publicKey : PublicKeyA)
@@ -70,7 +71,7 @@ theorem truncateHash_eq_commitmentTarget (publicKey : PublicKeyA) (publicParam :
   exact (show toRandomness (Xmss.halfOf 0 (HashSig.ofOutputLanes o)) = truncateHash o from
     (congrArg toRandomness (halfOf_mod_two_ofOutput o 0)).trans (toRandomness_ofRandomizer _)).symm
 
-/-- **The charge of the match of a commitment**, with `countImpl_run`. -/
+/-- The charge of the match of a commitment, with `countImpl_run`. -/
 theorem commitmentMatchCount (hrun : CountImplRun) (j : StartLaw) : CommitmentMatchCount j := by
   intro hj hfree a
   have hevent : Pr{let x ← instrumentedRun j a}[x.1.1.1.2.2 = true ∧ CommitmentMatchOf x] ≤
@@ -129,7 +130,7 @@ theorem commitmentMatchCount (hrun : CountImplRun) (j : StartLaw) : CommitmentMa
 
 /-! ## The warm cache of the start law -/
 
-/-- **The warm cache of each start of the start law has no commitment input with another seed.**
+/-- The warm cache of each start of the start law has no commitment input with another seed.
 
 Its entries are those of the view at the model addresses, and the commitment and top base inputs.
 -/
@@ -150,7 +151,8 @@ theorem commitmentFreeStart_startLaw : CommitmentFreeStart startLaw := by
       exact hne rfl
     · exact commitmentInput_ne_thInput _ _ _ _ _ _ h
 
-/-- **The fresh event of the start law costs `(q + 172) / 2^128`.** It has no premise. -/
+/-- Under the own-query bound `q` for each public key and `q < 2^127`, the fresh event of the start
+law costs at most `(q + 172) / 2^128`. -/
 theorem freshEvent_startLaw_le (q : ℕ) (a : AdvD)
     (hadv : ∀ pk, IsQueryBoundP (a.main pk) (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) q)
     (hq : q < 2 ^ 127) :

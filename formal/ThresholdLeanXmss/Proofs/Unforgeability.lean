@@ -6,9 +6,12 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.Joint.Aligned
 /-!
 # Proofs: threshold leanXMSS is strongly unforgeable
 
-An adversary that corrupts at most `t - 1` operators adaptively forges rarely.
+The adversary corrupts at most `t - 1` of at most 32 operators adaptively.
 
-Its probability of a forgery is at most `(q + slack) / 2^127` in the random-permutation model.
+It makes at most `q` own permutation calls and at most `r ≤ 2^64` operator requests.
+
+It forges with probability at most `(q + securitySlack C r) / 2^127` in the random-permutation
+model.
 
 The source is PRAWNS, Definition 3.2, as `doc/sign.md`, Section 4.2, adapts it.
 -/

@@ -5,8 +5,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedRound2Tail
 /-!
 # The round-2 query of the staged hop
 
-`round2Contract` proves `∀ i J e m parts, QueryContract (hopInduction C) (.inr (.round2 i J e m parts))`
-from `BottomContract`, `SimulatorContract` and `InnerStep` at `hopInduction C`.
+`round2Contract` proves `QueryContract (hopInduction C) (.inr (.round2 i J e m parts))` for all
+`i J e m parts`, from `BottomContract`, `SimulatorContract` and `InnerStep` at `hopInduction C`.
 
 - After the stop, the two sides refuse.
 - The guards of the two sides agree by `Synced.guard` and `Shared.bound`.
@@ -38,7 +38,7 @@ variable {C : Committee}
 -- A hypothesis `z ∈ support prog` used as a term makes Lean unfold the whole program otherwise.
 attribute [local irreducible] MonadAttach.support
 
-/-- **The relation after the own share** of a round 2 of `i` at `e` and `m`, with the signer of `D`
+/-- The relation after the own share of a round 2 of `i` at `e` and `m`, with the signer of `D`
 after the tree and the tree. -/
 structure Mid (answers : Answers) (pk : PublicKeyA) (signer : SignerState C) (tree : BottomTree) (i : C.Party)
     (J : C.Quorum) (e : LeafIndex) (m : Message) (s : LeftWorld C) (w : StagedRun.World C) : Prop where
@@ -52,7 +52,7 @@ structure Mid (answers : Answers) (pk : PublicKeyA) (signer : SignerState C) (tr
   honest : i ∉ s.monitor.signer.corrupt
   member : i ∈ J.1
 
-/-- **A round 2 after the own share** on the two sides. -/
+/-- A round 2 after the own share on the two sides. -/
 theorem tail_coupled (hsim : SimulatorContract (hopInduction C)) {answers : Answers} {pk : PublicKeyA}
     {signer : SignerState C} {tree : BottomTree} {i : C.Party} {J : C.Quorum} {e : LeafIndex} {m : Message}
     (parts : C.Party → Digest) (own : Digest) {s : LeftWorld C} {w : StagedRun.World C}
@@ -176,7 +176,7 @@ theorem leftRun_bottom (answers : Answers) {β : Type} (b : Fin (2 ^ LAYER_HEIGH
   rcases p with ⟨⟨tree, signer⟩, s'⟩
   simp [leftRun_modify, leftRun_pure]
 
-/-- **The body of a round 2** with no stop, on the two sides. -/
+/-- The body of a round 2 with no stop, on the two sides. -/
 theorem body_coupled (hbottom : BottomContract (hopInduction C)) (hsim : SimulatorContract (hopInduction C))
     {answers : Answers} {pk : PublicKeyA} (i : C.Party) (J : C.Quorum) (e : LeafIndex) (m : Message)
     (parts : C.Party → Digest) {s : LeftWorld C} {w : StagedRun.World C} (hrel : Rel (hopInduction C) answers pk s w) :
@@ -235,7 +235,8 @@ theorem body_coupled (hbottom : BottomContract (hopInduction C)) (hsim : Simulat
     by rw [hlogB]; exact hin, by rw [hlogB]; exact hinv, by rw [hmon], ⟨seed, by rw [hr]; exact htreesY⟩,
     by rw [hr]; exact hbY, by rw [hmon]; exact hiX, hJ⟩
 
-/-- **The round-2 query on `SharedAt` and `Synced`**, with the stop test and the log of the operators. -/
+/-- The round-2 query on `SharedAt` and `Synced`, with the stop test and the log of the
+operators. -/
 theorem round2_core (hbottom : BottomContract (hopInduction C)) (hsim : SimulatorContract (hopInduction C))
     (answers : Answers) (pk : PublicKeyA) (i : C.Party) (J : C.Quorum) (e : LeafIndex) (m : Message)
     (parts : C.Party → Digest) (s : LeftWorld C) (w : StagedRun.World C) (hrel : Rel (hopInduction C) answers pk s w) :
@@ -261,7 +262,7 @@ theorem round2_core (hbottom : BottomContract (hopInduction C)) (hsim : Simulato
     rw [← hab.1]
     exact relTriple_pure_pure ⟨rfl, append_shared_synced hab.2.1 hab.2.2 (.round2 i J e m parts) a.1⟩
 
-/-- **The round-2 query of the staged hop.** -/
+/-- The round-2 query of the staged hop. -/
 theorem round2Contract (hbottom : BottomContract (hopInduction C)) (hsim : SimulatorContract (hopInduction C))
     (hinner : InnerStep (hopInduction C)) :
     ∀ i J e m parts, QueryContract (hopInduction C) (.inr (.round2 i J e m parts)) :=

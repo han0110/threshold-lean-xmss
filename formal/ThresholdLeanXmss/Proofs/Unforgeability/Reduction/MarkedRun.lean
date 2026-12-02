@@ -5,13 +5,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.ShadowGame
 /-!
 # The marked run of the reduction
 
-The marked run is a copy of the run of `R A` for the proofs. It is no part of `R`.
-
-- `readDefault` sets the bit `usedReadDefault` and gives zero. Each arm of `readF` with no value of the
-  staged signer goes through it, also the `none` that `getD` hides. A digest zero of the staged signer
-  does not set the bit.
-- No decision reads the bit, so the run with the bit dropped is `runR` (`runRMarked_erase`).
-- `ReadFDefined C` says that no reachable run sets the bit.
+The marked run is a copy of the run of `R A` for the proofs. It is no part of `R`. Each arm of
+`readF` with no value of the staged signer sets the bit `usedReadDefault`. `ReadFDefined C` says
+that no reachable run sets the bit.
 -/
 
 @[expose] public section
@@ -40,14 +36,16 @@ abbrev MarkedM (C : Committee) := StateT Bool (RM C)
 /-- A step of the reduction in the marked run. It keeps the bit. -/
 def keep {α : Type} (step : RM C α) : MarkedM C α := StateT.lift step
 
-/-- The value of `readF` at a point with no value of the staged signer. It sets the bit. -/
+/-- The value zero of `readF` at a point with no value of the staged signer. It sets the bit. A
+digest zero of the staged signer does not set the bit. -/
 def readDefault : MarkedM C Digest := do
   modifyThe Bool fun _ => true
   pure ⟨0, 0⟩
 
 /-! ## The copy of the run -/
 
-/-- `readF` with each arm with no value through `readDefault`. -/
+/-- `readF` with each arm with no value through `readDefault`, also the `none` that `getD`
+hides. -/
 def readFMarked : Point → MarkedM C Digest
   | .randomizer .bottom e => do
       match ← keep (askOpening e) with
@@ -136,7 +134,7 @@ def ownRMarked : QueryImpl (unifSpec + HashSpec) (MarkedM C)
       if Tagged input then do runSimMarked (← keep (get : RM C (RState C))).log ((simulator C).hash input)
       else keep (ownR (.inr input))
 
-/-- **The marked run.** It is `runR` with the bit `usedReadDefault` beside the forgery. -/
+/-- The marked run. It is `runR` with the bit `usedReadDefault` beside the forgery. -/
 def runRMarked (A : Tsig.Adversary HashSpec C) (pk : PublicKeyA) :
     OracleComp StagedSpec ((Tsig.Forgery × Bool) × RState C) := do
   let sim ← (liftM (simulator C).init : OracleComp StagedSpec _)
@@ -296,7 +294,7 @@ theorem erases_ownR (t : (unifSpec + HashSpec).Domain) : Erases (C := C) (ownRMa
       exact Erases.bind (Erases.keep _) fun _ => erases_runSim _ _
     · exact Erases.keep _
 
-/-- **The erasure of the bit.** The marked run with the bit dropped is `runR`. -/
+/-- No decision reads the bit, so the marked run with the bit dropped is `runR`. -/
 theorem runRMarked_erase (A : Tsig.Adversary HashSpec C) (pk : PublicKeyA) :
     (fun x => (x.1.1, x.2)) <$> runRMarked A pk = runR A pk := by
   unfold runRMarked runR
@@ -336,17 +334,17 @@ def stagedShadowMarked (A : Tsig.Adversary HashSpec C) : OracleComp (unifSpec + 
 def MarkedReachable (A : Tsig.Adversary HashSpec C) (tr : MarkedTrace C) : Prop :=
   tr ∈ support (runIn (randomOracleModel HashSpec) (stagedShadowMarked A))
 
-/-- **Each read of `f` has a value of the staged signer.** No reachable run with the staged signer
+/-- Each read of `f` has a value of the staged signer. No reachable run with the staged signer
 `schemeA` and the random oracle takes an arm of `readF` with no value. -/
 def ReadFDefined (C : Committee) : Prop :=
   ∀ (A : Tsig.Adversary HashSpec C) (tr : MarkedTrace C),
     MarkedReachable A tr → tr.usedReadDefault = false
 
-/-- **The erasure.** The marked run of the staged game with the bit dropped is `stagedShadow A`. -/
+/-- The marked run of the staged game with the bit dropped is `stagedShadow A`. -/
 def MarkedErasure (C : Committee) : Prop :=
   ∀ A : Tsig.Adversary HashSpec C, MarkedTrace.trace <$> stagedShadowMarked A = stagedShadow A
 
-/-- **The erasure holds.** -/
+/-- The erasure holds. -/
 theorem markedErasure : MarkedErasure C := by
   intro A
   unfold stagedShadowMarked stagedShadow

@@ -5,8 +5,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedCouplingSt
 /-!
 # The two runs are the two runners under the answers
 
-`shapes` proves `Shapes C`. Each of its four equations is an equation of programs, with no probability
-argument. `leftRun_simulateQ` and `rightRun_simulateQ` move the run of the adversary to its queries.
+`shapes` proves `Shapes C`. Each of its four equations is an equation of programs, with no
+probability argument. `leftRun_simulateQ` and `rightRun_simulateQ` move the run of the adversary to
+its queries.
 -/
 
 @[expose] public section
@@ -52,7 +53,7 @@ theorem rightComplete_shape (answers : Answers) (A : Tsig.Adversary HashSpec C) 
   simp [runAnswers, answersRun, stagedShadow, runR, rightStart, startRun, rightRun, rightCheck, completionOf,
     StagedRun.signerImpl]
 
-/-- **The two runs are the two runners under the answers.** -/
+/-- The two runs are the two runners under the answers. -/
 theorem shapes : Shapes C where
   leftObserve answers _ program p := by rw [leftObserve_shape]
   leftComplete answers A p := by rw [leftComplete_shape]

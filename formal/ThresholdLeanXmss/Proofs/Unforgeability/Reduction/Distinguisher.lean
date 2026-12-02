@@ -6,15 +6,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.ReductionContract
 # The distinguisher `D`
 
 `D A` is the signing game of `ThresholdLeanXmss/Proofs/Game.lean` as a distinguisher of the
-threshold-PRF experiment.
-
-- `F` is one query `value` of the threshold-PRF experiment.
-- A share is one query `eval`, and a key handover is one query `corrupt`.
-- Each other part is the code of the scheme, namely `topTree`, `bottomOnce`, `signCodeword`,
-  `verifyWith` and `honestSignature`.
-
-`answerWith` is `Tsig.answer` with the share and the key handover as arguments. The scheme and `D`
-are two instances of it.
+threshold-PRF experiment. `F`, a share and a key handover are queries to that experiment. Each
+other part is the code of the scheme, namely `topTree`, `bottomOnce`, `signCodeword`, `verifyWith`
+and `honestSignature`.
 -/
 
 @[expose] public section
@@ -49,7 +43,8 @@ def signRound2With (hash : Hash C m) (share : Point → m Digest) (publicParam :
     if x[l].val < CHAIN_LENGTH - 1 then some <$> share (.chain .bottom e l x[l]) else pure none
   return some values
 
-/-- `Tsig.answer` with the share `Eval'` and the key handover as arguments. -/
+/-- `Tsig.answer` with the share `Eval'` and the key handover as arguments. The scheme and `D` are
+two instances of it. -/
 def answerWith (hash : Hash C m) (share : C.Party → C.Quorum → Point → Message → m Digest)
     (keys : C.Party → m (Keys C)) (st : SignerState C) :
     (request : Tsig.Request C) → m (OperatorSpec C request × SignerState C)
@@ -166,7 +161,7 @@ def checkD (x : DRun C) : OracleComp (DistinguisherSpec C) Bool := do
     pure (decide (honest ≠ some x.forgery.signature))
   pure (verified && fresh)
 
-/-- **The distinguisher `D A`.** It runs the dealer, the adversary with the operators, the
+/-- The distinguisher `D A`. It runs the dealer, the adversary with the operators, the
 verification and the check of the canonical signature. -/
 def D (A : Tsig.Adversary HashSpec C) : OracleComp (DistinguisherSpec C) Bool :=
   runD A >>= checkD
@@ -176,7 +171,7 @@ each event is a statement on the joint law of the view and of the result. -/
 def DWith (A : Tsig.Adversary HashSpec C) (event : View C → Bool → Bool) : OracleComp (DistinguisherSpec C) Bool :=
   runD A >>= fun x => event x.view <$> checkD x
 
-/-! ## Sanity -/
+/-! ## Checks -/
 
 /-- `D A` is `DWith A` with the result of `checkD` as the event. -/
 theorem D_eq_DWith (A : Tsig.Adversary HashSpec C) : D A = DWith A fun _ b => b := by

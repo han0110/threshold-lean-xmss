@@ -9,9 +9,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.ChargeCollision
 /-!
 # The two-release witness: one release under the fixed answers
 
-On the committee `C₂` with `t = 2`, quorum `{i₀, j₀}`, a release of `i₀` at a ready leaf index is share-bearing
-under the fixed answers `good` (`release_one`), and it keeps the other leaf indices of its bottom tree ready
-(`ready_after`).
+On the committee `C₂` with `t = 2` and the quorum `{i₀, j₀}`, a release of `i₀` at a ready leaf
+index is share-bearing under the fixed answers `good` (`release_one`).
+The release keeps the other leaf indices of its bottom tree ready (`ready_after`).
 -/
 
 @[expose] public section
@@ -108,7 +108,7 @@ theorem rightRun_round1R (pk : PublicKeyA) (p : C₂.Party) (e : LeafIndex) (w :
         evalR p J₀ (rnd e) m₀) w >>= fun z =>
       pure (z.1, { z.2 with r := { z.2.r with operatorLog := z.2.r.operatorLog ++ [⟨.round1 p J₀ e m₀, z.1⟩] } }) :=
     this
-  rw [if_neg hg] at h2
+  rw [ite_eq_right hg] at h2
   exact h2
 
 /-- A share of `p` at `x` in `R` under `good`, with the facts of the log. -/
@@ -128,7 +128,8 @@ theorem evalR_good (p : C₂.Party) (x : Point) (w : StagedRun.World C₂) (hlog
 /-- The opening seed of the staged signer at `e`. -/
 abbrev seedAt (w : StagedRun.World C₂) (e : LeafIndex) : Option (Option Digest) := some (some (w.signer.key.seed .bottom e))
 
-/-- **The first round 1** of `i₀` at `e`: the `opening` request, then a share of the simulator. -/
+/-- The first round 1 of `i₀` at `e` makes the `opening` request and then a share of the
+simulator. -/
 theorem round1_new (pk : PublicKeyA) (e : LeafIndex) (w : StagedRun.World C₂) (hag : w.cache.AgreesWithFn good)
     (halt : w.r.alternative = none) (hlog : LogOk i₀ j₀ m₀ w.r.log w.r.openings) (hb : w.r.bound e = none)
     (ho : w.r.openings e = none) (hs : w.signer.bound e = none) (y : Option Digest × StagedRun.World C₂)
@@ -160,7 +161,7 @@ theorem round1_new (pk : PublicKeyA) (e : LeafIndex) (w : StagedRun.World C₂) 
     (fun h => absurd h (by decide)) a ha
   exact ⟨c, next, s, hc, hstep, hlog', hs', rfl⟩
 
-/-- **The round 1 of `j₀`** after the opening at `e`: a share of the simulator. -/
+/-- The round 1 of `j₀` after the opening at `e` makes a share of the simulator. -/
 theorem round1_kept (pk : PublicKeyA) (e : LeafIndex) (w : StagedRun.World C₂) (halt : w.r.alternative = none)
     (hlog : LogOk i₀ j₀ m₀ w.r.log w.r.openings) (hb : w.r.bound e = some m₀) {sd : Option Digest}
     (ho : w.r.openings e = some sd) (y : Option Digest × StagedRun.World C₂)
@@ -214,8 +215,8 @@ theorem ofFnInOrder_good {inv : StagedRun.World C₂ → Prop} {α : Type} {n : 
 
 /-! ## The frame of one release -/
 
-/-- A share of the simulator at `x` changes the table only at inputs of `x`, keeps the master key, and adds
-at most `x` to `completed`. -/
+/-- A share of the simulator at `x` changes the table only at inputs of `x`. It keeps the master
+key and adds at most `x` to `completed`. -/
 theorem eval_frame (v : Point → Option Digest) (p : C₂.Party) (J : C₂.Quorum) (x : Point) (ec : Message)
     (s : SimulatorState C₂) (hinj : Function.Injective s.master.seeds) (z : Digest × SimulatorState C₂)
     (hz : z ∈ support (simRun v ((simulator C₂).eval p J x ec) s)) :
@@ -266,7 +267,7 @@ theorem keep_fields {e : LeafIndex} {w w' : StagedRun.World C₂} (hsim : w'.r.s
   obtain ⟨a, b, c, d⟩ := hother e' he
   exact ⟨a, b, c, d, fun ec => by rw [hlog]⟩
 
-/-- **A share of the simulator in `R`** at a point that is no randomizer point of another leaf index. -/
+/-- A share of the simulator in `R` at a point that is no randomizer point of another leaf index. -/
 theorem keep_sim {e : LeafIndex} {w w' : StagedRun.World C₂} {v : Point → Option Digest} {p : C₂.Party}
     {x : Point} {next : Log C₂} {s : Digest × SimulatorState C₂} (hinj : Function.Injective w.r.sim.master.seeds)
     (hx : ∀ e', e' ≠ e → x ≠ rnd e') (hst : w.r.log.step true (.eval p J₀ x m₀) = some next)
@@ -281,10 +282,10 @@ theorem keep_sim {e : LeafIndex} {w w' : StagedRun.World C₂} {v : Point → Op
   · rcases hc y (by rwa [hsim] at hy) with rfl | h
     · exact .inr hx
     · exact .inl h
-  · rw [hlog, hq, if_neg (fun h => hx e' he h.1.symm)]
+  · rw [hlog, hq, ite_eq_right (fun h => hx e' he h.1.symm)]
 
-/-- The loop of the shares at the selected positions under `good`: the share at chain 0 exists, and the
-loop keeps the log facts and the frame of the release at `e`. -/
+/-- In the loop of the shares at the selected positions under `good`, the share at chain 0 exists.
+The loop keeps the log facts and the frame of the release at `e`. -/
 theorem loop_good (e : LeafIndex) (w : StagedRun.World C₂) (hlog : LogOk i₀ j₀ m₀ w.r.log w.r.openings)
     (hinj : Function.Injective w.r.sim.master.seeds) (y : Vector (Option Digest) V × StagedRun.World C₂)
     (hy : y ∈ support (rightRun good (HashSig.ofFnInOrder V fun l =>
@@ -305,8 +306,8 @@ theorem loop_good (e : LeafIndex) (w : StagedRun.World C₂) (hlog : LogOk i₀ 
     ⟨hlog, keep_fields rfl rfl rfl (fun _ _ => ⟨rfl, rfl, rfl, rfl⟩) fun _ _ h => h, rfl⟩ y hy
   exact ⟨h.2 ⟨0, by decide⟩ x₀_zero, h.1⟩
 
-/-- **The tail of a round 2** under `good`: the commitment check passes, the combined seed is the seed of
-`opening`, the search succeeds at its first trial, and the share at chain 0 exists. -/
+/-- In the tail of a round 2 under `good`, the commitment check passes, and the combined seed is
+the seed of `opening`. The search succeeds at its first trial, and the share at chain 0 exists. -/
 theorem tail_good (pk : PublicKeyA) (tree : Tsig.BottomTree) (e : LeafIndex) (parts : C₂.Party → Digest)
     (own : Digest) (w : StagedRun.World C₂) (hag : w.cache.AgreesWithFn good)
     (hlog : LogOk i₀ j₀ m₀ w.r.log w.r.openings) (hb : w.r.bound e = some m₀) (hsb : w.signer.bound e = some m₀)
@@ -319,10 +320,10 @@ theorem tail_good (pk : PublicKeyA) (tree : Tsig.BottomTree) (e : LeafIndex) (pa
   obtain ⟨c₁, hcm, hc₁⟩ := Round2Proof.rightRun_commitmentR good pk.publicKey.publicParam e
     (Tsig.combine J₀ (Function.update parts i₀ own)) w hag
   simp only [Round2Proof.rightTail, rightRun_bind, hcm, pure_bind, commitment_good, htree, ne_eq, not_true_eq_false,
-    if_false] at hz
+    ite_false] at hz
   rw [rightRun_askOpening_kept good { w with cache := c₁ } ho, pure_bind] at hz
   dsimp only at hz
-  rw [hc, if_neg (not_not.2 rfl), rightRun_bind] at hz
+  rw [hc, ite_eq_right (not_not.2 rfl), rightRun_bind] at hz
   obtain ⟨r, hr⟩ := search_good w.signer e m₀
   obtain ⟨c₂, hfd, -⟩ := Round2Proof.rightRun_askFind_new good { w with cache := c₁ } hc₁ hf hb hsb
   rw [hfd, pure_bind, hr] at hz
@@ -347,8 +348,9 @@ theorem tree_bound (w : StagedRun.World C₂) (b : Fin (2 ^ LAYER_HEIGHT)) :
   simp only [StagedTreeProof.requestValue, LeanXmssStaged.answerA, evalWithAnswerFn_bind]
   split <;> simp
 
-/-- **The round 2 of `i₀`** under `good`, with a tree that has the commitment of `good` at `e` and a share
-that combines to the seed of `opening`: the operator log ends with a share-bearing round 2. -/
+/-- After the round 2 of `i₀` under `good`, the operator log ends with a share-bearing round 2.
+The premises are a tree with the commitment of `good` at `e` and a share that combines to the seed
+of `opening`. -/
 theorem round2_good (pk : PublicKeyA) (e : LeafIndex) (part : Option Digest) (w : StagedRun.World C₂)
     (hag : w.cache.AgreesWithFn good) (halt : w.r.alternative = none) (hlog : LogOk i₀ j₀ m₀ w.r.log w.r.openings)
     (hb : w.r.bound e = some m₀) (hsb : w.signer.bound e = some m₀) (hf : w.r.finds e = none) {sd : Digest}
@@ -371,7 +373,7 @@ theorem round2_good (pk : PublicKeyA) (e : LeafIndex) (part : Option Digest) (w 
         Round2Proof.rightTail pk tree i₀ J₀ e m₀ (fun _ => part.getD ⟨0, 0⟩) own) w >>= fun z =>
       pure (z.1, { z.2 with r := { z.2.r with operatorLog :=
         z.2.r.operatorLog ++ [⟨.round2 i₀ J₀ e m₀ fun _ => part.getD ⟨0, 0⟩, z.1⟩] } }) := this
-  rw [if_neg (by simp [hlog.corrupt, hb]; decide)] at h2
+  rw [ite_eq_right (by simp [hlog.corrupt, hb]; decide)] at h2
   rw [h2, mem_support_bind_iff] at hz
   obtain ⟨a, ha, hz⟩ := hz
   rw [mem_support_pure_iff] at hz
@@ -400,7 +402,7 @@ theorem round2_good (pk : PublicKeyA) (e : LeafIndex) (part : Option Digest) (w 
       refine ⟨_, _, _, rfl, fun k => ?_, hc', rfl, rfl, rfl, rfl, rfl, tree_bound w _,
         by simp only [Function.update_self]; rfl,
         keep_fields rfl rfl rfl (fun e' _ => ⟨rfl, rfl, rfl, congrFun (tree_bound w _) e'⟩) fun b t' h => ?_⟩
-      · simp [StagedTreeProof.treeAnswer, hcomm]
+      · simp [hcomm]
       · have hb' : b ≠ Tsig.treeOf e := by rintro rfl; rw [hnone] at h; cases h
         simpa [Function.update_of_ne hb'] using h
     · rw [StagedTreeProof.rightRun_treeR_saved good pk _ w _ hkept, mem_support_pure_iff] at ht
@@ -424,14 +426,15 @@ theorem round2_good (pk : PublicKeyA) (e : LeafIndex) (part : Option Digest) (w 
     (by rw [show s.2.master = w.r.sim.master from (hk₂.master.trans (hsim ▸ rfl))]; exact hinj) _ ha
   exact ⟨hres, hk₁.trans (hk₂.trans hk₃), hl₃, tree, ts, by rw [ht₃]; exact htw, hc₁⟩
 
-/-- The share facts of the log at the randomizer point of `e` after the shares of `i₀`, then `j₀`. -/
+/-- The share facts of the log at the randomizer point of `e` after the shares of `i₀`, then
+`j₀`. -/
 theorem queried_step {log next : Log C₂} {p : C₂.Party} {e : LeafIndex}
     (h : log.step true (.eval p J₀ (rnd e) m₀) = some next) (ec : Message) :
     next.queried (rnd e) ec = if ec = m₀ then insert p (log.queried (rnd e) m₀) else log.queried (rnd e) ec := by
   rw [(step_eval_some h).2.2.1]
   simp
 
-/-- **The combination at one release**, with the three logs and the reads of `R` stated. -/
+/-- The combination at one release, with the three logs and the reads of `R` stated. -/
 theorem release_combine {w : StagedRun.World C₂} {pk : PublicKeyA} {e : LeafIndex} (hw : Ready pk e w)
     {next₁ next₂ next₃ : Log C₂} {o₁ o₂ o₃ : LeafIndex → Option (Option Digest)} {sd : Digest}
     {s₁ s₂ s₃ : Digest × SimulatorState C₂}
@@ -445,19 +448,19 @@ theorem release_combine {w : StagedRun.World C₂} {pk : PublicKeyA} {e : LeafIn
   have hq₁ : ∀ ec, next₁.queried (rnd e) ec ⊆ {i₀} := fun ec => by
     rw [queried_step hst₁]; split <;> simp [hw.fresh]
   have hi₂ : i₀ ∈ next₂.queried (rnd e) m₀ := by
-    rw [queried_step hst₂, if_pos rfl, queried_step hst₁, if_pos rfl]; simp
-  have hj₂ : j₀ ∈ next₂.queried (rnd e) m₀ := by rw [queried_step hst₂, if_pos rfl]; simp
+    rw [queried_step hst₂, ite_eq_left rfl, queried_step hst₁, ite_eq_left rfl]; simp
+  have hj₂ : j₀ ∈ next₂.queried (rnd e) m₀ := by rw [queried_step hst₂, ite_eq_left rfl]; simp
   have hex : ∀ {next : Log C₂}, i₀ ∈ next.queried (rnd e) m₀ → j₀ ∈ next.queried (rnd e) m₀ → next.Exposed (rnd e) :=
     fun hi hj => exposed_of_mem rfl (by decide) hi hj
   have h₁ : readsOf next₁ o₁ (rnd e) = none :=
-    if_neg (hlog₁.not_exposed rfl fun ec hj => absurd (Finset.mem_singleton.mp (hq₁ ec hj)) (by decide))
+    ite_eq_right (hlog₁.not_exposed rfl fun ec hj => absurd (Finset.mem_singleton.mp (hq₁ ec hj)) (by decide))
   have h₂ : readsOf next₂ o₂ (rnd e) = some sd := by simp [readsOf, hex hi₂ hj₂, ho₂]
   have h₃ : readsOf next₃ o₃ (rnd e) = some (((o₃ e).getD none).getD ⟨0, 0⟩) := by
-    rw [readsOf, if_pos (hex (by rw [queried_step hst₃, if_pos rfl]; simp [hi₂])
-      (by rw [queried_step hst₃, if_pos rfl]; simp [hj₂]))]
+    rw [readsOf, ite_eq_left (hex (by rw [queried_step hst₃, ite_eq_left rfl]; simp [hi₂])
+      (by rw [queried_step hst₃, ite_eq_left rfl]; simp [hj₂]))]
   exact combine_release J₀_mem (by decide) T₀_not_mem h₁ h₂ h₃ w.r.sim hw.seeds hw.table hw.completed hs₁ hs₂ hs₃
 
-/-- **One release from a ready world** is share-bearing. -/
+/-- One release from a ready world is share-bearing. -/
 theorem release_one (pk : PublicKeyA) (e : LeafIndex) (w : StagedRun.World C₂) (hw : Ready pk e w)
     (z : Option (Vector (Option Digest) V) × StagedRun.World C₂)
     (hz : z ∈ support (rightRun good (simulateQ (ownR (C := C₂) + operatorR (C := C₂) pk)
@@ -496,8 +499,8 @@ theorem release_one (pk : PublicKeyA) (e : LeafIndex) (w : StagedRun.World C₂)
       exact keep_sim hinj₁ hx hst₂ hs₂ rfl rfl rfl (Function.update_eq_self_iff.mpr (by simp)) rfl rfl rfl rfl),
     hr.2.2⟩
 
-/-- **The frame of one release.** After the release at `e`, the world is ready at each other leaf index `e'`
-of the same bottom tree that was ready before. -/
+/-- After the release at `e`, the world is ready at each other leaf index `e'` of the same bottom
+tree that was ready before. -/
 theorem ready_after (pk : PublicKeyA) {e e' : LeafIndex} (he : e' ≠ e) (ht : Tsig.treeOf e' = Tsig.treeOf e)
     (w : StagedRun.World C₂) (hw : Ready pk e w) (hw' : Ready pk e' w)
     (z : Option (Vector (Option Digest) V) × StagedRun.World C₂)

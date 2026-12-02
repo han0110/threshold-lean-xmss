@@ -12,8 +12,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.MarkedCutsRound2
 `BottomContract (hopInduction C)` compares `bottomMonitored b` with `treeR pk b`.
 
 - A saved tree gives the saved result on the two sides (`bottom_saved`).
-- After a bare `treeR`, the facts of the staged side hold again (`inner_treeR`), by the step of the pending-query induction
-  `treeR_inv`, the step of the saved searches `findsAll_tree` and `keyFamily_run`.
+- After a bare `treeR`, the facts of the staged side hold again (`inner_treeR`). The proof uses
+  the step `treeR_inv` of the pending-query induction, the step `findsAll_tree` of the saved
+  searches and `keyFamily_run`.
 -/
 
 @[expose] public section
@@ -50,7 +51,7 @@ theorem rightRun_treeR_saved (answers : Answers) (pk : PublicKeyA) (b : Fin (2 ^
     rightRun answers (treeR pk b) w = pure (kept, w) := by
   simp [treeR, h, rightRun, answersRun]
 
-/-- **A saved tree** gives the saved optional result on the two sides, also after an eviction from
+/-- A saved tree gives the saved optional result on the two sides, also after an eviction from
 the cache of the staged signer, since `treeR` reads only its own slot. -/
 theorem bottom_saved {d : PendingInduction C} {answers : Answers} {pk : PublicKeyA} {b : Fin (2 ^ LAYER_HEIGHT)}
     {s : LeftWorld C} {w : StagedRun.World C} (hrel : Rel d answers pk s w) (kept : Option (BottomTree × Digest))
@@ -73,8 +74,9 @@ theorem leftRun_agrees {answers : Answers} {α : Type} (m : MonitorM C α) {s : 
   obtain ⟨y, hy, rfl⟩ := hz
   exact (answersSupport answers _ _ s.cache hs y hy).2
 
-/-- **The staged side after a bare `treeR`.** The facts of the staged side and the invariant of the pending-query induction
-hold again. Only the slot of the tree changes in the state of `R`, and the key of the signer stays. -/
+/-- After a bare `treeR`, the facts of the staged side and the invariant of the pending-query
+induction hold again. Only the slot of the tree changes in the state of `R`, and the key of the
+signer stays the same. -/
 theorem inner_treeR {answers : Answers} {pk : PublicKeyA} {b : Fin (2 ^ LAYER_HEIGHT)} {w : StagedRun.World C}
     (hin : Inner answers pk .idle w.r.log w)
     (hinv : (hopInduction C).Inv pk .idle w.r.log ⟨false, w.r, w.signer, w.log, w.cache⟩)

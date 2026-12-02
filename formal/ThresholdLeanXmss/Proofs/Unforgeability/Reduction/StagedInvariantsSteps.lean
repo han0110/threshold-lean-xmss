@@ -294,7 +294,7 @@ theorem keeps_answerR (request : Tsig.Request C) : Triple I (answerR pk request 
   | round1 i J e m => exact keeps_round1 hob i J e m
   | round2 i J e m parts => exact keeps_round2 hob i J e m parts
 
-/-- **Each answer of `R` keeps an invariant with the obligations.** -/
+/-- Each answer of `R` keeps an invariant with the obligations. -/
 theorem keeps_handler (t : (unifSpec + HashSpec + Tsig.OperatorSpec C).Domain) :
     Triple I ((ownR (C := C) + operatorR (C := C) pk) t) fun _ => I := by
   rcases t with (n | input) | request

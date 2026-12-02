@@ -6,17 +6,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedCouplingSt
 /-!
 # The start of the staged hop
 
-The key generation of the two sides on the common completion.
-
-- `StartCore` is the coupling of the two starts on one key and one state of the simulator, with
-  `SharedAt` and `Synced`. Its content is `StartTop`, the equal visible top tree and `P`.
-- `StartInner` has the facts of the staged side at the start. `start_of_rightStart` proves that a start
-  under the answers is a `Start` of the pending-query induction, so `start_pending` gives the invariant of the pending-query induction.
-- `startContract_of_parts` proves `StartContract d` from the two.
-
-The staged key generation asks the commitment input of each leaf index. Under the answers this adds
-entries to the record of the right side and changes no law. `completionLift` has the argument for
-the random oracle.
+The key generation of the two sides on the common completion. The staged key generation asks the
+commitment input of each leaf index. Under the answers this adds entries to the record of the right
+side and changes no law. `completionLift` has the argument for the random oracle.
 -/
 
 @[expose] public section
@@ -40,10 +32,10 @@ variable {C : Committee} {d : PendingInduction C}
 
 /-! ## The parts of the start -/
 
-/-- **The visible top tree.** Under the answers, `P` of the staged public key is `P` of the ideal key,
-and the top tree of the dealer of `D` on that key is the top tree of the staged public key. The run
-reads `f` at the starts and the seeds of the top keys, so it keeps the state of the ideal experiment.
-The record before the run agrees with the answers. -/
+/-- Under the answers, `P` of the staged public key is `P` of the ideal key, and the visible top
+tree of the dealer of `D` on that key is the top tree of the staged public key. The run reads `f`
+at the starts and the seeds of the top keys, so it keeps the state of the ideal experiment. The
+record before the run agrees with the answers. -/
 def StartTop (C : Committee) : Prop :=
   ∀ (answers : Answers) (key : IdealKey) (pk : PublicKeyA) (initial : StateA) (rest : Point → BitVec 128)
     (sim : SimulatorState C) (cache : HashSpec.QueryCache),
@@ -53,18 +45,20 @@ def StartTop (C : Committee) : Prop :=
             (Tsig.topTree (hashD C) key.publicParam (valueSeeds C))).run (Log.empty, ⟨key, fun _ => none, rest⟩, sim)) cache),
           z.1.1 = ⟨pk.topChainEnds, pk.publicKey.root⟩ ∧ z.1.2 = (Log.empty, ⟨key, fun _ => none, rest⟩, sim)
 
-/-- **The key generation on the common completion.** The two starts have one key and one state of the
-simulator, and they give `SharedAt` and `Synced`. So the public outputs of the two sides are equal. -/
+/-- The key generation on the common completion. The two starts have one key and one state of the
+simulator, and they give `SharedAt` and `Synced`. So the public outputs of the two sides are equal.
+Its content is `StartTop`, the equal visible top tree and `P`. -/
 def StartCore (C : Committee) : Prop :=
   ∀ answers : Answers, RelTriple (leftStart (C := C) answers) (rightStart answers) fun a b =>
     SharedAt answers b.1 a b.2 ∧ Synced a b.2
 
-/-- **The facts of the staged side at the start**, from the start facts of the staged invariants, the replay facts and the pending-query induction. -/
+/-- The facts of the staged side at the start, from the start facts of the staged invariants, the
+replay facts and the pending-query induction. -/
 def StartInner (d : PendingInduction C) : Prop :=
   ∀ answers : Answers, ∀ z ∈ support (rightStart (C := C) answers),
     Inner answers z.1 .idle z.2.r.log z.2 ∧ d.Inv z.1 .idle z.2.r.log ⟨false, z.2.r, z.2.signer, z.2.log, z.2.cache⟩
 
-/-- The two parts give the start contract. -/
+/-- The two parts `StartCore` and `StartInner` give the start contract. -/
 theorem startContract_of_parts (hcore : StartCore C) (hinner : StartInner d) : StartContract d := by
   intro answers
   refine relTriple_post_mono (relTriple_and_support (hcore answers)) fun a b hab => ?_
@@ -93,7 +87,8 @@ theorem start_pending (d : PendingInduction C) (answers : Answers) (z : PublicKe
   rw [hsim] at hstart ⊢
   exact d.start _ _ hstart
 
-/-- **The replay facts at the start**, namely the start facts of the staged invariants and the replay facts and export (b) of the replay facts. -/
+/-- The replay facts at the start, namely the start facts of the staged invariants, the replay
+facts and the key family of the first state of the staged signer. -/
 def StartReplay (C : Committee) : Prop :=
   ∀ answers : Answers, ∀ z ∈ support (rightStart (C := C) answers),
     StagedRun.LogInv z.1 z.2 ∧ ReplayFacts.Replay z.2 ∧

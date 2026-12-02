@@ -193,7 +193,7 @@ theorem node_run_of_build (c : QueryCache HashSpec) {α : Type}
   rw [simulateQ_map]
   rfl
 
-/-- **The top path of a replayed top build** is the replayed path of the model. -/
+/-- The top path of a replayed top build is the replayed path of the model. -/
 theorem path_top_model (key : IdealKey) {small c : QueryCache HashSpec} (hle : small ≤ c)
     (top : EthLib.Cryptography.Merkle.Built Xmss.Digest)
     (htop : Resolves c (Xmss.build Xmss.Unforgeability.H key.publicParam
@@ -246,15 +246,15 @@ noncomputable def viewOfRun (key : IdealKey)
 -- The view replays the model key generation in the warm cache and keeps the cache of the replay.
 -- Its chain starts and its parameter are those of the ideal key.
 -- The top base of key `b` is the answer of the warm cache at the top base input of the source.
-/-- **The view of a start**: the model key generation replayed in the warm cache. -/
+/-- The view of a start: the model key generation replayed in the warm cache. -/
 noncomputable def viewOf (x : Input) : View :=
   viewOfRun x.1.2.key (replayRun x.2 (replayKeygen x.1.2.key x.2))
 
-/-- **The canonical start law**: the run of `WarmKeys` with its view. -/
+/-- The canonical start law: the run of `WarmKeys` with its view. -/
 noncomputable def startLaw : StartLaw :=
   (fun x => (x, viewOf x)) <$> (simulateQ HashSpec.romImpl WarmKeys).run ∅
 
-/-- **The left marginal of the start law** is the run of `WarmKeys`. -/
+/-- The left marginal of the start law is the run of `WarmKeys`. -/
 theorem startLaw_left :
     (Prod.fst <$> startLaw) =ᵈ ((simulateQ HashSpec.romImpl WarmKeys).run ∅) := by
   unfold startLaw
@@ -283,7 +283,7 @@ theorem viewOfRun_table_inl (key : IdealKey)
   rw [Concrete.CacheReplay.eval_replayHash_chainWalk]
   rfl
 
-/-- **Each result of `WarmKeys` has the source relation with its view.** -/
+/-- Each result of `WarmKeys` has the source relation with its view. -/
 theorem sourceAt_viewOf (x : Input)
     (hx : x ∈ support ((simulateQ HashSpec.romImpl WarmKeys).run ∅)) :
     SourceAt (viewOf x) x.1.1 x.1.2 x.1.2 x.2 [] := by
@@ -387,7 +387,7 @@ theorem sourceAt_viewOf (x : Input)
         simp only [Vector.getElem_ofFn]
         exact (eval_replay_of_res (keygen_chain hRres _ i chainEndpointDigit) hRle hwalk).symm
 
-/-- **`hsource` holds for the start law.** -/
+/-- Each start of the start law has the source relation, with the empty log. -/
 theorem startLaw_source :
     ∀ z ∈ support startLaw, SourceAt z.2 z.1.1.1 z.1.1.2 z.1.1.2 z.1.2 [] := by
   intro z hz
@@ -404,7 +404,7 @@ theorem startLaw_right_eq :
   unfold startLaw
   rw [Functor.map_map]
 
-/-- **The view of a run of `WarmKeys` has the law of the model key generation.** -/
+/-- The view of a run of `WarmKeys` has the law of the model key generation. -/
 def ViewLaw : Prop :=
   (viewOf <$> (simulateQ HashSpec.romImpl WarmKeys).run ∅) =ᵈ actualGlobalChainKeygen
 
@@ -414,7 +414,7 @@ theorem startLaw_right (h : ViewLaw) :
   rw [startLaw_right_eq]
   exact h.trans evalDist_actualGlobalChainKeygen_eq_trajectoryProgrammed
 
-/-- **The start law gives `Starts`**, with `ViewLaw`. -/
+/-- The start law gives `Starts`, with `ViewLaw`. -/
 theorem starts_startLaw (h : ViewLaw) : Starts startLaw :=
   starts_of_source startLaw startLaw_left (startLaw_right h) startLaw_source
 

@@ -30,7 +30,7 @@ open LeanXmssStaged
 
 /-! ## The split of a win -/
 
-/-- **A win of the traced game is a signature or an opening.**
+/-- A win of the traced game is a signature or an opening.
 
 The reason is that `verifyA` rejects each `tree` and each `found`. -/
 theorem signature_or_opening_of_win (a : AdvD) (run : LaneRun) (hrun : run ∈ support (laneRun a))
@@ -48,7 +48,7 @@ theorem signature_or_opening_of_win (a : AdvD) (run : LaneRun) (hrun : run ∈ s
   subst hwon'
   exact Bool.false_ne_true hwon
 
-/-- **A win of the instrumented run splits into four cases.**
+/-- A win of the instrumented run splits into four cases.
 
 They are the first lane, a hidden seed guess, a winning opening at the true seed, or a fresh event.
 -/
@@ -74,7 +74,7 @@ theorem winSplits_freshEvent : WinSplits FreshEvent := by
 
 /-! ## The joint target -/
 
-/-- **The aligned coupling of the middle experiment with the joint experiment.**
+/-- The aligned coupling of the middle experiment with the joint experiment.
 
 On each pair, the enforced joint trace has a hit, or the good case of the post holds. -/
 def JointProgramAligned : Prop :=
@@ -90,9 +90,10 @@ def JointProgramAligned : Prop :=
           (MiddleSeedGuess y.2.1 →
             CombinedHit w.1 (enforceHazardTrace (q + 172 + 290 + 1) w.2.2))))
 
-/-- **The joint target from the aligned coupling.** The win split and the joint fuel are proved.
+/-- The joint target follows from the aligned coupling alone.
 
-The fresh bound `(q + 172) / 2^128` is also proved. -/
+The win split, the joint fuel and the fresh bound `(q + 172) / 2^128` need no other hypothesis.
+The fresh bound takes the own-query bound and `q < 2^127` from the target. -/
 theorem targetJoint_of_jointProgramAligned (haligned : JointProgramAligned) : TargetJoint :=
   targetJoint_of_alignedCoupling jointProgram FreshEvent winSplits_freshEvent
     jointProgram_hazardCount_le haligned fun q a hbounded hq =>

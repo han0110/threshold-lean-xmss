@@ -47,7 +47,7 @@ noncomputable def idealWordKeygen (key : IdealKey) (topWords : TopIndex → Hash
   Concrete.honestKeygen (idealParameter key) (idealSecret key) (idealTopSecret key)
     fun b _ => pure (topBaseOfWords topWords b)
 
-/-- **The start of the model with words.** -/
+/-- The start of the model with words. -/
 noncomputable def wordStartLaw : ProbComp RightStart := do
   let p ← $ᵗ BitVec 128
   let starts ← $ᵗ StartTable
@@ -93,8 +93,8 @@ noncomputable def commitmentWordsOf (key : IdealKey) (c : QueryCache HashSpec) :
     Fin UInt32.size → HashOutput :=
   fun e => (c (commitmentInputs key.publicParam key e)).getD 0
 
-/-- **Part 1, the marks of a warm cache.** The marks of each warm run are those of the public start
-of its view, its seeds and its words. -/
+/-- Part 1 gives the marks of a warm cache. The marks of each warm run are those of the public
+start of its view, its seeds and its words. -/
 def SourceMarksOfWords : Prop :=
   ∀ (p : BitVec 128) (starts : StartTable) (seeds : SeedTable),
     ∀ w ∈ support (warmRun (keyOf p starts seeds)),
@@ -105,7 +105,7 @@ def SourceMarksOfWords : Prop :=
           seeds (topWordsOf (keyOf p starts seeds) w.2)
           (commitmentWordsOf (keyOf p starts seeds) w.2))
 
-/-- **Part 2, the words of a warm cache.** The replay and the words of a warm cache have the law of
+/-- Part 2 is the law of the words of a warm cache. The replay and these words have the law of
 uniform words and the model key generation. Its top bases are the first halves of the top words. -/
 def SourceWordsLaw : Prop :=
   ∀ key ∈ support sampleIdealKey,
@@ -117,8 +117,8 @@ def SourceWordsLaw : Prop :=
         let run ← (simulateQ randomOracle (idealWordKeygen key topWords)).run ∅
         pure (run, topWords, commitmentWords))
 
-/-- **Part 3, the model with words.** The view, the seeds and the words of the start of the model
-with words have the law of those of the public start. -/
+/-- Part 3 compares the model with words and the public start. The view, the seeds and the words
+of the start of the model with words have the law of those of the public start. -/
 def ModelWordsLaw : Prop :=
   (startWords <$> wordStartLaw) =ᵈ (startWords <$> rightStartLaw)
 
@@ -132,7 +132,7 @@ theorem evalDist_map_congr_of_support {α β : Type} (x : ProbComp α) (f g : α
     .of_eq (by rw [Function.comp_apply, Function.comp_apply, h a ha])
 
 -- The warm run stays a variable, so no linter reduces a statement about its support.
-/-- Parts 1 and 2 at one key and its seeds. -/
+/-- Parts 1 and 2 give the law of the marks of the source at one key and its seeds. -/
 theorem markedAtKey_of_parts (key : IdealKey) (seeds : SeedTable)
     (warm : ProbComp ((PublicKeyA × StateA) × QueryCache HashSpec))
     (hmarks : ∀ w ∈ support warm, markedSource (wrapKeys w.1, w.2) =
@@ -181,7 +181,7 @@ theorem sourceMarked_of_parts (hmarks : SourceMarksOfWords) (hwords : SourceWord
   exact markedAtKey_of_parts (keyOf p starts seeds) seeds (warmRun (keyOf p starts seeds))
     (hmarks p starts seeds) (hwords (keyOf p starts seeds) (keyOf_mem_support p starts seeds))
 
-/-- **The three parts give the marked start of the run of `WarmKeys`.** -/
+/-- The three parts give the marked start of the run of `WarmKeys`. -/
 theorem markedStart_of_parts (hmarks : SourceMarksOfWords) (hwords : SourceWordsLaw)
     (hmodel : ModelWordsLaw) :
     MarkedStart ((simulateQ HashSpec.romImpl WarmKeys).run ∅) viewOf := by

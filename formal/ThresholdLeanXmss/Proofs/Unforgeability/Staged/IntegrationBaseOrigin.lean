@@ -168,7 +168,7 @@ theorem noBase_signFrom (st : StateA) (e' : LeafIndex) (found : Option Found) :
     dsimp only
     split <;> exact isQueryBoundP_pure _ _ _
 
-/-- **A request that binds no message at `e` calls no bottom base of `e`.** -/
+/-- A request that binds no message at `e` calls no bottom base of `e`. -/
 theorem noBase_answerEager (st : StateE) (q : RequestA)
     (hq : ∀ m, q ≠ .opening e m ∧ q ≠ .sign e m) :
     IsQueryBoundP (answerEager Unforgeability.H st q : OracleComp XmssSecurity.HashSpec _)
@@ -264,8 +264,8 @@ theorem bindWith_state (st : StateE) (e : Xmss.LeafIndex) (m : Xmss.Message) (ne
     obtain ⟨_, -, rfl⟩ := h
     exact ⟨rfl, by simp [StateA.bind], fun e' he' => by simp [StateA.bind, he']⟩
 
-/-- **A request keeps the key. A leaf index that is unbound after it was unbound before, and the
-request binds no message at it.** -/
+/-- A request keeps the key. A leaf index that is unbound after it was unbound before, and the
+request binds no message at it. -/
 theorem answerEager_unbound (st : StateE) (q : RequestA) (y : Option AnswerA × StateE)
     (hy : y ∈ support (answerEager H st q : OracleComp HashSpec _)) :
     y.2.key = st.key ∧ ∀ e, y.2.bound e = none →
@@ -331,7 +331,7 @@ theorem BaseOrigin.append {key : IdealKey} {bound : Xmss.LeafIndex → Option Xm
   obtain ⟨output, hmem⟩ := h e suffix hnone hc
   exact ⟨output, List.mem_append_left _ hmem⟩
 
-/-- **One request of the eager signer keeps the origin.** It needs no premise on `P`. -/
+/-- One request of the eager signer keeps the origin. It needs no premise on `P`. -/
 theorem baseOrigin_request (st : StateE) (c : QueryCache HashSpec) (trace : List Event)
     (q : RequestA) (horigin : BaseOrigin st.key st.bound c trace)
     (x : (Option AnswerA × StateE) × QueryCache HashSpec)
@@ -355,7 +355,7 @@ theorem baseOrigin_request (st : StateE) (c : QueryCache HashSpec) (trace : List
       exact ⟨_, _, rfl⟩
   exact cache_eq_none_of_mem_support_run_romImpl hb (fun u hu => by cases hu; exact hc) hx _ rfl
 
-/-- **One request keeps `OpenedBound`.** An answered opening binds its leaf index. -/
+/-- One request keeps `OpenedBound`. An answered opening binds its leaf index. -/
 theorem openedBound_request (st : StateE) (q : RequestA) (y : Option AnswerA × StateE)
     (hy : y ∈ support (answerEager H st q : OracleComp HashSpec _)) (trace : List Event)
     (h : OpenedBound st.bound trace) : OpenedBound y.2.bound (trace ++ [Event.request q y.1]) := by
@@ -366,7 +366,7 @@ theorem openedBound_request (st : StateE) (q : RequestA) (y : Option AnswerA × 
   · simp only [List.mem_singleton, Event.request.injEq] at hmem
     exact (hq m).1 hmem.1.symm
 
-/-- **An own call of the adversary keeps the origin.** A coin keeps the cache. A hash call adds its
+/-- An own call of the adversary keeps the origin. A coin keeps the cache. A hash call adds its
 input with its answer to the trace. -/
 theorem baseOrigin_ownCall {key : IdealKey} {bound : Xmss.LeafIndex → Option Xmss.Message}
     {c : QueryCache HashSpec} {trace : List Event} (horigin : BaseOrigin key bound c trace)
@@ -397,7 +397,7 @@ theorem OpenedBound.ownCall {bound : Xmss.LeafIndex → Option Xmss.Message} {tr
 
 /-! ## The start -/
 
-/-- **Key generation and the warm start call no bottom base.** -/
+/-- Key generation and the warm start call no bottom base. -/
 theorem warmKeys_noBase (e : UInt32) :
     IsQueryBoundP WarmKeys (fun t : OracleWorld.Domain => ∃ x, t = .inr x ∧
         BottomBaseAt e x) 0 := by
@@ -419,14 +419,14 @@ theorem warmKeys_noBase (e : UInt32) :
     fun ks => isQueryBoundP_bind_zero _ _ (ofFnInOrder_isQueryBoundP_zero _ _ fun b =>
       hhash _ (noBase_answerEager e _ _ fun _ => ⟨nofun, nofun⟩)) fun _ => isQueryBoundP_pure _ _ _
 
-/-- **The warm start has the origin with each trace**, since its cache has no bottom base. -/
+/-- The warm start has the origin with each trace, since its cache has no bottom base. -/
 theorem baseOrigin_warmKeys (z : (PublicKeyA × StateE) × QueryCache HashSpec)
     (hz : z ∈ support ((simulateQ HashSpec.romImpl WarmKeys).run ∅)) (trace : List Event) :
     BaseOrigin z.1.2.key z.1.2.bound z.2 trace := fun e _ _ hcached =>
   absurd (cache_eq_none_of_mem_support_run_romImpl (warmKeys_noBase e) (fun _ _ => rfl) hz _
     ⟨_, rfl, _, _, rfl⟩) hcached
 
-/-- **The start of each start law with the left marginal of `Starts` has both invariants.** -/
+/-- The start of each start law with the left marginal of `Starts` has both invariants. -/
 theorem prefixInvariants_start (j : StartLaw)
     (hj : (Prod.fst <$> j) =ᵈ ((simulateQ HashSpec.romImpl WarmKeys).run ∅))
     (z : Input × View) (hz : z ∈ support j) :

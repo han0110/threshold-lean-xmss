@@ -61,7 +61,8 @@ variable {C : Committee}
 
 /-! ## The keys -/
 
-/-- `msk` of `KeyGen'` of PRAWNS, Section 5.1, namely one seed for each term and one key for each pair. -/
+/-- `msk` of `KeyGen'` of PRAWNS, Section 5.1, namely one seed for each term and one key for each
+pair. -/
 structure MasterKey (C : Committee) where
   seeds : C.Term → Seed
   pairKeys : C.Pair → Seed
@@ -284,12 +285,14 @@ def readHash (input : HashInput) : SimulatorM C HashOutput := do
 def simulatorHash : Hash C (SimulatorM C) :=
   Hash.ofBytes (fun _ => pure ⟨0, 0, 0, 0⟩) fun input => digestEquiv <$> readHash (listEquivByteArray.symm input)
 
-/-- The oracle answer with the bytes of `value` as its first 16 bytes and with the last 16 bytes of `rest`. -/
+/-- The oracle answer with the bytes of `value` as its first 16 bytes and with the last 16 bytes of
+`rest`. -/
 def programmed (value : Digest) (rest : HashOutput) : HashOutput :=
   digestEquiv.symm (Vector.ofFn fun k : Fin 32 => if h : k.val < 16 then value.bytes[k.val] else (digestEquiv rest)[k.val])
 
 /-- The table gets `f(x) = value`. The first term of `x` with no hash value in the table gets the
-value that makes the sum of all terms equal to `value`. Each other term gets its hash value first. -/
+value that makes the sum of all terms equal to `value`. Each other term gets its hash value
+first. -/
 def complete (x : Point) (value : Digest) : SimulatorM C Unit := do
   let st ← get
   if x ∈ st.completed then return
@@ -303,7 +306,7 @@ def complete (x : Point) (value : Digest) : SimulatorM C Unit := do
       modify fun st => { st with table := Function.update st.table input (some output) }
   modify fun st => { st with completed := x :: st.completed }
 
-/-- **The simulator.** It has its own master key and a table for the tagged hash inputs.
+/-- The simulator. It has its own master key and a table for the tagged hash inputs.
 
 - A hash query reads the table.
 - A share is `Eval'` on the table. If the point is exposed, the table gets `f(x)` first.
@@ -350,8 +353,9 @@ def Simulates (oneContext : Bool) (simulator : Simulator C) : Prop :=
         Pr{let b ← runIn (randomOracleModel HashSpec) (idealExperiment oneContext simulator distinguisher)}[b = true] +
           simulationError C q
 
-/-- **The simulation claim.** The threshold PRF of PRAWNS, Section 5, with one evaluation context for each point,
-is a random function with the fixed online simulator `simulator C`, in the random-oracle model. -/
+/-- The simulation claim. The threshold PRF of PRAWNS, Section 5, with one evaluation context for
+each point, is a random function with the fixed online simulator `simulator C`, in the
+random-oracle model. -/
 def SimulationClaim (C : Committee) : Prop := Simulates true (simulator C)
 
 end ThresholdLeanXmss.Tprf

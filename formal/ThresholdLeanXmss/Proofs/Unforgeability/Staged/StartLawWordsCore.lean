@@ -91,7 +91,7 @@ theorem FreshKeys.keyTableRun_update {α : Type} {keyOf : Request → Key} {used
 variable [Finite Key] [Finite Tape] [Nonempty Tape] [SampleableType Tape]
   [SampleableType (Key → Tape)]
 
-/-- **A uniform table of keys answers fresh keys as fresh tapes.** -/
+/-- A uniform table of keys answers fresh keys as fresh tapes. -/
 theorem FreshKeys.evalDist_keyTableRun {α : Type} {keyOf : Request → Key} {used : Set Key}
     {computation : OracleComp (base + (Request →ₒ Answer)) α}
     (h : FreshKeys keyOf used computation)
@@ -209,7 +209,7 @@ noncomputable def writeWord (key : IdealKey) (pos : Bridge.TopRndPos) (word : Ha
     StateT (QueryCache HashSpec) ProbComp Randomness :=
   StateT.mk fun c => pure (truncateHash word, c.cacheQuery (topBaseInput key pos) word)
 
-/-- **Hashed top bases at fresh keys** are fresh words in the cache. -/
+/-- Hashed top bases at fresh keys are fresh words in the cache. -/
 theorem evalDist_baseImpl_writeWord (key : IdealKey) {α : Type}
     (comp : OracleComp (OracleWorld + Bridge.TableReq) α) (used : Set TopIndex)
     (hfresh : FreshKeys (Prod.fst : Bridge.TopRndPos → TopIndex) used comp)
@@ -272,7 +272,7 @@ theorem evalDist_baseImpl_writeWord (key : IdealKey) {α : Type}
         hpos'.1 (congrArg Prod.fst (topBaseInput_injective key h))]
       exact hc pos' hpos'.2
 
-/-- **The written words leave the run that reads them.** -/
+/-- The written words leave the run that reads them. -/
 theorem keyTableRun_writeWord_erase (key : IdealKey) (words : TopIndex → HashOutput) {α : Type}
     (comp : OracleComp (OracleWorld + Bridge.TableReq) α)
     (havoid : comp.IsQueryBoundP (BaseOrUnif key) 0) (c : QueryCache HashSpec) :
@@ -441,8 +441,8 @@ theorem keyTableRun_writeWord_eraseResult (key : IdealKey) (words : TopIndex →
   rw [hcomp, herase, idealWordKeygen, hbase, map_eq_bind_pure_comp]
   rfl
 
-/-- **The words of the top bases.** The run of the model key generation with hashed top bases keeps
-uniform full words. Without them, its cache has the law of the model with these words. -/
+/-- The run of the model key generation with hashed top bases keeps uniform full words.
+Without them, its cache has the law of the model with these words. -/
 theorem topWordsLaw (key : IdealKey) :
     ((fun R => (eraseResult key R, topWordOf key R.2)) <$>
         (simulateQ randomOracle (queriedKeygen key)).run ∅) =ᵈ

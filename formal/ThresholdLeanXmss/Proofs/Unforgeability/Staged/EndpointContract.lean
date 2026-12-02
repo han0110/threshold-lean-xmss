@@ -12,7 +12,7 @@ The record reads the log of the actual game through `releaseEntries`.
 A reveal-only step is bad exactly when its prefix is bad.
 `TreeStepPost` is the postcondition of one `tree` against the monitored state.
 A top forgery that verifies has an honest top part or a hidden top event.
-`Proofs/Unforgeability/Staged/SourceContract.lean` and `Proofs/Unforgeability/Staged/EndpointSteps.lean` state the contract of the run.
+The sibling files `SourceContract.lean` and `EndpointSteps.lean` state the contract of the run.
 -/
 
 @[expose] public section
@@ -194,7 +194,7 @@ theorem treeStepNext_revealed (table : GlobalChainValueIndex → Digest) (secret
     obtain ⟨hmem, hnone⟩ := List.mem_filter.mp hmem
     exact ⟨hmem, by simpa using hnone⟩
 
-/-- **The postcondition of one `tree b` of the actual game against the monitored state.** -/
+/-- The postcondition of one `tree b` of the actual game against the monitored state. -/
 def TreeStepPost (v : ProgrammedGlobalChainKeygenView)
     (right : ProgrammedGlobalChainKeygenView × (GlobalChainValueIndex → Digest))
     (sk : IdealKey) (b : TopIndex) (log : QueryLog (SufCma.SigningSpec RequestA AnswerA))
@@ -230,7 +230,7 @@ def TreeStepPost (v : ProgrammedGlobalChainKeygenView)
 
 /-! ## The top origin of a winning forgery -/
 
-/-- **The top classification of `top_badEvent_or_honest`, with the hidden chain event.**
+/-- The top classification of `top_badEvent_or_honest`, with the hidden chain event.
 
 On a failed top grind, the chain event has a forged position below the end. -/
 def TopHiddenBadEventOrHonest : Prop :=
@@ -251,7 +251,7 @@ def TopHiddenBadEventOrHonest : Prop :=
         part = Concrete.CacheReplay.topPartFromCache cache secretKey key ∧
         (secretKey.topSigned key).isSome)
 
-/-- **The top classification with the hidden chain event holds.** -/
+/-- The top classification with the hidden chain event holds. -/
 theorem topHiddenBadEventOrHonest : TopHiddenBadEventOrHonest := by
   intro cache secretKey htopSigned key root part hverify
   cases hsigned : secretKey.topSigned key with

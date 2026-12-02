@@ -236,7 +236,7 @@ theorem warmHash_commitments (key : IdealKey) :
   obtain ⟨o, ho, -⟩ := commitments_of_resolves (pk := gen.1) (st := gen.2) h e
   exact ⟨o, hle ho⟩
 
-/-- **A warm cache covers key generation with commitments.** -/
+/-- A warm cache covers key generation with commitments. -/
 theorem warmHash_covers (key : IdealKey) (hk : key ∈ support sampleIdealKey) :
     ∀ w ∈ support ((simulateQ randomOracle (warmHash key)).run ∅), ∃ r,
       Resolves w.2 (keygenWithCommitments key)
@@ -273,7 +273,7 @@ theorem eraseCommitments_cacheFin (key : IdealKey) (c : QueryCache HashSpec)
     exact (hc e).symm
   · rw [HashSig.cacheFin_apply_of_not_mem _ _ _ _ fun e h => hy ⟨e, h⟩]
 
-/-- **The words of a run with commitments** have the law of uniform words and the model. -/
+/-- The words of a run with commitments have the law of uniform words and the model. -/
 theorem evalDist_wordsOfRun (key : IdealKey) :
     (wordsOfRun key <$> (simulateQ randomOracle (keygenWithCommitments key)).run ∅) =ᵈ
       (do
@@ -311,8 +311,8 @@ theorem evalDist_wordsOfRun (key : IdealKey) :
   simp only [map_eq_bind_pure_comp]
   exact EvalDistEq.bind_bind_swap _ _ _
 
-/-- **Part 2 holds.** The replay and the words of a warm cache have the law of uniform words and the
-model key generation. -/
+/-- Part 2 of the marked start holds. The replay and the words of a warm cache have the law of
+uniform words and the model key generation. -/
 theorem sourceWordsLaw : SourceWordsLaw := fun key hk => by
   rw [warmRun_eq]
   refine (evalDist_map_congr_of_support _ _

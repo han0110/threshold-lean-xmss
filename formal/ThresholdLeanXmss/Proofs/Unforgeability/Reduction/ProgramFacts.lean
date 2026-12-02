@@ -48,7 +48,7 @@ theorem mapM_zero {m : Type → Type} [Monad m] [LawfulMonad m] (f : C.Term → 
       rw [List.mapM_cons, h T List.mem_cons_self, ih fun T' hT' => h T' (List.mem_cons_of_mem _ hT')]
       simp
 
-/-- **`F` of the distinguisher is one query `value`.** With the seeds `valueSeeds C` and a PRF that
+/-- `F` of the distinguisher is one query `value`. With the seeds `valueSeeds C` and a PRF that
 is `value` at the mark and zero at each other seed, `F` is `value`. -/
 theorem F_valueSeeds {m : Type → Type} [Monad m] [LawfulMonad m] (hash : Hash C m) (value : Point → m Digest)
     (hprf : ∀ seed x, hash.prf seed x = if seed = ⟨1, 0, 0, 0⟩ then value x else pure ⟨0, 0⟩) (x : Point) :
@@ -86,7 +86,7 @@ theorem F_valueSeeds {m : Type → Type} [Monad m] [LawfulMonad m] (hash : Hash 
 theorem F_hashD (x : Point) : Tsig.F (hashD C) (valueSeeds C) x = askB (.value x) :=
   F_valueSeeds (hashD C) (fun x => askB (.value x)) (fun _ _ => rfl) x
 
-/-- **The reduction hashes the commitment of the scheme.** The commitment of `Tsig.signCodeword`
+/-- The reduction hashes the commitment of the scheme. The commitment of `Tsig.signCodeword`
 is the commitment of the staged signer, over each hash. -/
 theorem commitment_eq {m : Type → Type} [Monad m] (hash : Hash C m) (publicParam : PublicParam) (e : UInt32)
     (seed : Digest) :
@@ -100,7 +100,7 @@ theorem commitments_keyOf (pk : PublicKeyA) (leafIndex : LeafIndex) :
       pk.commitments[leafIndex.toNat]?.getD ⟨0, 0⟩ := by
   simp [Tsig.bottomKey_treeOf_keyOf]
 
-/-- **The search of round 2 is the search of `find`.** With the seed of the staged key as the
+/-- The search of round 2 is the search of `find`. With the seed of the staged key as the
 combined seed, `Tsig.signCodeword` is the commitment check and then `LeanXmssStaged.search`. -/
 theorem signCodeword_genuine {m : Type → Type} [Monad m] [LawfulMonad m] (hash : Hash C m) (st : StateA)
     (c : Digest) (leafIndex : LeafIndex) (message : Message) :
@@ -109,7 +109,7 @@ theorem signCodeword_genuine {m : Type → Type} [Monad m] [LawfulMonad m] (hash
         if c' ≠ c then pure none else LeanXmssStaged.search hash.lanes st leafIndex message := by
   simp only [Tsig.signCodeword, LeanXmssStaged.search, randomizerBase, LeanXmssStaged.IdealKey.prf, bind_pure_comp, bind_map_left]
 
-/-- **A hash call on lanes with a zero lane 3 has no tag.** Each hash call of the scheme on lanes
+/-- A hash call on lanes with a zero lane 3 has no tag. Each hash call of the scheme on lanes
 is such a call, so the threshold-PRF experiment counts no own hash call of `D A`. -/
 theorem not_tagged_of_lane3 (lanes : Array UInt64) (h : lanes[3]? = some 0) :
     ¬Tagged (Hash.Keccak.lanesBytes lanes) := by

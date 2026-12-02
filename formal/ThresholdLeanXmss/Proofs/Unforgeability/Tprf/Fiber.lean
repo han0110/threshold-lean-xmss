@@ -8,12 +8,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.Attach
 
 `fiberLaw` and `fiberHop` prove `FiberLaw` and `FiberHop`.
 
-- A hash output is its low half and its high half. `programmed` keeps the high half.
-- `fiberLaw` is a bijective change of variables. At each point the low half of the first term becomes
-  the value of `f`, and the old low half is kept beside the table.
-- In both eager worlds a step does not read the field `f` of the state, except `value` of the world
-  with `fiber`, and there `f` is the sum of the slots. So the two stopped runs are one function of the
-  master key and of the table of the slots, and `fiberLaw` moves the table.
+A hash output is its low half and its high half. `programmed` keeps the high half.
+
+The two stopped runs are one function of the master key and of the table of the slots.
 -/
 
 @[expose] public section
@@ -138,8 +135,8 @@ theorem fiberSlots_ne {T₀ : C.Term} (hT₀ : C.terms.head? = some T₀) (f : P
   simp only [fiberSlots, hT₀, Option.some.injEq]
   simp only [Ne.symm hT, ↓reduceIte]
 
-/-- **`f` first.** The change of variables of `fiberSlots`, with the old low half of the first term
-kept beside the table, is a bijection. -/
+/-- The change of variables of `fiberSlots`, with the old low half of the first term kept beside
+the table, is a bijection. At each point the low half of the first term becomes the value of `f`. -/
 theorem fiberLaw : FiberLaw C := by
   intro p
   obtain ⟨T₀, hT₀⟩ := exists_head (C := C)
@@ -327,7 +324,8 @@ theorem TableWorld.Map.stoppedFrom {A B : TableWorld C} (Φ : A.Map B) {α : Typ
   rw [h, Functor.map_map]
   rfl
 
-/-- A lifted uniform draw at the start of an experiment in the random-oracle model is a draw of `ProbComp`. -/
+/-- A lifted uniform draw at the start of an experiment in the random-oracle model is a draw of
+`ProbComp`. -/
 theorem runIn_liftM_bind {α β : Type} (pc : ProbComp α) (rest : α → RomComp β) :
     runIn (randomOracleModel HashSpec) ((liftM pc : RomComp α) >>= rest) =
       pc >>= fun a => runIn (randomOracleModel HashSpec) (rest a) := by
@@ -357,8 +355,8 @@ theorem eager_value_commutes (b : Bool) (x : Point) (e : EagerState C) :
       (fun r => (r.1, eagerFix r.2)) <$> ((eagerWorld C false).value (eagerWorld C false).hash x).run e := by
   cases b <;> simp [eagerWorld, eagerFix]
 
-/-- `eagerFix` from the eager world with no `fiber` to an eager world. Neither world reads `f`, except
-`value` with `fiber`, and there `eagerFix` puts the sum of the slots in `f`. -/
+/-- `eagerFix` from the eager world with no `fiber` to an eager world. Neither world reads `f`,
+except `value` with `fiber`, and there `eagerFix` puts the sum of the slots in `f`. -/
 def eagerMap (C : Committee) (b : Bool) : (eagerWorld C false).Map (eagerWorld C b) where
   map := eagerFix
   master _ := rfl
@@ -395,7 +393,8 @@ theorem eager_stoppedFrom (b : Bool) {α : Type} (oa : OracleComp (Distinguisher
           (eagerMap C true).stoppedFrom oa _ Log.empty
         _ = _ := ((eagerMap C false).stoppedFrom oa (eagerState true master f u) Log.empty).symm
 
-/-- The experiment of an eager world as a function of the master key and of the table of the slots. -/
+/-- The experiment of an eager world as a function of the master key and of the table of the
+slots. -/
 theorem eager_run_slots (b : Bool) {α : Type} (oa : OracleComp (DistinguisherSpec C) α) :
     (eagerWorld C b).world.run oa =
       sampleMasterKey >>= fun master => $ᵗ (Point → BitVec 128) >>= fun f => $ᵗ (C.Term × Point → HashOutput) >>=
@@ -429,7 +428,7 @@ theorem evalDistEq_fiber {β : Type} (K : (C.Term × Point → HashOutput) → P
   rw [e1, e2]
   exact hlaw.bind_left K
 
-/-- **Hop 3.** -/
+/-- Hop 3 holds. -/
 theorem fiberHop (C : Committee) : FiberHop C := by
   intro α oa p
   have key : (eagerWorld C false).world.run oa =ᵈ (eagerWorld C true).world.run oa := by

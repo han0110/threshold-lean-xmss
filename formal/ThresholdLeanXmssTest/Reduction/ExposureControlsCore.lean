@@ -217,7 +217,8 @@ theorem askSign_state (e : LeafIndex) {w : StagedRun.World C} {z : Option Signat
     · exact absurd (Function.update_of_ne he _ _) h
 
 /-- What a read of `f` changes in the state of `R`, namely the openings and the signatures. A
-signature changes only at a chain point, by a new `sign` request. A selected chain point gets one. -/
+signature changes only at a chain point, by a new `sign` request. A selected chain point gets
+one. -/
 theorem readF_state (x : Point) {w : StagedRun.World C} {z : Digest × StagedRun.World C}
     (hz : z ∈ support (runW (readF x : RM C Digest) w)) :
     ∃ openings signs, z.2.r = { w.r with openings, signs } ∧

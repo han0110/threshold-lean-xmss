@@ -257,7 +257,7 @@ theorem triple_both' {α : Type} {pk : PublicKeyA} {m : RM C α}
     Triple (ReplayInv pk) m fun _ => ReplayInv pk :=
   fun w hw z hz => ⟨h₁ w hw.1 z hz, h₂ w hw.2 z hz⟩
 
-/-- **The replay invariant meets the obligations.** -/
+/-- The replay invariant meets the obligations. -/
 theorem replayObligations (pk : PublicKeyA) : Obligations (C := C) pk (ReplayInv pk) where
   frame w w' hw hframe := ⟨(logObligations pk).frame w w' hw.1 hframe, hw.2.frame hframe⟩
   query t := triple_both' ((logObligations pk).query t) (Replay.query t)
@@ -273,7 +273,7 @@ theorem replayObligations (pk : PublicKeyA) : Obligations (C := C) pk (ReplayInv
 
 /-! ## The statements -/
 
-/-- **The replay invariant holds at the end of each reachable run**, with the verification and the
+/-- The replay invariant holds at the end of each reachable run, with the verification and the
 signature of the staged signer after the game. -/
 theorem replayInv_reachable (A : Tsig.Adversary HashSpec C) (trace : StagedTrace C) (h : Reachable A trace) :
     ∃ w, ReplayInv trace.publicKey w ∧ trace.state = w.r ∧ trace.stagedLog = w.log ∧
@@ -287,7 +287,7 @@ theorem replayInv_reachable (A : Tsig.Adversary HashSpec C) (trace : StagedTrace
   reachable_induction A (fun pk w => ReplayInv pk w) (fun keys cache sim hkeys => replayInv_start keys cache sim hkeys)
     (fun pk t => keeps_handler (replayObligations pk) t) trace h
 
-/-- **`FindThenSign`.** -/
+/-- `FindThenSign`. -/
 theorem findThenSign : FindThenSign C := by
   intro A trace h e found kept hfind hsign
   obtain ⟨w, ⟨-, hw⟩, hstate, -⟩ := replayInv_reachable A trace h

@@ -186,7 +186,7 @@ theorem bindWith_key (st : StateE) (leafIndex : LeafIndex) (message : Message) (
     subst h
     rfl
 
-/-- **The eager signer keeps the ideal key, and an opening gives the seed of its leaf index.** -/
+/-- The eager signer keeps the ideal key, and an opening gives the seed of its leaf index. -/
 theorem answerEager_support (st : StateE) (request : RequestA) (result : Option AnswerA × StateE)
     (h : result ∈ support (answerEager Unforgeability.H st request :
       OracleComp XmssSecurity.HashSpec _)) :

@@ -6,14 +6,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.EagerPrefill
 /-!
 # Hop 4, the value
 
-`lazyValueHop` proves `LazyValueHop C`. The lazy world with `f` sampled at the start and the lazy
-world with `f` sampled at the first read give one law of the stopped run.
+`lazyValueHop` proves `LazyValueHop C`. Two lazy worlds give one law of the stopped run.
 
-- `fillValues g st` puts `g x` into the table of `f` at each point `x` that it does not hold.
-- `Fills` says that a program from the filled state is the program with the fill on its end state,
-  for a uniform `g`. A program that does not read `f` fills by a map of the state.
-- `lazyValue` fills by the resampling of one entry of `g` (`fills_lazyValue`).
-- The start of `lazyWorldF` is the start of `lazyWorld` with the fill.
+In one world `f` is sampled at the start, and in the other world at the first read.
 
 This is the lazy and eager sampling argument of VCVio `RandomOracle/EagerTable.lean` for the table
 of `f`, with the random oracle on bytes beside it.
@@ -116,7 +111,8 @@ theorem FillsAt.of_map [Countable G] {β β' : Type} {ψ : G → β → β'} {x 
   simp only [map_eq_bind_pure_comp, Function.comp_def]
   exact evalDistEq_swap ($ᵗ G) _ fun g (z : β × Cache) => (Pure.pure (ψ g z.1, z.2) : ProbComp _)
 
-/-- A program from the filled state is the program with the fill on its end state. -/
+/-- A program from the filled state is the program with the fill on its end state, for a uniform
+`g`. A program that does not read `f` fills by a map of the state. -/
 def Fills {σ α : Type} (ψ : G → σ → σ) (m₁ m₂ : StateT σ RomComp α) : Prop :=
   ∀ s, FillsAt (fun g z => (z.1, ψ g z.2)) (m₁.run s) (fun g => m₂.run (ψ g s))
 
@@ -241,7 +237,8 @@ theorem fillValues_update (g : Point → BitVec 128) (st : LazyState C) {x : Poi
     simp [h]
   · simp [hy]
 
-/-- **`f` at its first read is a fill.** The value of the fill at `x` is the value of the read. -/
+/-- `f` at its first read is a fill, by the resampling of one entry of `g`. The value of the fill
+at `x` is the value of the read. -/
 theorem fills_lazyValue (x : Point) : Fills fillValues (lazyValue (C := C) x) (lazyValue x) := fun st c => by
   simp only [lazyValue_run]
   rcases h : st.f x with _ | v
@@ -381,7 +378,7 @@ theorem stoppedFrom_fill {α : Type} (distinguisher : OracleComp (DistinguisherS
   simp only [Prod.mk.eta, bind_pure]
   exact EvalDistEq.refl _
 
-/-- **Hop 4, the value.** -/
+/-- Hop 4, the value, holds. -/
 theorem lazyValueHop (C : Committee) : LazyValueHop C := fun distinguisher p => by
   rw [← lazyWF_eq, ← lazyW_eq, lazyWFW_eq, lazyWW_eq]
   refine EvalDistEq.prEvent_eq ?_ _

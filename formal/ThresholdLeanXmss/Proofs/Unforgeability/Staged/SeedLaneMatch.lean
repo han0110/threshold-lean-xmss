@@ -172,7 +172,7 @@ theorem isQueryBoundP_signFrom (st : StateA) (leafIndex : LeafIndex) (found : Op
     dsimp only
     split <;> exact isQueryBoundP_pure _ _ _
 
-/-- **The eager signer makes no call at a point of `p`.** -/
+/-- The eager signer makes no call at a point of `p`. -/
 theorem isQueryBoundP_answerEager (st : StateE) (request : RequestA) :
     IsQueryBoundP (answerEager Unforgeability.H st request :
       OracleComp XmssSecurity.HashSpec _) p 0 := by

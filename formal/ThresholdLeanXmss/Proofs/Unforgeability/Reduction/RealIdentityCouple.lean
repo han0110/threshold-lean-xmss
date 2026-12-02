@@ -7,10 +7,7 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.MapMonad
 # A coupling of a run with a log and a run without it
 
 `Couple Inv Q proj x y` says that `x`, a computation with a state, is the computation `y` with one
-more state. From a state with `Inv`, one computation gives the two results, and its end state has
-`Q`. `y` sees the result of `x` only through `proj`.
-
-The rules are the rules of a relational program logic for `pure`, `bind`, a lift and
+more state. The rules are the rules of a relational program logic for `pure`, `bind`, a lift and
 `ofFnInOrder`. The real identity uses them for the log of the threshold-PRF experiment against the
 signing game.
 -/
@@ -30,7 +27,8 @@ open EthLib.Cryptography.HashSig (HashSpec)
 /-- The computations of the games, with coins and the hash. -/
 abbrev Rom := OracleComp (unifSpec + HashSpec)
 
-/-- `x` from a state with `Inv` is `y` with one more state, and its end state has `Q`. -/
+/-- `x` from a state with `Inv` is `y` with one more state, and its end state has `Q`. One
+computation gives the two results, and `y` sees the result of `x` only through `proj`. -/
 def Couple {L α β : Type} (Inv : L → Prop) (Q : α × L → Prop) (proj : α → β)
     (x : StateT L Rom α) (y : Rom β) : Prop :=
   ∀ l, Inv l → ∃ c : Rom {p : α × L // Q p}, x.run l = Subtype.val <$> c ∧ y = (fun p => proj p.1.1) <$> c

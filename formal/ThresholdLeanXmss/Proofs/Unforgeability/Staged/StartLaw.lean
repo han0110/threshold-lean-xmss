@@ -57,7 +57,7 @@ theorem run_ofFnInOrder_liftM {δ : Type} {n : Nat} (comps : Fin n → OracleCom
     simulateQ_map, Bridge.nat_sequenceFin, Bridge.nat_sequenceFin]
   simp only [QueryImpl.simulateQ_add_liftM_right]
 
-/-- **A run of `WarmKeys` is a draw of an ideal key, then a run of its hash part.** -/
+/-- A run of `WarmKeys` is a draw of an ideal key, then a run of its hash part. -/
 theorem warmKeys_run_eq : (simulateQ HashSpec.romImpl WarmKeys).run ∅ =
     sampleIdealKey >>= fun key =>
       (fun w => (wrapKeys w.1, w.2)) <$> (simulateQ randomOracle (warmHash key)).run ∅ := by
@@ -77,7 +77,7 @@ theorem warmKeys_run_eq : (simulateQ HashSpec.romImpl WarmKeys).run ∅ =
   rw [run_ofFnInOrder_liftM]
   rfl
 
-/-- **The replay law.** The model key generation replays in the warm cache.
+/-- The replay law states that the model key generation replays in the warm cache.
 The replay has the law of a run with hashed top bases, without the top base inputs. -/
 def ReplayLaw : Prop :=
   ∀ key ∈ support sampleIdealKey,
@@ -153,7 +153,7 @@ noncomputable def modelViewLaw (P : PublicParameter) (secret : LeafIndex → Cha
         (tb b))).run ∅ >>=
       fun r => pure (modelView P secret topSecret r)
 
-/-- **The model key generation is the model view of drawn parameter and chain starts.** -/
+/-- The model key generation is the model view of drawn parameter and chain starts. -/
 theorem evalDist_actualGlobalChainKeygen_eq_modelViewLaw :
     actualGlobalChainKeygen =ᵈ (Concrete.samplePublicParameter >>= fun P =>
       Concrete.sampleSecret >>= fun s => Concrete.sampleTopSecret >>= fun ts => modelViewLaw
@@ -223,14 +223,14 @@ theorem evalDist_replayRun_warmHash (key : IdealKey) (_ : key ∈ support sample
       ((simulateQ randomOracle (queriedKeygen key)).run ∅) :=
   evalDist_replayRun_of_covered (warmHash key) (queriedKeygen key) (warmHash_covered key ‹_›)
 
-/-- **The replay law.** -/
+/-- The replay law holds. -/
 theorem replayLaw : ReplayLaw := fun key _ =>
   evalDist_map_of_factor ((simulateQ randomOracle (warmHash key)).run ∅)
     (fun w => replayRun w.2 (queriedKeygen key)) (eraseResult key)
     (fun w => replayRun w.2 (replayKeygen key w.2)) _ (fun w => replayRun_replayKeygen_eq key w.2)
     (evalDist_replayRun_warmHash key ‹_›)
 
-/-- **`ViewLaw` holds with the replay law and the separation of the top bases.** -/
+/-- `ViewLaw` holds with the replay law and the separation of the top bases. -/
 theorem viewLaw_of (hreplay : ReplayLaw) (hsep : TopBaseSeparation) : ViewLaw := by
   unfold ViewLaw
   rw [warmKeys_run_eq, map_bind]
@@ -242,11 +242,11 @@ theorem viewLaw_of (hreplay : ReplayLaw) (hsep : TopBaseSeparation) : ViewLaw :=
   simp only [map_eq_bind_pure_comp, modelViewLaw, bind_assoc, viewOfRun_eq_modelView]
   rfl
 
-/-- **The view of a run of `WarmKeys` has the law of the model key generation.** -/
+/-- The view of a run of `WarmKeys` has the law of the model key generation. -/
 theorem viewLaw : ViewLaw :=
   viewLaw_of replayLaw topBaseSeparation
 
-/-- **The canonical start law gives `Starts`.** -/
+/-- The canonical start law gives `Starts`. -/
 theorem starts : Starts startLaw :=
   starts_startLaw viewLaw
 

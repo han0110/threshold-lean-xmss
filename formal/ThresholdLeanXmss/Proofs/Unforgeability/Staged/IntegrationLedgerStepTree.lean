@@ -32,7 +32,7 @@ open EthLib.Cryptography
 open LeanXmssStaged
 open EthLib.Cryptography.Xmss.Unforgeability
 
-/-- **The tree data of the view is the tree data of the right-hand program.**
+/-- The tree data of the view is the tree data of the right-hand program.
 
 The reveals hold the table at the coordinates of `treeReleaseIndices`. -/
 def TreeDataAgrees : Prop :=
@@ -60,7 +60,7 @@ theorem relTriple_pure_right {α β : Type} {oa : ProbComp α} {y : β} {R : α 
   rw [support_pure, Set.mem_singleton_iff] at hb
   exact hb ▸ h a ha
 
-/-- **A `tree` couples, with the ledger**, from the agreement of the two views at the tree. -/
+/-- A `tree` couples, with the ledger, from the agreement of the two views at the tree. -/
 theorem rightStep_tree (htree : TreeDataAgrees) (v : View) (table : GlobalChainValueIndex → Digest)
     (pk : PublicKeyA) (initial : StateE) (r : RightStart) (used : ℕ) (b : TopIndex)
     (left : CountState) (right : RightState)

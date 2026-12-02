@@ -11,10 +11,8 @@ public import ThresholdLeanXmss.Proofs.Bytes.Refinement
 `simRun v` runs a step of `simulator C` with coins and with the fixed reads `v` of `f`.
 
 - `eval_none`: a share at a point with no read writes only the inputs of its own `Eval'`.
-- `eval_some`: a share at a point with a read writes only inputs at that point, and the first such share
-  completes the point.
-- `combine_release`: a share of `i`, then a share of `j` with the read `val`, then a share of `i` again,
-  at a fresh point of the table, combine to `val` for the quorum `{i, j}`.
+- `eval_some`: a share at a point with a read writes only inputs at that point, and the first such
+  share completes the point.
 -/
 
 @[expose] public section
@@ -180,7 +178,7 @@ theorem eval_value (t : HashInput → Option HashOutput) (keys : OperatorKeys C)
   simp [Tsig.eval, tblHash, OperatorKeys.withParam]
   rfl
 
-/-- **A share of `Eval'` on the table** writes only its own inputs, and its value is `Eval'` on each
+/-- A share of `Eval'` on the table writes only its own inputs, and its value is `Eval'` on each
 later table. -/
 theorem evalShare_spec (keys : OperatorKeys C) (p : C.Party) (J : C.Quorum) (x : Point) (ec : Message)
     (s : SimulatorState C) (z : Digest × SimulatorState C)
@@ -222,7 +220,7 @@ theorem F_value (t : HashInput → Option HashOutput) (seeds : C.Term → Seed) 
   simp [Tsig.F, tblHash]
   rfl
 
-/-- **The completion of `x`** writes only PRF inputs at `x`. At a point with a free term, `F` on each
+/-- The completion of `x` writes only PRF inputs at `x`. At a point with a free term, `F` on each
 later table is `val`. -/
 theorem complete_spec' (x : Point) (val : Digest) (s : SimulatorState C) (hinj : Function.Injective s.master.seeds)
     (z : Unit × SimulatorState C) (hz : z ∈ support (simRun v (complete x val) s)) :
@@ -287,7 +285,8 @@ theorem eval_none (p : C.Party) (J : C.Quorum) (x : Point) (ec : Message) (hv : 
   obtain ⟨m, -, c, e, d, r⟩ := evalShare_spec v _ p J x ec _ z hz
   exact ⟨m, c, e, d, r⟩
 
-/-- A share at a point with the read `val` writes only inputs at the point, and it completes the point. -/
+/-- A share at a point with the read `val` writes only inputs at the point, and it completes the
+point. -/
 theorem eval_some (p : C.Party) (J : C.Quorum) (x : Point) (ec : Message) {val : Digest} (hv : v x = some val)
     (s : SimulatorState C) (hinj : Function.Injective s.master.seeds) (z : Digest × SimulatorState C)
     (hz : z ∈ support (simRun v ((simulator C).eval p J x ec) s)) :
@@ -314,9 +313,9 @@ theorem eval_some (p : C.Party) (J : C.Quorum) (x : Point) (ec : Message) {val :
 
 attribute [local instance] Tsig.digestAdd Tsig.digestZero Tsig.digestAddCommMonoid
 
-/-- **The release at a fresh point.** A share of `i`, then a share of `j` with the read `val`, then a
-share of `i` with a read, combine to `val` for the quorum `{i, j}`. The point has no PRF value at a term
-that `i` does not give. -/
+/-- At a fresh point of the table, a share of `i`, then a share of `j` with the read `val`, then a
+share of `i` with a read, combine to `val` for the quorum `{i, j}`. The point has no PRF value at a
+term that `i` does not give. -/
 theorem combine_release {i j : C.Party} {J : C.Quorum} (hJ : ∀ q ∈ J.1, q = i ∨ q = j) (hij : i ≠ j)
     {T₀ : C.Term} (hT₀ : T₀ ∉ Tsig.L J i) {x : Point} {ec : Message} {val val₃ : Digest}
     {v₁ v₂ v₃ : Point → Option Digest} (h₁ : v₁ x = none) (h₂ : v₂ x = some val) (h₃ : v₃ x = some val₃)

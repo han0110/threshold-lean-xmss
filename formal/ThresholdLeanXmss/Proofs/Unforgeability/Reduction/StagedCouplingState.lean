@@ -10,20 +10,11 @@ public import VCVio.ProgramLogic.Relational.SimulateQ.Coupling
 /-!
 # The shared interface of the staged hop
 
-`StagedHop C` compares the code of `D` with the monitor over the row source and the run of `R` in the
-staged game. This file fixes the interface of its proof.
-
-- The common completion is one total answer function of the hash, `Answers`. The two sides run under
-  the same answers, so a staged lane call, a threshold lane call and an untagged query of the adversary
-  at equal bytes have one answer. `CompletionLift` moves a statement for each answer function to the
-  random oracle.
-- The left side reads its rows from `deferredSource`, which samples the pads of a bottom tree at the
-  first read. `RowsDeferred` is the hop from `rowSource`.
-- `leftRun` and `rightRun` are the one run of each side. Each contract is a coupling `RelTriple` of
-  VCVio between them.
-- `Rel` is the relation between two queries. `SharedAt` is its part that also holds inside a callback,
-  namely `Shared` and the agreement of the left record with the answers.
-- `stagedHop_of_contracts` proves `StagedHop C` from the named contracts.
+`StagedHop C` compares the code of `D` with the monitor over the row source and the run of `R` in
+the staged game. This file fixes the interface of its proof. The common completion is one total
+answer function of the hash. The start, query and terminal contracts are couplings `RelTriple` of
+VCVio. They couple the two starts, one query step of the two runs, and the two final checks. The
+other fields of `Contracts`, for example `lift`, are equations of laws.
 -/
 
 @[expose] public section
@@ -48,7 +39,9 @@ variable {C : Committee}
 
 /-! ## The common completion -/
 
-/-- The answers of the common completion, one for each input of the hash. -/
+/-- The answers of the common completion, one for each input of the hash. The two sides run under
+the same answers, so a staged lane call, a threshold lane call and an untagged query of the
+adversary at equal bytes have one answer. -/
 abbrev Answers := QueryImpl HashSpec Id
 
 /-- The oracles of the games under the answers. The cache records the inputs that a run asks. -/
@@ -56,7 +49,8 @@ def answersImpl (answers : Answers) : QueryImpl (unifSpec + HashSpec) (StateT Ha
   unifFwdImpl HashSpec +
     QueryImpl.withCaching (spec := HashSpec) (m := ProbComp) fun input => pure (Id.run (answers input))
 
-/-- A computation of the games under the answers from a cache. Each contract uses this one definition. -/
+/-- A computation of the games under the answers from a cache. Each contract uses this one
+definition. -/
 def answersRun (answers : Answers) {α : Type} (oa : RomComp α) (cache : HashSpec.QueryCache) :
     ProbComp (α × HashSpec.QueryCache) :=
   (simulateQ (answersImpl answers) oa).run cache
@@ -65,15 +59,16 @@ def answersRun (answers : Answers) {α : Type} (oa : RomComp α) (cache : HashSp
 def runAnswers (answers : Answers) {α : Type} (oa : RomComp α) : ProbComp α :=
   Prod.fst <$> answersRun answers oa ∅
 
-/-- **The lift of the common completion.** Two games that give two events with one chance under each
-answer function give them with one chance on the random oracle. -/
+/-- Two games that give two events with one chance under each answer function give them with one
+chance on the random oracle. -/
 def CompletionLift : Prop :=
   ∀ (α β : Type) (x : RomComp α) (y : RomComp β) (p : α → Prop) (q : β → Prop),
     (∀ answers : Answers, Pr{let z ← runAnswers answers x}[p z] = Pr{let z ← runAnswers answers y}[q z]) →
       Pr{let z ← runIn (randomOracleModel HashSpec) x}[p z] = Pr{let z ← runIn (randomOracleModel HashSpec) y}[q z]
 
-/-- **A run under the answers is a run on the random oracle.** From a cache that agrees with the
-answers, each result is a result on the random oracle, and the cache after it agrees with the answers. -/
+/-- A run under the answers is a run on the random oracle. From a cache that agrees with the
+answers, each result is a result on the random oracle. The cache after it agrees with the
+answers. -/
 def AnswersSupport : Prop :=
   ∀ (answers : Answers) (α : Type) (oa : RomComp α) (cache : HashSpec.QueryCache), cache.AgreesWithFn answers →
     ∀ z ∈ support (answersRun answers oa cache), z ∈ support (romRun oa cache) ∧ z.2.AgreesWithFn answers
@@ -111,7 +106,8 @@ def deferredRead : Point → StateT DeferredState RomComp Digest
       let st ← get
       (rowRead ⟨st.key, fun _ => 0, st.rest⟩ x : RomComp _)
 
-/-- The source of the coupling, namely `rowSource` with the pads of each bottom tree at the first read. -/
+/-- The source of the coupling, namely `rowSource` with the pads of each bottom tree at the first
+read. -/
 def deferredSource : TableSource where
   State := DeferredState
   init := do
@@ -120,8 +116,8 @@ def deferredSource : TableSource where
     pure (key.publicParam, ⟨key, fun _ => none, rest⟩)
   read := deferredRead
 
-/-- **The rows at the first read.** The code of `D` with the monitor has one law on the row table of
-the start and on the pads of the first read. -/
+/-- The code of `D` with the monitor has one law on the row table of the start and on the pads of
+the first read. This is the hop from `rowSource` to `deferredSource`. -/
 def RowsDeferred (C : Committee) : Prop :=
   (monitorRunner C rowSource).Agrees (monitorRunner C deferredSource)
 
@@ -147,13 +143,13 @@ abbrev LeftWorld.sim (s : LeftWorld C) : SimulatorState C := s.ideal.2.2
 def idealImpl : QueryImpl (DistinguisherSpec C) (StateT (Log C × DeferredState × SimulatorState C) RomComp) :=
   fun t => StateT.mk fun st => idealStepOver deferredSource st t
 
-/-- **The run of the left side**, namely a step of the code of `D` with the monitor in the ideal
+/-- The run of the left side, namely a step of the code of `D` with the monitor in the ideal
 experiment under the answers. -/
 def leftRun (answers : Answers) {α : Type} (m : MonitorM C α) (s : LeftWorld C) : ProbComp (α × LeftWorld C) :=
   (fun z => (z.1.1.1, ⟨z.1.1.2, z.1.2, z.2⟩)) <$>
     answersRun answers ((simulateQ idealImpl (m.run s.monitor)).run s.ideal) s.cache
 
-/-- **The run of the right side**, namely `StagedRun.runW` under the answers. -/
+/-- The run of the right side, namely `StagedRun.runW` under the answers. -/
 def rightRun (answers : Answers) {α : Type} (m : RM C α) (w : StagedRun.World C) : ProbComp (α × StagedRun.World C) :=
   (fun z => (z.1.1.1.1, ⟨z.1.1.1.2, z.1.1.2, w.log ++ z.1.2, z.2⟩)) <$>
     answersRun answers ((simulateQ signerImpl (m.run w.r)).run w.signer).run w.cache
@@ -220,7 +216,8 @@ def leftStart (answers : Answers) : ProbComp (LeftWorld C) :=
     let x ← (simulateQ idealImpl (Tsig.topTree (hashD C) start.1 (valueSeeds C))).run (Log.empty, start.2, sim)
     pure ((start.1, x.1), x.2)) ∅
 
-/-- The start of the right side, namely the key generation of `schemeA` and the start of the simulator. -/
+/-- The start of the right side, namely the key generation of `schemeA` and the start of the
+simulator. -/
 def rightStart (answers : Answers) : ProbComp (PublicKeyA × StagedRun.World C) :=
   (fun z => (z.1.1, ⟨RState.init z.1.2.1.1, z.1.2.1.2, z.1.2.2, z.2⟩)) <$> answersRun answers (startRun C) ∅
 
@@ -274,7 +271,7 @@ def rightComplete (answers : Answers) (A : Tsig.Adversary HashSpec C) : ProbComp
   let check ← rightCheck answers start.1 z.1 z.2
   pure (completionOf start.1 z.1 z.2 check)
 
-/-- **The two runs are the two runners under the answers.** These four equations are facts on the
+/-- The two runs are the two runners under the answers. These four equations are facts on the
 shape of the programs. They have no probability argument. -/
 structure Shapes (C : Committee) : Prop where
   leftObserve : ∀ (answers : Answers) {α : Type} (program : Program C α) (p : Observation C α → Prop),
@@ -296,7 +293,7 @@ structure Shapes (C : Committee) : Prop where
 def dealerOf (pk : PublicKeyA) : Dealer C :=
   ⟨pk.publicKey.publicParam, valueSeeds C, fun _ => ⟨0, 0, 0, 0⟩, ⟨pk.topChainEnds, pk.publicKey.root⟩⟩
 
-/-- **The part of the relation that holds at each point of a run**, also inside a callback of the
+/-- The part of the relation that holds at each point of a run, also inside a callback of the
 simulator. It has the key, the public outputs, the bindings, and the saved trees with their pads. -/
 structure Shared (pk : PublicKeyA) (s : LeftWorld C) (w : StagedRun.World C) : Prop where
   /-- The two sides have one ideal key. -/
@@ -318,12 +315,12 @@ structure Shared (pk : PublicKeyA) (s : LeftWorld C) (w : StagedRun.World C) : P
   /-- The saved seed of `opening` is the seed of the key. -/
   openings : ∀ e seed, w.r.openings e = some (some seed) → seed = w.signer.key.seed .bottom e
 
-/-- **`Shared` at a cut that can evaluate a hash.** The left record also has the answers of the common
+/-- `Shared` at a cut that can evaluate a hash. The left record also has the answers of the common
 completion, so a hit of the left cache gives the answer of the right side. -/
 def SharedAt (answers : Answers) (pk : PublicKeyA) (s : LeftWorld C) (w : StagedRun.World C) : Prop :=
   Shared pk s w ∧ s.cache.AgreesWithFn answers
 
-/-- **The part of the relation between two steps of the operators**, namely the state of the
+/-- The part of the relation between two steps of the operators. It has the state of the
 simulator, the log of the threshold-PRF experiment with its guard context, the log of the operators
 and the stop pair. -/
 structure Synced (s : LeftWorld C) (w : StagedRun.World C) : Prop where
@@ -335,12 +332,13 @@ structure Synced (s : LeftWorld C) (w : StagedRun.World C) : Prop where
   operatorLog : s.monitor.log = w.r.operatorLog
   stop : s.monitor.stop = w.r.alternative
 
-/-- The staged public key and the first state of the staged signer, from the key under the answers. -/
+/-- The staged public key and the first state of the staged signer, from the key under the
+answers. -/
 def KeygenUnder (answers : Answers) (key : IdealKey) (pk : PublicKeyA) (initial : StateA) : Prop :=
   evalWithAnswerFn answers (LeanXmssStaged.keyGenFromIdeal Unforgeability.H key) = (pk, initial)
 
-/-- **The facts on the staged side at a point of a run** where `next` is the log in force and
-`pending` is the query in work. Each one is a statement of a proved item or a named export. -/
+/-- The facts on the staged side at a point of a run where `next` is the log in force and
+`pending` is the query in work. -/
 structure Inner (answers : Answers) (pk : PublicKeyA) (pending : Pending C) (next : Log C) (w : StagedRun.World C) : Prop where
   /-- The asked inputs have the answers of the common completion. -/
   agrees : w.cache.AgreesWithFn answers
@@ -348,9 +346,11 @@ structure Inner (answers : Answers) (pk : PublicKeyA) (pending : Pending C) (nex
   logInv : LogInv pk w
   /-- The replay obligations, `replayObligations`. -/
   replay : ReplayFacts.Replay w
-  /-- The saved searches, `FindsAll`. Each saved `find`, also `none`, has the two bindings and is an executed search. -/
+  /-- The saved searches, `FindsAll`. Each saved `find`, also `none`, has the two bindings and is
+  an executed search. -/
   findAll : ReplayFailed.FindsAll w
-  /-- Export (b) of the replay facts. -/
+  /-- The staged signer has a first state from the key generation under the answers, and
+  `KeyFamily` links it to that state. -/
   family : ∃ initial, KeygenUnder answers w.signer.key pk initial ∧ KeyFamily w.cache initial w.signer
   /-- The content of the pending-query induction. -/
   read : ReadInvariant pending next ⟨false, w.r, w.signer, w.log, w.cache⟩
@@ -361,7 +361,8 @@ theorem Inner.opened {answers : Answers} {pk : PublicKeyA} {pending : Pending C}
     (hopen : w.r.openings e = some (some seed)) : w.signer.bound e = w.r.bound e :=
   h.findAll.opened_eq e seed hopen
 
-/-- **The relation between two queries of the adversary**, for the invariant `d` of the pending-query induction. -/
+/-- The relation between two queries of the adversary, for the invariant `d` of the pending-query
+induction. -/
 structure Rel (d : PendingInduction C) (answers : Answers) (pk : PublicKeyA) (s : LeftWorld C) (w : StagedRun.World C) :
     Prop where
   shared : SharedAt answers pk s w
@@ -376,24 +377,27 @@ section Contracts
 
 variable (d : PendingInduction C)
 
-/-- **A step of the two sides from related states** returns the same reply and gives the relation again. -/
+/-- A step of the two sides from related states returns the same reply and gives the relation
+again. -/
 def Coupled {α : Type} (answers : Answers) (pk : PublicKeyA) (left : MonitorM C α) (right : RM C α) : Prop :=
   ∀ s w, Rel d answers pk s w →
     RelTriple (leftRun answers left s) (rightRun answers right w) fun a b => a.1 = b.1 ∧ Rel d answers pk a.2 b.2
 
-/-- **The contract of one query of the adversary.** The left side is the code of `D` with the monitor
-and the log, and the right side is `R` with its flag and its log. After the stop the two sides refuse. -/
+/-- The contract of one query of the adversary. The left side is the code of `D` with the monitor
+and the log, and the right side is `R` with its flag and its log. After a stop, the operator
+requests are refused and the own coin and hash calls continue. -/
 def QueryContract (t : (AdversarySpec C).Domain) : Prop :=
   ∀ (answers : Answers) (pk : PublicKeyA),
     Coupled d answers pk ((ownMonitored (C := C) + operatorMonitored (C := C) pk.publicKey.publicParam) t)
       ((ownR (C := C) + operatorR (C := C) pk) t)
 
-/-- **The start.** The key generation of the two sides gives the relation, so the public outputs are equal. -/
+/-- At the start, the key generation of the two sides gives the relation, so the public outputs
+are equal. -/
 def StartContract : Prop :=
   ∀ answers : Answers, RelTriple (leftStart (C := C) answers) (rightStart answers) fun a b => Rel d answers b.1 a b.2
 
-/-- **The terminal comparison.** With no stop, `checkD` on the dealer of `D` gives the Boolean of the
-shadow, namely the verification and the test against the signature of the staged signer. -/
+/-- In the terminal comparison with no stop, `checkD` on the dealer of `D` gives the Boolean of the
+shadow. It is the verification and the test against the signature of the staged signer. -/
 def TerminalContract : Prop :=
   ∀ (answers : Answers) (pk : PublicKeyA) (forgery : Tsig.Forgery) (s : LeftWorld C) (w : StagedRun.World C),
     Rel d answers pk s w → w.r.alternative = none →
@@ -406,8 +410,9 @@ def bottomMonitored (b : Fin (2 ^ LAYER_HEIGHT)) : MonitorM C (Option BottomTree
   modify fun st => { st with signer := signer }
   pure tree
 
-/-- **The tree.** `treeR` gives the full optional tree of `bottomOnce`, also for a failed tree, for a
-second request and after the staged signer dropped the tree. The top seed is in `Shared.topSeed`. -/
+/-- In the tree contract, `treeR` gives the full optional tree of `bottomOnce`, also for a failed
+tree, for a second request and after the staged signer dropped the tree. The top seed is in
+`Shared.topSeed`. -/
 def BottomContract : Prop :=
   ∀ (answers : Answers) (pk : PublicKeyA) (b : Fin (2 ^ LAYER_HEIGHT)) (s : LeftWorld C) (w : StagedRun.World C),
     Rel d answers pk s w →
@@ -422,7 +427,7 @@ structure ReadFrame (s s' : LeftWorld C) (w w' : StagedRun.World C) : Prop where
   sim : s'.sim = s.sim
   right : w'.r = { w.r with openings := w'.r.openings, signs := w'.r.signs }
 
-/-- **The shared row read.** At an exposed point under the log in force, the read of `f` from the key
+/-- In the shared row read at an exposed point under the log in force, the read of `f` from the key
 and the pads is the read of `R` from the staged signer. The point is the randomizer point, or a
 selected chain point with the chain value of `sign` and the saved row. -/
 def ReadContract (C : Committee) : Prop :=
@@ -439,8 +444,9 @@ def leftSim (answers : Answers) {α : Type} (next : Log C)
   (fun z => (z.1.1.1, ⟨s.monitor, (next, z.1.2, z.1.1.2), z.2⟩)) <$>
     answersRun answers ((runSimulatorOver deferredSource next step s.sim).run s.table) s.cache
 
-/-- **The step of the one simulator.** From one state of the simulator, a step under the log in force
-gives the same result and the same state on the two sides. Each read of the step is a `ReadContract`. -/
+/-- In the step of the one simulator, a step under the log in force from one state of the
+simulator gives the same result and the same state on the two sides. Each read of the step is a
+`ReadContract`. -/
 def SimulatorContract : Prop :=
   ∀ (answers : Answers) (pk : PublicKeyA) (pending : Pending C) (next : Log C) (α : Type)
     (step : StateT (SimulatorState C) (OracleComp SimulatorSpec) α) (s : LeftWorld C) (w : StagedRun.World C),
@@ -450,15 +456,15 @@ def SimulatorContract : Prop :=
         a.1 = b.1 ∧ SharedAt answers pk a.2 b.2 ∧ a.2.sim = b.2.r.sim ∧ b.2.r.log = next ∧
           b.2.r = { w.r with sim := b.2.r.sim, log := next, openings := b.2.r.openings, signs := b.2.r.signs }
 
-/-- **The facts of the staged side hold after each query**, from the proved items. The coupling of a
-query then needs only `SharedAt` and `Synced`. -/
+/-- The facts of the staged side hold after each query. The coupling of a query then needs only
+`SharedAt` and `Synced`. -/
 def InnerStep : Prop :=
   ∀ (answers : Answers) (pk : PublicKeyA) (t : (AdversarySpec C).Domain) (w : StagedRun.World C),
     Inner answers pk .idle w.r.log w → d.Inv pk .idle w.r.log ⟨false, w.r, w.signer, w.log, w.cache⟩ →
       ∀ z ∈ support (rightRun answers ((ownR (C := C) + operatorR (C := C) pk) t) w),
         Inner answers pk .idle z.2.r.log z.2 ∧ d.Inv pk .idle z.2.r.log ⟨false, z.2.r, z.2.signer, z.2.log, z.2.cache⟩
 
-/-- **The contracts of the staged hop.** Each field is the statement of one later file. -/
+/-- The contracts of the staged hop. Each field is the statement of one file of the staged hop. -/
 structure Contracts : Prop where
   lift : CompletionLift
   rows : RowsDeferred C
@@ -485,7 +491,8 @@ theorem relTriple_and_support {α β : Type} {oa : ProbComp α} {ob : ProbComp �
 
 variable {d : PendingInduction C}
 
-/-- **A coupling of a query on `SharedAt` and `Synced` is a coupling on the relation**, with `InnerStep`. -/
+/-- A coupling of a query on `SharedAt` and `Synced` is a coupling on the relation, with
+`InnerStep`. -/
 theorem coupled_of_core (hinner : InnerStep d) {answers : Answers} {pk : PublicKeyA} (t : (AdversarySpec C).Domain)
     (hcore : ∀ s w, Rel d answers pk s w →
       RelTriple (leftRun answers ((ownMonitored (C := C) + operatorMonitored (C := C) pk.publicKey.publicParam) t) s)
@@ -508,7 +515,7 @@ theorem Contracts.query (h : Contracts d) (t : (AdversarySpec C).Domain) : Query
   · exact h.round1 i J leafIndex message
   · exact h.round2 i J leafIndex message parts
 
-/-- **The run of a program keeps the relation**, by the relational rule of `simulateQ` of VCVio. -/
+/-- The run of a program keeps the relation, by the relational rule of `simulateQ` of VCVio. -/
 theorem Contracts.run (h : Contracts d) (answers : Answers) (pk : PublicKeyA) {α : Type}
     (oa : OracleComp (AdversarySpec C) α) (s : LeftWorld C) (w : StagedRun.World C) (hrel : Rel d answers pk s w) :
     RelTriple ((simulateQ (leftImpl answers pk.publicKey.publicParam) oa).run s)
@@ -560,7 +567,7 @@ theorem complete_coupled (hstart : StartContract d) (hterminal : TerminalContrac
   · refine relTriple_bind (relTriple_true _ _) fun u v _ => relTriple_pure_pure ?_
     exact ⟨hrel'.synced.stop, fun hnone => absurd hnone hstop⟩
 
-/-- **The clause `complete` of the agreement**, from the start, the terminal comparison and the run
+/-- The clause `complete` of the agreement, from the start, the terminal comparison and the run
 of the adversary. -/
 theorem complete_agrees (hlift : CompletionLift) (hrows : RowsDeferred C) (hshapes : Shapes C)
     (hstart : StartContract d) (hterminal : TerminalContract d) (A : Tsig.Adversary HashSpec C)
@@ -585,7 +592,7 @@ theorem complete_agrees (hlift : CompletionLift) (hrows : RowsDeferred C) (hshap
   · obtain ⟨hview, hresult⟩ := hab.2 hb.2
     exact ⟨hview ▸ hresult ▸ hb.1, hab.1.trans hb.2⟩
 
-/-- **The contracts give the staged hop.** -/
+/-- The contracts give the staged hop. -/
 theorem stagedHop_of_contracts (h : Contracts d) : StagedHop C := by
   refine ⟨fun {α} program p => (h.rows.observe program p).trans ?_, fun A p =>
     complete_agrees h.lift h.rows h.shapes h.start h.terminal A (fun answers pk s w hrel => h.run answers pk _ s w hrel) p⟩
@@ -593,8 +600,8 @@ theorem stagedHop_of_contracts (h : Contracts d) : StagedHop C := by
   rw [h.shapes.leftObserve, h.shapes.rightObserve]
   exact prEvent_eq_of_relTriple_eqRel (h.observe answers program) p
 
-/-- **The frozen form of the hop.** The contracts take the invariant of the pending-query induction, which gives
-`ReadFDefined C`. So the premise of the frozen form has no use in the proof. -/
+/-- The staged hop with the premise `ReadFDefined C`. The contracts take the invariant of the
+pending-query induction, which gives `ReadFDefined C`. So the proof does not use the premise. -/
 theorem stagedHop (h : Contracts d) : ReadFDefined C → StagedHop C :=
   fun _ => stagedHop_of_contracts h
 

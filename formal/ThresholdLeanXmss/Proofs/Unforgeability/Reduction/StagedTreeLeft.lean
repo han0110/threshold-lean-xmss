@@ -11,11 +11,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.ProgramFacts
 
 The left side of a first build of bottom tree `b` is `Tsig.bottomTree (hashD C)` in the ideal
 experiment over `deferredSource`. Under the answers it samples one pad slice and is fixed by it.
-
-- The values of a run under the answers are a run with no record (`fst_answersRun`).
-- From a state with the slice of tree `b`, each query of the build is a read of the state
-  (`run_reader`), so the build is the build over a fixed hash `keyHash` (`bottomTree_filled`).
-- From a state with no slice of tree `b`, the first read samples it (`bottomTree_fresh`).
+From a state with the slice of tree `b`, each query of the build is a read of the state, so the
+build is the build over a fixed hash `keyHash` (`bottomTree_filled`).
 -/
 
 @[expose] public section
@@ -82,7 +79,7 @@ def idealPure (answers : Answers) :
     QueryImpl (DistinguisherSpec C) (StateT (Log C × DeferredState × SimulatorState C) ProbComp) :=
   fun t => StateT.mk fun st => simulateQ (answersPure answers) (idealStepOver deferredSource st t)
 
-/-- **The values of the left side**, with no record. -/
+/-- The values of the left side, with no record. -/
 theorem leftRun_values (answers : Answers) {α : Type} (m : MonitorM C α) (s : LeftWorld C)
     (hs : s.cache.AgreesWithFn answers) :
     (fun z => (z.1, z.2.monitor, z.2.ideal)) <$> leftRun answers m s =
@@ -93,8 +90,8 @@ theorem leftRun_values (answers : Answers) {α : Type} (m : MonitorM C α) (s : 
 
 /-! ## A run that only reads the state -/
 
-/-- **A run that only reads the state.** If each query that the program can make leaves the state
-and has the answer of a fixed oracle, the run is the program under that oracle. -/
+/-- If each query that the program can make leaves the state and has the answer of a fixed oracle,
+the run only reads the state, and it is the program under that oracle. -/
 theorem run_reader {ι : Type} {spec : OracleSpec ι} {S : Type} (impl : QueryImpl spec (StateT S ProbComp))
     (p : ι → Prop) [DecidablePred p] (key : QueryImpl spec Id) (s : S)
     (h : ∀ t, ¬p t → (impl t).run s = pure (key t, s)) {α : Type} (oa : OracleComp spec α)
@@ -111,8 +108,8 @@ theorem run_reader {ι : Type} {spec : OracleSpec ι} {S : Type} (impl : QueryIm
 
 /-! ## The queries of a build of bottom tree `b` -/
 
-/-- The queries that a build of bottom tree `b` never makes: a coin, a tagged hash call, a share, a
-corruption, and a read at position 1 or 2 of a chain of another bottom tree. -/
+/-- The queries that a build of bottom tree `b` never makes, namely a coin, a tagged hash call, a
+share, a corruption, and a read at position 1 or 2 of a chain of another bottom tree. -/
 def Avoided (b : Fin (2 ^ LAYER_HEIGHT)) : (DistinguisherSpec C).Domain → Prop
   | .inl (.inl _) => True
   | .inl (.inr input) => Tagged input
@@ -173,7 +170,7 @@ theorem chainRow_avoids (b k : Fin (2 ^ LAYER_HEIGHT)) (publicParam : PublicPara
           isQueryBoundP_bind_zero _ _ (hth _ _) fun _ =>
             isQueryBoundP_bind_zero _ _ (hth _ _) fun _ => isQueryBoundP_pure _ _ _
 
-/-- **A build of bottom tree `b` makes no avoided query.** -/
+/-- A build of bottom tree `b` makes no avoided query. -/
 theorem bottomTree_avoids (publicParam : PublicParam) (top : Tsig.TopTree) (b : Fin (2 ^ LAYER_HEIGHT)) :
     IsQueryBoundP (Tsig.bottomTree (hashD C) publicParam (valueSeeds C) top b) (Avoided b) 0 := by
   have hl := lanes_avoids (C := C) b
@@ -201,7 +198,7 @@ abbrev IdealState (C : Committee) := Log C × DeferredState × SimulatorState C
 def withSlice (b : Fin (2 ^ LAYER_HEIGHT)) (g : PadSlice) (st : IdealState C) : IdealState C :=
   (st.1, { st.2.1 with rows := Function.update st.2.1.rows b (some g) }, st.2.2)
 
-/-- **The fixed oracle of a build.** The hash is the answers, and `f` is `rowRead` from the key, the
+/-- The fixed oracle of a build. The hash is the answers, and `f` is `rowRead` from the key, the
 rest and the rows of the slice `g`. -/
 def keyImpl (answers : Answers) (g : PadSlice) (table : DeferredState) : QueryImpl (DistinguisherSpec C) Id
   | .inl t => answersId answers t
@@ -220,7 +217,7 @@ theorem rowRead_value (answers : Answers) (st : RowState) (x : Point) :
     simulateQ (answersPure answers) (rowRead st x) = pure (simulateQ (answersId answers) (rowRead st x)) :=
   answersPure_noCoin answers _ (rowRead_noCoin st x)
 
-/-- **A query of a build from a state with the slice of tree `b`** leaves the state and has the
+/-- A query of a build from a state with the slice of tree `b` leaves the state and has the
 answer of the fixed oracle. -/
 theorem idealPure_reader (answers : Answers) (b : Fin (2 ^ LAYER_HEIGHT)) (g : PadSlice) (st : IdealState C)
     (t : (DistinguisherSpec C).Domain)
@@ -304,7 +301,7 @@ theorem Draws.read {answers : Answers} {b : Fin (2 ^ LAYER_HEIGHT)} {α : Type} 
   refine bind_congr fun g => ?_
   rw [h₁, pure_bind]
 
-/-- **The first read of position 1 or 2 in tree `b` samples its slice.** -/
+/-- The first read of position 1 or 2 in tree `b` samples its slice. -/
 theorem draws_fresh (answers : Answers) (b : Fin (2 ^ LAYER_HEIGHT)) (st : IdealState C) (hst : st.2.1.rows b = none)
     (e : UInt32) (i : Fin V) (mu : Fin CHAIN_LENGTH) (he : Tsig.treeOf e = b) (hmu : 0 < mu.val ∧ mu.val ≤ 2) :
     Draws answers b (askB (C := C) (.value (.chain .bottom e i mu))) st := by
@@ -349,7 +346,7 @@ theorem draws_chainRow (answers : Answers) (b k : Fin (2 ^ LAYER_HEIGHT)) (st : 
     rfl
   · exact (draws_fresh answers b st hst _ i ⟨1, by decide⟩ (treeOf_bottomKey b k) (by decide)).bind _
 
-/-- **A first build of bottom tree `b` samples its slice first.** -/
+/-- A first build of bottom tree `b` samples its slice first. -/
 theorem draws_bottomTree (answers : Answers) (b : Fin (2 ^ LAYER_HEIGHT)) (st : IdealState C)
     (hst : st.2.1.rows b = none) (publicParam : PublicParam) (top : Tsig.TopTree) :
     Draws answers b (Tsig.bottomTree (hashD C) publicParam (valueSeeds C) top b) st := by
@@ -357,8 +354,8 @@ theorem draws_bottomTree (answers : Answers) (b : Fin (2 ^ LAYER_HEIGHT)) (st : 
   refine Draws.bind (draws_ofFnInOrder (Nat.two_pow_pos _) _ (draws_ofFnInOrder (by decide) _ ?_)) _
   exact draws_chainRow answers b _ st hst publicParam _
 
-/-- **The left side of a first build**, with no record. It samples the slice of tree `b`, and its
-result is the build under the fixed oracle of that slice. -/
+/-- The left side of a first build, with no record, samples the slice of tree `b`. Its result is
+the build under the fixed oracle of that slice. -/
 theorem bottomTree_fresh (answers : Answers) (b : Fin (2 ^ LAYER_HEIGHT)) (st : IdealState C)
     (hst : st.2.1.rows b = none) (publicParam : PublicParam) (top : Tsig.TopTree) :
     (simulateQ (idealPure answers) (Tsig.bottomTree (hashD C) publicParam (valueSeeds C) top b)).run st =

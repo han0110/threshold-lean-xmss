@@ -7,15 +7,13 @@ public import VCVio.OracleComp.MapLens
 /-!
 # The transfer of the threshold game to the random-permutation model
 
-This file ports `advantage_randomPermutationModel_le` of EthLib
+This file adapts `advantage_randomPermutationModel_le` of EthLib
 `Cryptography/Proofs/SufCma/Indifferentiability.lean` and
 `stronglyUnforgeable_randomPermutationModel_of_randomOracleModel` of EthLib
 `Cryptography/Proofs/HashSig/Permutation.lean`, both at `48a333a41`, from `SufCma.game` to
-`Tsig.game`, with the names of EthLib. The composition is Theorem 3.1 of Ristenpart, Shacham and
-Shrimpton (Eurocrypt 2011), Section 3. It holds because `Tsig.game` is single-stage.
-
-`gameTransfer` proves `GameTransfer`. The routed adversary of the ideal world keeps both budgets, with
-one state of the simulator of the permutation for the whole run.
+`Tsig.game`. The composition is Theorem 3.1 of Ristenpart, Shacham and
+Shrimpton (Eurocrypt 2011), Section 3. It holds because `Tsig.game` is single-stage. `gameTransfer`
+proves `GameTransfer`.
 -/
 
 @[expose] public section
@@ -106,11 +104,12 @@ theorem checkForgery_mapOracles {ι ι' : Type} {hs : OracleSpec ι} {hs' : Orac
   have h' := congrArg (Prod.fst <$> ·) h
   simpa only [Functor.map_map, id_map'] using h'.symm
 
-/-- **A random-oracle bound of the threshold game holds in the random-permutation model, up to
-indifferentiability.** The hash `H` over `π` is indifferentiable from a random oracle with bound
+/-- A random-oracle bound of the threshold game holds in the random-permutation model, up to
+indifferentiability. The hash `H` over `π` is indifferentiable from a random oracle with bound
 `ε` on the cost. The scheme's hash calls run as `impl`, which returns `H π m` over each fixed
 permutation `π`. `KeyGen`, each answer and the whole check cost at most `K`, `S` and `V`. An
-adversary makes at most `q` permutation calls of its own and `maxRequests` queries to the operators. -/
+adversary makes at most `q` permutation calls of its own and `maxRequests` queries to the
+operators. -/
 theorem advantage_randomPermutationModel_le {H : (A → A) → Msg → Dg} {hashCost : Msg → ℕ}
     {ε : ℕ → ℝ≥0∞} (hind : Indifferentiable H hashCost ε)
     (impl : QueryImpl (unifSpec + (Msg →ₒ Dg)) (OracleComp (unifSpec + PermSpec A)))
@@ -265,8 +264,10 @@ open EthLib.Cryptography EthLib.Cryptography.Sponge
 open EthLib.Cryptography.HashSig (HashSpec keccakImpl keccakOutput_indifferentiable simulateQ_permImpl_keccakImpl)
 open EthLib.Cryptography.Hash.Keccak (State spongeIndiffBound_le)
 
-/-- **The transfer of the threshold game.** A random-oracle bound of `G^tsig` holds in the
-random-permutation model of Keccak-f[1600] with one more unit of slack. -/
+/-- For `bits ≤ 128` and block bounds `K`, `S`, `V` with `K + maxRequests * S + V ≤ 2^128`, a
+random-oracle bound of `G^tsig` holds in the random-permutation model of Keccak-f[1600] with one
+more unit of slack. The routed adversary keeps both budgets, with one simulator state for the
+run. -/
 theorem gameTransfer : GameTransfer := by
   intro C SecretKey scheme maxRequests slack bits K S V hbits hrom hK hS hV hsmall q adversary hq hn
   rcases le_or_gt q (2 ^ 128) with hcap | hcap

@@ -64,7 +64,7 @@ theorem ownQuery_encodingActions_cached (r : RightStart)
   subst hy
   exact ⟨rfl, rfl⟩
 
-/-- **An own call at a fresh encoding input emits the query action with its output.** -/
+/-- An own call at a fresh encoding input emits the query action with its output. -/
 theorem ownQuery_encodingActions_fresh (r : RightStart)
     (table : GlobalChainValueIndex → Digest) (input : HashInput) (state : GlobalCausalHashState)
     (e : LeafIndex) (hleaf : encodingInputLeafIndex? r.view.secretKey.parameter input = some e)
@@ -101,7 +101,7 @@ theorem EncodingLinked.congr_cache {secretKey : SecretKey} {bs : SigningCacheTra
       hleaf hfinal ((hc target _ hleaf).symm.trans hcur)
   valid := h.valid
 
-/-- **A fresh encoding input with its query action keeps the encoding clause.** -/
+/-- A fresh encoding input with its query action keeps the encoding clause. -/
 theorem EncodingLinked.query_fresh {secretKey : SecretKey} {bs : SigningCacheTrace}
     {c : QueryCache HashSpec} {actions : EncodingActionTrace}
     (h : EncodingLinked secretKey bs c actions) (u : HashInput) (e : LeafIndex) (o : HashOutput)

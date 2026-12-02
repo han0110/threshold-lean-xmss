@@ -112,7 +112,7 @@ theorem signature_eq_of {a b : Signature} (hrandomness : a.randomness = b.random
 
 /-! ## The structural events -/
 
-/-- **The bottom bad events of an accepted verification are fresh structural collisions.**
+/-- The bottom bad events of an accepted verification are fresh structural collisions.
 
 - A fresh-leaf-index event other than a chain event.
 - An event against an honest signature at the same leaf index, other than an encoding event.
@@ -143,7 +143,7 @@ def BottomStructural : Prop :=
 
 /-! ## The bottom layer -/
 
-/-- **`BottomHonestTop` holds**, if the bottom bad events are fresh structural collisions. -/
+/-- `BottomHonestTop` holds, if the bottom bad events are fresh structural collisions. -/
 theorem bottomHonestTop (hstructural : BottomStructural) : BottomHonestTop := by
   intro r v s pk initial st mid hv hsigned hadmissible hfresh hsig e f m p b hmid hverify bot
     hbot hroot htop _

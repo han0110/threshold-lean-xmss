@@ -5,7 +5,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.Simulation
 /-!
 # The stopped experiment of the simulation claim and its five hops
 
-The proof of `SimulationClaim` compares six worlds. Each world answers the queries of one distinguisher.
+The proof of `SimulationClaim` compares six worlds. Each world answers the queries of one
+distinguisher.
 
 - The experiment stops at the first bad event. After the stop each query has a fixed answer.
 - A bad event is two terms with one seed, or a tagged hash call with the seed of a hidden term.
@@ -71,7 +72,8 @@ def Hidden (corrupt : Finset C.Party) (T : C.Term) : Prop := corrupt ⊆ T.1
 /-- The 32 bytes of a tagged hash input at the place of the key. -/
 def keyBytes (input : HashInput) : List UInt8 := (input.drop 32).take 32
 
-/-- A tagged hash call of the distinguisher with the seed of the hidden term `T` at the place of the key. -/
+/-- A tagged hash call of the distinguisher with the seed of the hidden term `T` at the place of the
+key. -/
 def HitAt (seeds : C.Term → Seed) (corrupt : Finset C.Party) (T : C.Term) : (DistinguisherSpec C).Domain → Prop
   | .inl (.inr input) => Tagged input ∧ Hidden corrupt T ∧ keyBytes input = (seeds T).bytes.toList
   | _ => False
@@ -111,13 +113,13 @@ def World.stoppedFrom (world : World C) {α : Type} (distinguisher : OracleComp 
   (fun r => (r.1, r.2.2)) <$> (simulateQ oracle distinguisher).run
     (state, if Function.Injective (world.seeds state) then none else some .collision)
 
-/-- **The stopped experiment** in the random-oracle model. It gives the output of the distinguisher
+/-- The stopped experiment in the random-oracle model. It gives the output of the distinguisher
 and the cause of the stop. -/
 def World.run (world : World C) {α : Type} (distinguisher : OracleComp (DistinguisherSpec C) α) :
     ProbComp (α × Option (Stop C)) :=
   runIn (randomOracleModel HashSpec) (world.init >>= world.stoppedFrom distinguisher)
 
-/-- **Two worlds agree before the stop.** Each event on the output has the same probability
+/-- Two worlds agree before the stop. Each event on the output has the same probability
 together with "no stop". -/
 def World.AgreesBeforeStop (world world' : World C) : Prop :=
   ∀ {α : Type} (distinguisher : OracleComp (DistinguisherSpec C) α) (p : α → Prop),
@@ -184,7 +186,8 @@ structure TableWorld (C : Committee) where
 def TableWorld.hash (world : TableWorld C) : Hash C (StateT world.State RomComp) :=
   Hash.ofBytes (fun _ => pure ⟨0, 0, 0, 0⟩) fun input => digestEquiv <$> world.read (listEquivByteArray.symm input)
 
-/-- The answers of a world with a private table. A hash call with no tag goes to the random oracle. -/
+/-- The answers of a world with a private table. A hash call with no tag goes to the random
+oracle. -/
 def TableWorld.step (world : TableWorld C) (st : world.State × Log C) :
     (t : (DistinguisherSpec C).Domain) → RomComp ((DistinguisherSpec C).Range t × (world.State × Log C))
   | .inl (.inl n) => (fun u => (u, st)) <$> liftM ((unifSpec + HashSpec).query (.inl n))
@@ -238,7 +241,7 @@ def slotOf (seeds : C.Term → Seed) (input : HashInput) : Option (C.Term × Poi
 
 /-! ## Hop 1: the split of the random oracle -/
 
-/-- **The split world.** Each tagged hash input, also a malformed one, is in one private lazy table.
+/-- The split world. Each tagged hash input, also a malformed one, is in one private lazy table.
 `value x` is `F` on that table. -/
 def splitWorld (C : Committee) : TableWorld C where
   State := MasterKey C × (HashInput → Option HashOutput)
@@ -274,7 +277,7 @@ def eagerState (fiber : Bool) (master : MasterKey C) (f : Point → BitVec 128) 
     EagerState C :=
   ⟨master, fun x => Tsig.lanes2 (f x), if fiber then fiberSlots (fun x => Tsig.lanes2 (f x)) u else u, fun _ => none⟩
 
-/-- **The eager worlds.** The term slots of all points are sampled at the start. A tagged hash
+/-- The eager worlds. The term slots of all points are sampled at the start. A tagged hash
 input with the bytes of a term slot reads the table of the slots.
 
 - Without `fiber`, `value x` is the sum of the slots of `x`. It writes nothing that a later query reads.
@@ -298,8 +301,8 @@ def eagerWorld (C : Committee) (fiber : Bool) : TableWorld C where
 
 /-! ## Hop 4: the lazy completion -/
 
-/-- The state of the lazy world. `cache` holds the term slots that a share, a tagged hash call of the
-distinguisher or a completion gave a value. `value` never writes it. -/
+/-- The state of the lazy world. `cache` holds the term slots that a share, a tagged hash call of
+the distinguisher or a completion gave a value. `value` never writes it. -/
 structure LazyState (C : Committee) where
   master : MasterKey C
   f : Table
@@ -337,7 +340,7 @@ def lazyExpose (log : Log C) : Option Point → StateT (LazyState C) RomComp Uni
   | some x => if log.Exposed x then lazyComplete x else modify fun st => { st with points := x :: st.points }
   | none => do (← get).points.forM fun x => if log.Exposed x then lazyComplete x else pure ()
 
-/-- **The lazy world.** A term slot gets its value at its first read, and `f` is sampled at the first
+/-- The lazy world. A term slot gets its value at its first read, and `f` is sampled at the first
 read. An exposing share completes its point before the share. An exposing corruption completes each
 point with a share before the keys. -/
 def lazyWorld (C : Committee) : TableWorld C where

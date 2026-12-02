@@ -6,12 +6,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.ChargeHit
 # The charge of the first hits
 
 - `sum_hit_le` counts the first hits of `T` over the seed values. A query is a candidate for at most
-  one value, and the other values take one common step, so each counted query costs at most one.
+  one value, and the other values take one common step. So each counted query costs at most one.
 - `firstHitShadow` proves `FirstHitShadow C`.
 - `firstHit` proves `FirstHit C` by `probEvent_resample` over the uniform seed of `T`.
-
-The argument is the port of `sum_ff_le_own` and `keyHitOwn` of
-`ThresholdLeanXmssSecurity/Proof/SeedHitOwn.lean` at `7ddf2f3`.
 -/
 
 @[expose] public section
@@ -30,8 +27,8 @@ open Tsig (Point)
 
 variable {C : Committee}
 
-/-- **The shadow count.** Over the seed values outside `V`, the first hits of `T` weigh at most the
-budget of the tagged hash calls. -/
+/-- Over the seed values outside `V`, the first hits of `T` weigh at most the budget of the tagged
+hash calls. -/
 theorem sum_hit_le (layout : Layout) (T : C.Term) (master₀ : MasterKey C) {α : Type}
     (oa : OracleComp (DistinguisherSpec C) α) : ∀ (n : ℕ) (V : Finset (BitVec 256)) (p : FlatState C),
       p.1.2 = none → (∀ s ∉ V, Function.Injective (master₀.withSeed T s).seeds) →
@@ -139,7 +136,7 @@ theorem shadowRun_eq {α : Type} (distinguisher : OracleComp (DistinguisherSpec 
     simulateQ_map, StateT.run_map, simulateQ_flat, Functor.map_map, Functor.map_map]
   rfl
 
-/-- **The shadow execution**, under `Layout`. -/
+/-- The shadow execution, under `Layout`. -/
 theorem firstHitShadow_of_layout (layout : Layout) : FirstHitShadow C := by
   intro q α distinguisher hq T master f u
   classical
@@ -167,8 +164,8 @@ theorem firstHitShadow_of_layout (layout : Layout) : FirstHitShadow C := by
 
 theorem firstHitShadow (C : Committee) : FirstHitShadow C := firstHitShadow_of_layout layout
 
--- Source: `sum_tsum_bind_le` of `ThresholdLeanXmssDkg/Proofs/Tprf.lean`, with the index in
--- `BitVec 256` in the place of `HashOutput`.
+/-- A sum over `u` of the event after a uniform draw is at most `c`, if the sum is at most `c` at
+each drawn value. -/
 theorem sum_tsum_bind_le {β γ : Type} [SampleableType γ] (F : BitVec 256 → γ → ProbComp β) (E : β → Prop) (c : ℝ≥0∞)
     (h : ∀ y, ∑ u : BitVec 256, Pr{let z ← F u y}[E z] ≤ c) : ∑ u : BitVec 256, Pr{let z ← $ᵗ γ >>= F u}[E z] ≤ c := by
   simp only [OracleComp.prEvent_bind_eq_tsum]
@@ -179,7 +176,7 @@ theorem sum_tsum_bind_le {β γ : Type} [SampleableType γ] (F : BitVec 256 → 
     _ ≤ ∑' y, Pr{let z ← $ᵗ γ}[z = y] * c := _root_.tsum_le_tsum fun y => by gcongr; exact h y
     _ ≤ c := by rw [ENNReal.tsum_mul_right]; exact mul_le_of_le_one_left' (OracleComp.tsum_prEvent_le_one _)
 
-/-- **The first hit of one term** from the shadow execution. -/
+/-- The first hit of one term from the shadow execution. -/
 theorem firstHit_of_shadow (h : FirstHitShadow C) : FirstHit C := by
   intro q α distinguisher hq T
   rw [eagerWorld_run_eq]
@@ -199,7 +196,7 @@ theorem firstHit_of_shadow (h : FirstHitShadow C) : FirstHit C := by
   simp only [hmaster]
   exact h q distinguisher hq T _ f u
 
-/-- **The first hit of one term** costs at most `q / 2^256`. -/
+/-- The first hit of one term costs at most `q / 2^256`. -/
 theorem firstHit (C : Committee) : FirstHit C := firstHit_of_shadow (firstHitShadow C)
 
 end ThresholdLeanXmss.Tprf.Charge

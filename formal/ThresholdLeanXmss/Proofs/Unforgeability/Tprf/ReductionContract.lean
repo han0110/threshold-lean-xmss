@@ -32,15 +32,16 @@ variable {C : Committee}
 def schemeRom (C : Committee) : Tsig.Scheme HashSpec C (Tsig.SignerState C) :=
   Tsig.scheme C (hashRom C)
 
-/-- **The simulation claim as the reduction contract takes it**, for at most 32 operators and for the
+/-- The simulation claim as the reduction contract takes it, for at most 32 operators and for the
 simulator `sim`. -/
 def SimulationPremise (C : Committee) (sim : Simulator C) : Prop :=
   C.n ≤ 32 → Simulates true sim
 
-/-- `SimulationClaim` gives the premise of the reduction contract for the simulator `simulator C`. -/
+/-- `SimulationClaim` gives the premise of the reduction contract for the simulator `simulator
+C`. -/
 theorem SimulationClaim.forSigning (h : SimulationClaim C) : SimulationPremise C (simulator C) := fun _ => h
 
-/-- **The reduction contract in the random-oracle model.** The staged target at 127 bits and the
+/-- The reduction contract in the random-oracle model. The staged target at 127 bits and the
 simulation claim for `sim` give the threshold claim at 127 bits in the random-oracle model on bytes.
 One unit of slack stays for the transfer. -/
 def ReductionContractRom (C : Committee) (sim : Simulator C) : Prop :=
@@ -48,7 +49,7 @@ def ReductionContractRom (C : Committee) (sim : Simulator C) : Prop :=
     Tsig.StronglyUnforgeable (schemeRom C) (randomOracleModel HashSpec) maxRequests
       (securitySlack C maxRequests - 1) 127
 
-/-- **The reduction contract.** The staged target at 127 bits and the simulation claim for `sim`
+/-- The reduction contract. The staged target at 127 bits and the simulation claim for `sim`
 give the end claim at 127 bits in the random-permutation model. -/
 def ReductionContract (C : Committee) (sim : Simulator C) : Prop :=
   TargetJoint → SimulationPremise C sim → ThresholdLeanXmssStronglyUnforgeable C 127

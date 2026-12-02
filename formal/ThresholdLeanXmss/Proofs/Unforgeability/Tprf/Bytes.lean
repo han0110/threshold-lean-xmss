@@ -9,12 +9,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.Eager
 
 `bytesHop` proves `BytesHop`.
 
-- `simState st` is the state of `simulator C` for a lazy state `st`. A term slot of `st.cache` is the
-  entry of the byte table at the bytes of the slot, and each other entry is in `st.table`.
-- `SimAt` says that a program of the simulator, run with the table `st.f`, is a lazy program with
-  `simState` on its end state, and that the lazy program keeps the master key.
-- With distinct seeds the bytes of a slot give the slot (`Layout.slotOf_eq`), so `complete` of the
-  simulator is `lazyComplete`.
+With distinct seeds the bytes of a slot give the slot (`Layout.slotOf_eq`). So `complete` of the
+simulator is `lazyComplete`.
 -/
 
 @[expose] public section
@@ -37,17 +33,18 @@ variable {C : Committee}
 
 /-! ## The state map -/
 
-/-- The byte table of the simulator for a lazy state. -/
+/-- The byte table of the simulator for a lazy state `st`. A term slot of `st.cache` is the entry
+at the bytes of the slot, and each other entry is in `st.table`. -/
 def bytesTable (st : LazyState C) (input : HashInput) : Option HashOutput :=
   match slotOf st.master.seeds input with
   | some slot => st.cache slot
   | none => st.table input
 
-/-- The state of the simulator for a lazy state. -/
+/-- The state of `simulator C` for a lazy state. -/
 def simState (st : LazyState C) : SimulatorState C := ⟨st.master, bytesTable st, st.points, st.completed⟩
 
-/-- At `st`, the simulator program `X` from `simState st` with the table `st.f` is the lazy program `Y`,
-and `Y` keeps the master key. -/
+/-- At `st`, the simulator program `X` from `simState st` with the table `st.f` is the lazy program
+`Y`, and `Y` keeps the master key. -/
 def SimAt (log : Log C) {α : Type} (X : SimulatorM C α) (Y : StateT (LazyState C) RomComp α) (st : LazyState C) :
     Prop :=
   (runSimulator log X (simState st)).run st.f = (fun r => ((r.1, simState r.2), r.2.f)) <$> Y.run st ∧
@@ -552,7 +549,7 @@ theorem ideal_run_eq {α : Type} (oa : OracleComp (DistinguisherSpec C) α) :
       runIn (randomOracleModel HashSpec) ((idealWorld C).stoppedFrom oa (Log.empty, fun _ => none, ⟨master, fun _ => none, [], []⟩)) := by
   simp [World.run, idealWorld, simulator, runIn_liftM_bind]
 
-/-- **Hop 5.** -/
+/-- Hop 5 holds. -/
 theorem bytesHop (C : Committee) : BytesHop C := by
   intro α oa p
   have h : (lazyWorld C).world.run oa = (idealWorld C).run oa := by

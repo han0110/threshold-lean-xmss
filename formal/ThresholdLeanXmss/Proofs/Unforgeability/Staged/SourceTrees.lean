@@ -167,7 +167,7 @@ theorem tree_resolves_of_build {c : QueryCache HashSpec} {st : StateA}
   rw [answerA_tree_eq]
   exact ⟨_, hsk.bind (hreply.bind (.pure _))⟩
 
-/-- **A `tree` has one reply at each state of one key**, with the kept trees replayed. -/
+/-- A `tree` has one reply at each state of one key, with the kept trees replayed. -/
 theorem tree_resolves_transfer {c c' : QueryCache HashSpec} {st st' : StateA} (hle : c ≤ c')
     (hkey : st'.key = st.key) (hparam : st'.secretKey.publicParam = st.secretKey.publicParam)
     (htop : st'.secretKey.top = st.secretKey.top) (hkept : KeptResolve c st.key st.secretKey)
@@ -263,7 +263,7 @@ theorem RefPrefix.keyFamily {c : QueryCache HashSpec} {s t : StateA} {l : SLog}
 
 /-! ## Each request keeps the source relation -/
 
-/-- **A request that replays `answerA` keeps the source relation**, when the cache after it replays
+/-- A request that replays `answerA` keeps the source relation, when the cache after it replays
 the kept result of each binding. -/
 theorem SourceAt.after {v : View} {pk : PublicKeyA} {initial st : StateE}
     {c : QueryCache HashSpec} {l : SLog} (hs : SourceAt v pk initial st c l) {q : RequestA}
@@ -297,7 +297,7 @@ theorem SourceAt.after {v : View} {pk : PublicKeyA} {initial st : StateE}
       (htop'.trans htopFamily.symm) hkept hkept' b a t ha
     exact ⟨a, t', ht', by rw [hkeyEq]; exact hmatch⟩
 
-/-- **A `tree` of the eager signer replays `answerA` and keeps the source relation.** -/
+/-- A `tree` of the eager signer replays `answerA` and keeps the source relation. -/
 theorem sourceStepAt_tree (b : Fin (2 ^ Xmss.Constants.LAYER_HEIGHT)) :
     SourceStepAt schemeEager.sign (.tree b) := by
   intro v pk initial st c l hs x hx
@@ -313,7 +313,7 @@ theorem sourceStepAt_tree (b : Fin (2 ^ Xmss.Constants.LAYER_HEIGHT)) :
   rw [hboundEq] at hb
   exact (hs.2.2.2.2.2.2.2.2.1 e m hb).mono hle'
 
-/-- **A `sign` of the eager signer replays `answerA` and keeps the source relation.** -/
+/-- A `sign` of the eager signer replays `answerA` and keeps the source relation. -/
 theorem sourceStepAt_sign (e : Xmss.LeafIndex) (m : Xmss.Message) :
     SourceStepAt schemeEager.sign (.sign e m) := by
   intro v pk initial st c l hs x hx
@@ -321,7 +321,7 @@ theorem sourceStepAt_sign (e : Xmss.LeafIndex) (m : Xmss.Message) :
     schemeEager_sign_replays st c hs.2.2.2.1 hs.2.2.2.2.2.2.2.2.1 e m x hx
   exact ⟨hreply, hs.after hle' hreply hbound'⟩
 
-/-- **An `opening` of the eager signer replays `answerA` and keeps the source relation.** -/
+/-- An `opening` of the eager signer replays `answerA` and keeps the source relation. -/
 theorem sourceStepAt_opening (e : Xmss.LeafIndex) (m : Xmss.Message) :
     SourceStepAt schemeEager.sign (.opening e m) := by
   intro v pk initial st c l hs x hx
@@ -329,7 +329,7 @@ theorem sourceStepAt_opening (e : Xmss.LeafIndex) (m : Xmss.Message) :
     schemeEager_opening_replays st c hs.2.2.2.2.2.2.2.2.1 e m x hx
   exact ⟨hreply, hs.after hle' hreply hbound'⟩
 
-/-- **A `find` of the eager signer replays `answerA` and keeps the source relation.** -/
+/-- A `find` of the eager signer replays `answerA` and keeps the source relation. -/
 theorem sourceStepAt_find (e : Xmss.LeafIndex) (m : Xmss.Message) :
     SourceStepAt schemeEager.sign (.find e m) := by
   intro v pk initial st c l hs x hx
@@ -337,7 +337,7 @@ theorem sourceStepAt_find (e : Xmss.LeafIndex) (m : Xmss.Message) :
     schemeEager_find_replays st c hs.2.2.2.2.2.2.2.2.1 e m x hx
   exact ⟨hreply, hs.after hle' hreply hbound'⟩
 
-/-- **A `tree` at a source state draws nothing, and its reply is the reply of the view.** -/
+/-- A `tree` at a source state draws nothing, and its reply is the reply of the view. -/
 theorem SourceAt.tree_run {v : View} {pk : PublicKeyA} {initial st : StateE}
     {c : QueryCache HashSpec} {l : SLog} (hs : SourceAt v pk initial st c l)
     (b : Fin (2 ^ Xmss.Constants.LAYER_HEIGHT))
@@ -351,7 +351,7 @@ theorem SourceAt.tree_run {v : View} {pk : PublicKeyA} {initial st : StateE}
   obtain ⟨rfl, -⟩ := Prod.mk.inj (ha.unique hreply)
   exact ⟨hsame, hmatch⟩
 
-/-- **`SourceStep` holds.** Each request of the eager signer replays `answerA` and keeps the source
+/-- `SourceStep` holds. Each request of the eager signer replays `answerA` and keeps the source
 relation. -/
 theorem sourceStep : SourceStep := fun q =>
   match q with

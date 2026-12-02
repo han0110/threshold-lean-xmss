@@ -97,7 +97,7 @@ noncomputable def publicView (topWords : TopIndex → HashOutput) : ProbComp Vie
     (topBaseOfWords topWords))).run material.2.2
   pure (programmedViewOf parameter material run)
 
-/-- **At one top word, the model view has the law of the public view.** -/
+/-- At one top word, the model view has the law of the public view. -/
 theorem wordView_eq_publicView (topWords : TopIndex → HashOutput) :
     wordView topWords =ᵈ publicView topWords := by
   let F : PublicParameter → (LeafIndex → ChainIndex → Digest) → (TopIndex → ChainIndex → Digest) →
@@ -165,13 +165,13 @@ theorem startWords_rightStartLaw :
   refine (EvalDistEq.bind_right _ fun _ => bind_swap_three _ _ _ _ _).trans ?_
   exact (bind_swap_three _ _ _ _ _).trans (EvalDistEq.bind_bind_swap _ _ _)
 
-/-- **Part 3 holds.** -/
+/-- Part 3 of the marked start holds. -/
 theorem modelWordsLaw : ModelWordsLaw :=
   (startWords_wordStartLaw.trans (EvalDistEq.bind_right _ fun _ => EvalDistEq.bind_right _ fun t =>
     EvalDistEq.bind_right _ fun _ => (wordView_eq_publicView t).bind_left _)).trans
       startWords_rightStartLaw.symm
 
-/-- **The marked start of the run of `WarmKeys`**, from the law of the words of a warm cache. -/
+/-- The law of the words of a warm cache gives the marked start of the run of `WarmKeys`. -/
 theorem markedStart_of_sourceWordsLaw (hwords : SourceWordsLaw) :
     MarkedStart ((simulateQ HashSpec.romImpl WarmKeys).run ∅) viewOf :=
   markedStart_of_parts sourceMarksOfWords hwords modelWordsLaw

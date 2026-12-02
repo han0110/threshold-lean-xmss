@@ -59,8 +59,8 @@ theorem moved_of_afterWarmTarget {warm : QueryCache HashSpec} {T : HashInput →
   · exact h
   · exact absurd rfl h
 
-/-- **A fresh collision against `warm` is the same event for the target and for its mask at
-`warm`.** Each witness is outside `warm`, so the mask does not change its target. -/
+/-- A fresh collision against `warm` is the same event for the target and for its mask at
+`warm`. Each witness is outside `warm`, so the mask does not change its target. -/
 theorem adaptiveFresh_afterWarmTarget_iff (warm final : QueryCache HashSpec)
     (T : HashInput → HashInput) :
     Rom.AdaptiveFreshDigestCollisionWith warm final T ↔
@@ -83,7 +83,7 @@ noncomputable def structuralTarget (z : Input × View) : HashInput → HashInput
 noncomputable def maskedTarget (z : Input × View) : HashInput → HashInput :=
   afterWarmTarget z.1.2 (structuralTarget z)
 
-/-- **A structural collision is a fresh collision against the warm cache with the masked target**,
+/-- A structural collision is a fresh collision against the warm cache with the masked target,
 after a clean start. -/
 theorem maskedCollision_of_cleanStart {j : StartLaw} (hclean : CleanStructuralWarmStart j)
     {z : Input × View} (hz : z ∈ support j) {final : QueryCache HashSpec}
@@ -95,8 +95,8 @@ theorem maskedCollision_of_cleanStart {j : StartLaw} (hclean : CleanStructuralWa
 
 /-! ## The instrumented run -/
 
-/-- **The instrumented run.** It is the prepared run with the ledger of the instrumented signer
-and with the trace of the adversary. -/
+/-- The instrumented run is the prepared run with the ledger of the instrumented signer and
+with the trace of the adversary. -/
 noncomputable def instrumentedRun (j : StartLaw) (a : AdvD) : ProbComp Instrumented :=
   (fun z => ((((z.1.1.1.1, (z.1.1.1.2.1.1.1, z.1.1.1.2.1.2), z.1.1.1.2.2), z.1.1.2), z.1.2),
     z.2, z.1.1.1.2.1.1.2)) <$> ledgerPreparedRun j (withTrace a.main) checkTraced
@@ -107,15 +107,15 @@ def tracedOf (x : Instrumented) :
       QueryCache HashSpec) × View :=
   (((x.1.1.1.1, ((x.1.1.1.2.1.1, x.2.2), x.1.1.1.2.1.2), x.1.1.1.2.2), x.1.1.2), x.1.2)
 
-/-- **Without its ledger, the instrumented run is the prepared run of the adversary with a
-trace.** -/
+/-- Without its ledger, the instrumented run is the prepared run of the adversary with a
+trace. -/
 theorem instrumentedRun_traced (j : StartLaw) (a : AdvD) :
     tracedOf <$> instrumentedRun j a = preparedRun j (withTrace a.main) checkTraced := by
   rw [← ledgerPreparedRun_erase, instrumentedRun, Functor.map_map]
   rfl
 
-/-- **Without the trace of the adversary, the instrumented run is the prepared run with the
-ledger.** The ledger stays in the result. -/
+/-- Without the trace of the adversary, the instrumented run is the prepared run with the
+ledger. The ledger stays in the result. -/
 theorem instrumentedRun_ledger (j : StartLaw) (a : AdvD) :
     (fun x : Instrumented => (x.1, x.2.1)) <$> instrumentedRun j a =
       ledgerPreparedRun j a.main (SufCma.checkForgery schemeEager) := by
@@ -138,7 +138,7 @@ def bindsLeaf (e : Xmss.LeafIndex) : Event → Bool
 def beforeBinding (trace : List Event) (e : Xmss.LeafIndex) : List Event :=
   trace.takeWhile fun event => !bindsLeaf e event
 
-/-- **A guess of a seed stays a guess when the trace goes on.** -/
+/-- A guess of a seed stays a guess when the trace goes on. -/
 theorem seedGuess_append {key : IdealKey} {publicKey : PublicKeyA} {before : List Event}
     (h : SeedGuess key publicKey before) (after : List Event) :
     SeedGuess key publicKey (before ++ after) := by
@@ -171,7 +171,7 @@ theorem beforeBinding_append (trace later : List Event) (e : Xmss.LeafIndex)
         simp only [beforeBinding] at this ⊢
         simp [List.takeWhile, hb, this]
 
-/-- **The guarded cached selection.** A binding of the ledger has a cached selection collision.
+/-- In a guarded cached selection, a binding of the ledger has a cached selection collision.
 The trace before that binding has no guess of a seed. -/
 def GuardedSelection (x : Instrumented) : Prop :=
   ∃ t ∈ x.2.1, t.CachedSelectionCollision x.1.2.secretKey x.1.1.2 ∧
@@ -248,7 +248,7 @@ theorem encoding_structural_disjoint (z : Input × View) (t : OracleWorld.Domain
       have hmoved : maskedTarget z u ≠ u := hstructural
       exact moved_of_afterWarmTarget (T := structuralTarget z) hmoved
 
-/-- **The own calls of two disjoint classes share the budget of the own hash calls.** -/
+/-- The own calls of two disjoint classes share the budget of the own hash calls. -/
 theorem ownCount_add_le (z : Input × View) (a : AdvD) (q : ℕ) {R S : OracleWorld.Domain → Prop}
     [DecidablePred R] [DecidablePred S] (hdisjoint : ∀ t, ¬ (R t ∧ S t))
     (hR : ∀ n, ¬ R (.inl n)) (hS : ∀ n, ¬ S (.inl n))
@@ -269,7 +269,7 @@ theorem ownCount_add_le (z : Input × View) (a : AdvD) (q : ℕ) {R S : OracleWo
     · by_cases hs : S (.inr x) <;> simp [IsOwnQuery, hr, hs]
   · simp [IsOwnQuery]
 
-/-- **The check of a forgery makes at most 172 hash calls.** -/
+/-- The check of a forgery makes at most 172 hash calls. -/
 def CheckQueryBound : Prop :=
   ∀ (p : OracleWorld.Domain → Prop) [DecidablePred p] (publicKey : PublicKeyA)
     (y : SufCma.Forgery Xmss.Message AnswerA × SLog),
@@ -294,7 +294,7 @@ theorem checkQueryBound : CheckQueryBound := by
   exact isQueryBoundP_bind (n := 172) (m := 0) (isQueryBoundP_liftM_hashSpec _ hverify)
     fun _ _ => isQueryBoundP_pure _ _ _
 
-/-- **The calls of the check in two disjoint classes share the budget of the check.** -/
+/-- The calls of the check in two disjoint classes share the budget of the check. -/
 theorem checkCount_add_le (z : Input × View) (a : AdvD)
     {R S : OracleWorld.Domain → Prop} [DecidablePred R] [DecidablePred S]
     (hdisjoint : ∀ t, ¬ (R t ∧ S t)) : checkCount R z a + checkCount S z a ≤ 172 := by
@@ -318,7 +318,7 @@ def EncodingFreeStart (j : StartLaw) : Prop :=
   ∀ z ∈ support j, ∀ (u : HashInput) (e : LeafIndex),
     encodingInputLeafIndex? z.2.secretKey.parameter u = some e → z.1.2 u = none
 
-/-- **The selection law of the actual binding step of the instrumented signer.**
+/-- The selection law of the actual binding step of the instrumented signer.
 
 The request and the cache `pre` are fixed before the draw. The base of the binding is fresh. -/
 def BindingSelectionLaw : Prop :=
@@ -331,8 +331,8 @@ def BindingSelectionLaw : Prop :=
           (liftM (st.bindWith (search Xmss.Unforgeability.H) e m) :
             OracleComp OracleWorld StateE)).run pre)
 
-/-- **The selection law of the search at a fresh base gives the law of the actual binding
-step.** The entry of the binding has the randomizer of the search. -/
+/-- The selection law of the search at a fresh base gives the law of the actual binding
+step. The entry of the binding has the randomizer of the search. -/
 theorem bindingSelectionLaw_of_searchLaw (hlaw : SearchLawAtFreshBase) : BindingSelectionLaw := by
   intro v st q e m pre hnew hparameter hfresh
   have hbound : st.bound e ≠ some m := by
@@ -367,13 +367,13 @@ theorem LedgerFacts.selectedValid {secretKey : SecretKey} {bs : SigningCacheTrac
   fun entry hentry signature hsignature o ho =>
     h.valid entry hentry signature o hsignature (h.mono entry hentry ho)
 
-/-- **The ledger of each instrumented prepared run has the facts of a ledger.** -/
+/-- The ledger of each instrumented prepared run has the facts of a ledger. -/
 def LedgerSelectionFacts (j : StartLaw) : Prop :=
   Starts j → ∀ (a : AdvD),
     ∀ z ∈ support (ledgerPreparedRun j a.main (SufCma.checkForgery schemeEager)),
       LedgerFacts z.1.2.secretKey z.2
 
-/-- **The charge of the guarded cached selection.**
+/-- The charge of the guarded cached selection.
 
 A win with a guarded cached selection costs the expected number of bottom encoding calls of the
 adversary and of the check, over `2^128`. The bound `q < 2^127` is on the own hash calls. -/
@@ -384,7 +384,7 @@ def GuardedSelectionCount (j : StartLaw) : Prop :=
     Pr{let x ← instrumentedRun j a}[x.1.1.1.2.2 = true ∧ GuardedSelection x] ≤
       expectedCharge j a encodingClass / ((2 ^ digestBits : ℕ) : ℝ≥0∞)
 
-/-- **The signer moves no input of the masked structural target.**
+/-- The signer moves no input of the masked structural target.
 
 At each state of the source after a start, a request makes no call in the structural class of
 that start. A replay of a rejected top trial is in the warm cache, so the mask keeps it. -/
@@ -398,7 +398,7 @@ theorem not_structuralClass_of_cached (z : Input × View) {u : HashInput} (h : z
     ¬ structuralClass z (.inr u) := fun hmoved =>
   hmoved (afterWarmTarget_of_cached h (structuralTarget z))
 
-/-- **The charge of the structural collision.**
+/-- The charge of the structural collision.
 
 A win with a structural collision costs the expected number of moved calls, over `2^128`.
 The moved calls are those of the adversary and of the check. No bound of the adversary is used. -/

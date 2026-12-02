@@ -9,14 +9,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedShareCommo
 /-!
 # The top tree at the start of the staged hop
 
-`startTop` proves `StartTop C`, and `fixedKey` is the calculation of the staged key under fixed answers.
-
-- `keyHash` is the hash of the key under the answers. Its `f` is the seed at a randomizer point and the
-  chain start at position 0 (`keyValue`).
-- `topTree_fixed` gives the top tree of the dealer of `D` on that hash from the staged key generation.
-- On the left side, the top tree reads `f` only at chain starts and asks no tagged input. So each step
-  has one result and keeps the state. `GoodM` is the monad of such steps, with the left run and the
-  value in the identity monad.
+`startTop` proves `StartTop C`, and `fixedKey` is the calculation of the staged key under fixed
+answers. `topTree_fixed` gives the top tree of the dealer of `D` on the hash `keyHash` of the key
+from the staged key generation.
 -/
 
 @[expose] public section
@@ -39,14 +34,15 @@ variable {C : Committee}
 
 /-! ## The key under fixed answers -/
 
-/-- `Id.run` is the identity. A proof uses it in the place of `rfl`, which can unfold a long vector. -/
+/-- `Id.run` is the identity. A proof uses it in the place of `rfl`, which can unfold a long
+vector. -/
 theorem idRun {α : Type} (x : Id α) : x.run = x :=
   rfl
 
 theorem topTree_eta (t : Tsig.TopTree) : t = ⟨t.chainEnds, t.root⟩ :=
   rfl
 
-/-- **The top tree of the dealer of `D`** over a fixed hash whose derivations are those of the key. -/
+/-- The top tree of the dealer of `D` over a fixed hash whose derivations are those of the key. -/
 theorem topTree_fixed (h : Tsig.Hash C Id) (key : IdealKey) (pk : PublicKeyA) (initial : StateA)
     (hkey : LeanXmssStaged.keyGenFromIdeal h.lanes key = (pk, initial))
     (hprf : Tsig.dealerPrf h (dealerOf pk) = key.prf h.lanes) :
@@ -103,8 +99,9 @@ theorem ofFnInOrder_id {α : Type} (n : ℕ) (f : Fin n → Id α) :
     (HashSig.ofFnInOrder n f : Vector α n) = Vector.ofFn fun i => (f i).run :=
   HashSig.ofFnInOrder_run n f
 
-/-- **The staged key under fixed answers.** `P`, the commitments, and a key of EthLib related to the
-dealer of `D` for each fixed hash with the lanes of the answers and the derivations of the key. -/
+/-- The staged key under fixed answers gives `P`, the commitments, and a single-signer key related
+to the dealer of `D`. This holds for each fixed hash with the lanes of the answers and the
+derivations of the key. -/
 theorem fixedKey : ∀ (a : Answers) (k : IdealKey) (pk : PublicKeyA) (i : StateA),
     KeygenUnder a k pk i →
     pk.publicKey.publicParam = k.publicParam ∧
@@ -141,7 +138,10 @@ theorem fixedKey : ∀ (a : Answers) (k : IdealKey) (pk : PublicKeyA) (i : State
     rw [hcold, hsk]
     exact Tsig.relatedKey_keyGenFrom h (dealerOf pk) htop _
 
-/-! ## The left side: a top tree with no tagged call -/
+/-! ## The left side: a top tree with no tagged call
+
+The top tree reads `f` only at chain starts and asks no tagged input. So each step has one result
+and keeps the state. -/
 
 /-- The state of the ideal experiment on the left side. -/
 abbrev LeftState (C : Committee) := Log C × DeferredState × SimulatorState C
@@ -214,7 +214,8 @@ theorem good_bind {st : LeftState C} {α β : Type} {m : LeftM C α} {a : α} {g
   rw [h1] at hz
   exact hg y.2 h2 z hz
 
-/-- A step on the left side with its one result. -/
+/-- A step on the left side with its one result, with the left run and the value in the identity
+monad. -/
 def GoodM (st : LeftState C) (α : Type) : Type :=
   {p : LeftM C α × α // Good answers st p.1 p.2}
 
@@ -360,7 +361,7 @@ theorem topTree_cut (publicParam : PublicParam) :
   simp only [Tsig.topTree, chainEnds_top_congr (h₁ := hashD C) (h₂ := cutHash C) rfl hF,
     RealIdentity.treeRoot_congr (h₁ := hashD C) (h₂ := cutHash C) rfl]
 
-/-- **The visible top tree.** -/
+/-- The visible top tree. -/
 theorem startTop : StartTop C := by
   intro answers key pk initial rest sim cache hcache hk
   obtain ⟨hpp, -, -⟩ := fixedKey (C := C) answers key pk initial hk

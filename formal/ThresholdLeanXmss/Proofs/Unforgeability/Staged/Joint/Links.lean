@@ -138,7 +138,7 @@ theorem globalFirstLaneLiftRevealProbe_liftProbComp {α : Type} (c : ProbComp α
   rw [← QueryImpl.simulateQ_compose]
   congr 1
 
-/-- **The first lane own hash call at an input at no address is a random oracle on its cache.**
+/-- The first lane own hash call at an input at no address is a random oracle on its cache.
 
 It makes no action and changes no other part of its state. -/
 theorem globalFirstLaneOracleExecution_of_not_keygenAddressed (r : RightStart) {x : HashInput}
@@ -269,7 +269,7 @@ theorem mergedCausal_update (k : IdealKey) (p : PublicParam) (w : Option Words)
 
 /-! ## The frame of the signer hash of the first lane -/
 
-/-- **The signer hash of the first lane at an input that names no seed keeps `merged`.**
+/-- The signer hash of the first lane at an input that names no seed keeps `merged`.
 
 It reads and writes the cache only at its input, where `merged` is the public cache. -/
 theorem rightSignerImpl_mergedCausal (r : RightStart) (k : IdealKey) (p : PublicParam)
@@ -344,7 +344,7 @@ theorem derivedHash_run_some_mk (c : Cache) (d : BaseKey → Option HashOutput) 
     (derivedHash b).run ⟨c, d⟩ = pure (u, ⟨c, d⟩) := by
   simp [derivedHash, hder]
 
-/-- **One call of the signer hash couples.** The first lane runs on `merged` with the true seeds.
+/-- One call of the signer hash couples. The first lane runs on `merged` with the true seeds.
 
 The joint program runs on the public cache and the private table, with no seed. -/
 theorem jointSignerImpl_step (r : RightStart) (seeds : SeedTable) (p : PublicParam)
@@ -403,7 +403,7 @@ def jointSignerHash (r : RightStart) :
   fun x => jointSignerImpl r (.inr x)
 
 open Classical in
-/-- **A run of the signer hash couples.** A program with no stray input has equal answers.
+/-- A run of the signer hash couples. A program with no stray input has equal answers.
 
 The first lane holds the seeds, and the joint program holds none. -/
 theorem jointSigner_run_step {β : Type} (r : RightStart) (seeds : SeedTable) (p : PublicParam)
@@ -475,7 +475,7 @@ theorem searchOfKey_map_monad {m m' : Type → Type} [Monad m] [Monad m'] [Lawfu
   simp only [searchOfKey, map_bind, randomizerBase_map_monad φ map_pure map_bind,
     findCodeword_map_monad φ map_pure map_bind, prf_map_monad φ map_pure]
 
-/-- **The search of the joint program reads no seed.**
+/-- The search of the joint program reads no seed.
 
 Over its signer hash, the search with the key of the joint start is the search with the true seeds.
 -/

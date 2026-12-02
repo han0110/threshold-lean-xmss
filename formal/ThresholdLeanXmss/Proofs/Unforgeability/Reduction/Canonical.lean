@@ -8,8 +8,8 @@ public import ThresholdLeanXmss.Proofs.Bytes.TreeRefinement
 
 - `canonicalInvariant : CanonicalInvariant C`. The kept signature is the fixed result of `cold`, and
   the signature of the staged signer after the game is the same fixed result.
-- `honestSignature_eq_cold`: with a fixed hash that agrees with the random oracle, the honest result
-  of the threshold dealer is the result of `cold`, also when it fails.
+- `honestSignature_eq_cold` takes a fixed hash that agrees with the random oracle. The honest result
+  of the threshold dealer is then the result of `cold`, also when it fails.
 -/
 
 @[expose] public section
@@ -34,7 +34,8 @@ attribute [local irreducible] MonadAttach.support
 
 /-! ## The canonical signature -/
 
-/-- **`CanonicalInvariant`.** -/
+/-- The kept signature is the fixed result of `cold`, and so is the signature of the staged signer
+after the game. -/
 theorem canonicalInvariant : CanonicalInvariant C := by
   intro A trace h σ hbound hsign
   obtain ⟨w, ⟨-, hw⟩, hstate, -, cache, hv, result, hres, hcanon⟩ := replayInv_reachable A trace h
@@ -53,9 +54,9 @@ theorem canonicalInvariant : CanonicalInvariant C := by
 
 /-! ## The honest result of the threshold dealer -/
 
-/-- **The honest result is `cold`.** With a fixed hash that agrees with a total answer function on
-each lane input, a dealer whose derivations are the ideal key, and a key related to the dealer, the
-honest result of the dealer is the result of `cold` under that answer function. -/
+/-- The honest result of the dealer is the result of `cold` under a total answer function. The
+fixed hash agrees with that function on each lane input, the derivations of the dealer are the
+ideal key, and the key is related to the dealer. -/
 theorem honestSignature_eq_cold {oracle : QueryImpl HashSpec Id} {h : Tsig.Hash C Id} {dealer : Tsig.Dealer C}
     {k : IdealKey} {sk : SecretKey}
     (hlanes : ∀ x, h.lanes x = evalWithAnswerFn oracle (Unforgeability.H x))

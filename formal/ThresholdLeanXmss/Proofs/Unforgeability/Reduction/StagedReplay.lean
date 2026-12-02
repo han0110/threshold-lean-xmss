@@ -40,7 +40,8 @@ structure AltInv (key : IdealKey) (pk : PublicKeyA) (w : World C) : Prop where
     ∃ o, w.cache (commitmentInput pk.publicKey.publicParam e seed) = some o ∧
       pk.commitments[e.toNat]? = some (halfOf 0 (ofOutputLanes o))
 
-/-- A world with the same key, kept seeds and alternative, a longer cache and a log with the seed facts. -/
+/-- A world with the same key, kept seeds and alternative, a longer cache and a log with the seed
+facts. -/
 theorem AltInv.of_le {key : IdealKey} {pk : PublicKeyA} {w w' : World C} (hw : AltInv key pk w)
     (hkey : w'.signer.key = key)
     (hlog : ∀ entry ∈ w'.log, ∀ e seed, entry.2 = some (.opening e seed) → seed = key.seed .bottom e)
@@ -208,7 +209,7 @@ theorem altInv_tree (key : IdealKey) (pk : PublicKeyA) (b : Fin (2 ^ LAYER_HEIGH
       obtain rfl := eq_of_mem_support_runW_pure hy
       exact tail none hz
 
-/-- **The log invariant and `AltInv` together meet the obligations.** -/
+/-- The log invariant and `AltInv` together meet the obligations. -/
 theorem altObligations (key : IdealKey) (pk : PublicKeyA) :
     Obligations (C := C) pk fun w => LogInv pk w ∧ AltInv key pk w where
   frame w w' hw hframe := by
@@ -236,7 +237,7 @@ theorem altObligations (key : IdealKey) (pk : PublicKeyA) :
     rw [← hw.2.openings e seed hopen]
     exact ⟨hne, hcache⟩
 
-/-- **The alternative facts hold at the end of each reachable run.** -/
+/-- The alternative facts hold at the end of each reachable run. -/
 theorem altInv_reachable (A : Tsig.Adversary HashSpec C) (trace : StagedTrace C) (h : Reachable A trace) :
     ∃ w, (∃ key, AltInv key trace.publicKey w) ∧ trace.state = w.r ∧ trace.stagedLog = w.log ∧
       ∃ cache, (trace.verified, cache) ∈ support ((simulateQ HashSpec.romImpl
@@ -277,7 +278,7 @@ theorem verify_opening (pk : PublicKeyA) (e : LeafIndex) (seed : Digest) (cache 
   simp only at hcv
   simp [hc, hcv]
 
-/-- **`AlternativeWins`.** -/
+/-- `AlternativeWins`. -/
 theorem alternativeWins : AlternativeWins C := by
   intro A trace h halt
   obtain ⟨w, ⟨key, hw⟩, hstate, hlog, cache, hverify⟩ := altInv_reachable A trace h

@@ -32,7 +32,7 @@ theorem SignReplyMatches.mono {v : View} {c c' : QueryCache HashSpec} (hle : c �
   obtain ⟨hleaf, htop, encoding, hdecode, hsig⟩ := h signature hreply
   exact ⟨hleaf, htop, encoding, decodeDigest_encodingHash_mono hle _ _ _ _ hdecode, hsig⟩
 
-/-- **A `sign` at a source state returns the signature of the model key**, at the codeword of the
+/-- A `sign` at a source state returns the signature of the model key, at the codeword of the
 cache after it. -/
 theorem signReplyMatches_of_sourceAt {v : View} {pk : PublicKeyA} {initial st : StateE}
     {c : QueryCache HashSpec} {l : SLog} (hsource : SourceAt v pk initial st c l)
@@ -81,7 +81,7 @@ noncomputable abbrev signerImpl :=
   QueryImpl.ofLift OracleWorld (StateT StateE (WriterT SLog (OracleComp OracleWorld))) +
     SufCma.signingOracle schemeEager
 
-/-- **A run of the adversary keeps a signed source state.** -/
+/-- A run of the adversary keeps a signed source state. -/
 theorem signedSource_run {α : Type} {v : View}
     (hv : v ∈ support trajectoryProgrammedGlobalChainKeygen) {pk : PublicKeyA} {initial : StateE}
     (oa : OracleComp (OracleWorld + SufCma.SigningSpec RequestA AnswerA) α)

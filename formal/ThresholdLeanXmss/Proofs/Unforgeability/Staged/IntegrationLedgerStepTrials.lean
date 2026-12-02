@@ -48,7 +48,7 @@ theorem keygenAddressed_encodingInput (p : PublicParameter) (e : LeafIndex)
     KeygenAddressedHashInput p (Concrete.CacheView.encodingInput p e y) :=
   ⟨.encoding e, (atHashAddress_tweakableHashInput_iff p _ _ _).2 rfl⟩
 
-/-- **The search of a binding queries only encoding inputs of its own leaf index**, and inputs at
+/-- The search of a binding queries only encoding inputs of its own leaf index, and inputs at
 no leaf index. -/
 theorem search_onlyQueries_ownLeaf (p : PublicParameter) (st : StateA) (e : Xmss.LeafIndex)
     (m : Xmss.Message) (hparam : toDigest st.key.publicParam = p) :
@@ -70,7 +70,7 @@ theorem search_onlyQueries_ownLeaf (p : PublicParameter) (st : StateA) (e : Xmss
     rw [h, encodingInputLeafIndex?_encodingInput] at he'
     exact (Option.some.inj he').symm
 
-/-- **A search keeps each encoding lookup at another leaf index**, also on exhaustion. -/
+/-- A search keeps each encoding lookup at another leaf index, also on exhaustion. -/
 theorem search_otherLeaf (p : PublicParameter) (st : StateA) (e : Xmss.LeafIndex)
     (m : Xmss.Message) (hparam : toDigest st.key.publicParam = p) (pre : QueryCache HashSpec)
     (x : Option Found × QueryCache HashSpec)
@@ -83,7 +83,7 @@ theorem search_otherLeaf (p : PublicParameter) (st : StateA) (e : Xmss.LeafIndex
   exact onlyQueries_run_cache_eq (search_onlyQueries_ownLeaf p st e m hparam) pre x hx u
     fun h => hne (h e' hu)
 
-/-- **The binding step keeps each encoding lookup at another leaf index**, also on exhaustion.
+/-- The binding step keeps each encoding lookup at another leaf index, also on exhaustion.
 
 It is the form of `search_otherLeaf` at the binding of the instrumented signer. -/
 theorem bindWith_otherLeaf (p : PublicParameter) (st : StateE) (e : Xmss.LeafIndex)

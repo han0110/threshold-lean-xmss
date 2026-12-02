@@ -5,12 +5,10 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.RealIdentityCoup
 /-!
 # The hash calls of `D` in the real experiment
 
-- The real threshold-PRF experiment maps each computation of `D` to a computation with the log of
-  the threshold-PRF experiment (`realMap`).
-- The image of `hashD C` has the lane hashing and the pointwise `F` of the scheme over the master
-  key (`hashM_lanes`, `F_hashM`). Its PRF of one term is not the PRF of the scheme.
-- So each algorithm that reads the PRF only through `F` agrees on the two hashes. The lemmas of
-  the last part prove this for the trees, the codeword and the signature of the honest quorums.
+The real threshold-PRF experiment maps each computation of `D` to a computation with its log
+(`realMap`). The image of `hashD C` has the lane hashing and the pointwise `F` of the scheme over
+the master key, but its PRF of one term is not the PRF of the scheme. So each algorithm that reads
+the PRF only through `F` agrees on the two hashes.
 -/
 
 @[expose] public section
@@ -128,7 +126,8 @@ theorem realMap_shareD_run (log next : Log C) (i : C.Party) (J : C.Quorum) (x : 
   rw [Functor.map_map]
   rfl
 
-/-- An accepted corruption is the keys of the operator with the public parameter, and the next log. -/
+/-- An accepted corruption is the keys of the operator with the public parameter, and the next
+log. -/
 theorem realMap_keysD_run (log next : Log C) (publicParam : PublicParam) (i : C.Party)
     (h : log.step true (.corrupt i) = some next) :
     (realMap master (keysD publicParam i)).run log = pure ((master.keys i).withParam publicParam, next) := by
@@ -172,7 +171,9 @@ theorem F_hashM : Tsig.F (hashM master) (valueSeeds C) = Tsig.F hashL master.see
   refine (realMap_value master x).trans ?_
   exact MapMonad.F_map_monad liftLog liftLog_pure liftLog_bind (hashRom C) master.seeds x
 
-/-! ## Algorithms that read the PRF only through `F` -/
+/-! ## Algorithms that read the PRF only through `F`
+
+The trees, the codeword and the signature of the honest quorums agree on the two hashes. -/
 
 section Congr
 

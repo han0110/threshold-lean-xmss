@@ -8,7 +8,7 @@ public import EthLib.Base.Proofs.ByteList
 /-!
 # The hash inputs of the signing in bytes
 
-Each hash input of the threshold signing as a byte string `HashInput` of EthLib. A tagged input
+Each hash input of the threshold signing as a byte string `HashInput`. A tagged input
 of the threshold PRF or of a mask is never an input of `Th`, and two tag blocks give two inputs.
 -/
 
@@ -36,7 +36,8 @@ def prfHashInput (seed : Seed) (x : Point) : HashInput := (prfInput seed x).data
 def maskHashInput (key : Seed) (x : Point) (message : Message) (J : C.Quorum) : HashInput :=
   (maskInput key x message J).data.toList
 
-/-- The lanes `P ‖ A ‖ ρ ‖ 0^128` of the commitment `c_e`, with `A` the address `A_rnd(e)` at step 1. -/
+/-- The lanes `P ‖ A ‖ ρ ‖ 0^128` of the commitment `c_e`, with `A` the address `A_rnd(e)` at step
+1. -/
 def commitmentLanes (publicParam : PublicParam) (e : UInt32) (ρ : Digest) : Array UInt64 :=
   let address := tweak 7 1 (layerHi .bottom 0) e
   #[publicParam.lo, publicParam.hi, address.lo, address.hi, ρ.lo, ρ.hi, 0, 0]
@@ -102,7 +103,7 @@ theorem tagged_ne_of_lane3 (name : String) (h32 : name.toUTF8.size ≤ 32)
   rw [← heq, List.getElem?_append_left (by rw [length_tag name h32]; decide)] at hbyte
   exact zero_notMem_tag name h0 (List.mem_of_getElem? hbyte)
 
-/-- **A tagged input is never an input `P ‖ A ‖ M` of `Th`.** It covers the derivations from the
+/-- A tagged input is never an input `P ‖ A ‖ M` of `Th`. It covers the derivations from the
 seed, which hash `P ‖ A ‖ S ‖ suffix`. -/
 theorem tagged_ne_thInput (name : String) (h32 : name.toUTF8.size ≤ 32)
     (h0 : (0 : UInt8) ∉ name.toUTF8.toList) (rest : HashInput) (publicParam : PublicParam)
@@ -118,7 +119,7 @@ theorem tagged_ne_commitmentLanes (name : String) (h32 : name.toUTF8.size ≤ 32
     (e : UInt32) (ρ : Digest) : tag name ++ rest ≠ lanesBytes (commitmentLanes publicParam e ρ) :=
   tagged_ne_of_lane3 name h32 h0 rest _ (by simp [commitmentLanes, tweak])
 
-/-- **Two inputs with tag blocks are equal only with equal tag blocks and equal rests.** -/
+/-- Two inputs with tag blocks are equal only with equal tag blocks and equal rests. -/
 theorem tagged_inj (a b : String) (ha : a.toUTF8.size ≤ 32) (hb : b.toUTF8.size ≤ 32)
     (rest rest' : HashInput) (h : tag a ++ rest = tag b ++ rest') : tag a = tag b ∧ rest = rest' :=
   List.append_inj h (by rw [length_tag a ha, length_tag b hb])
@@ -166,8 +167,8 @@ theorem rustTagNames_blocks : rustTagNames.length = 12 ∧ (rustTagNames.map tag
       (tag name).length = 32 ∧ (0 : UInt8) ∉ tag name ∧ (tag name).head? ≠ SEED_TAG.head? := by
   decide +kernel
 
-/-- **An input with one of the twelve tag blocks is no input of `Th`, no commitment input and no
-input of the scheme seed. Two different blocks of the twelve give two different inputs.** -/
+/-- An input with one of the twelve tag blocks is no input of `Th`, no commitment input and no
+input of the scheme seed. Two different blocks of the twelve give two different inputs. -/
 theorem rustTag_separation {name : String} (hname : name ∈ rustTagNames) (rest rest' : HashInput) :
     (∀ publicParam address payload, tag name ++ rest ≠ lanesBytes (thInput publicParam address payload)) ∧
       (∀ publicParam e ρ, tag name ++ rest ≠ lanesBytes (commitmentLanes publicParam e ρ)) ∧

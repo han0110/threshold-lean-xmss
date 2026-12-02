@@ -9,8 +9,8 @@ import Mathlib.Algebra.BigOperators.Fin
 /-!
 # The output refinement of the signing
 
-With a fixed hash, the signature of an honest quorum is the leanXMSS signature of EthLib under the
-derivations `thresholdPrf`.
+With a fixed hash, the result of an honest quorum is the result of the single-signer signing
+under the derivations `thresholdPrf`.
 
 - `combine_eval` shows that the parts of a quorum sum to `F(x)`, the correctness of `Eval'` of
   PRAWNS, Section 5.1.
@@ -243,9 +243,9 @@ theorem bottomTree_some {seeds : C.Term → Seed} {publicParam : PublicParam} {t
       exact ⟨by simp [HashSig.ofFnInOrder_run], rfl⟩
   · exact absurd h (by simp)
 
-/-- **The output refinement of the signing.** With a fixed hash, an honest quorum outputs
-`honestSignature`. That is the leanXMSS signature of EthLib under the derivations `thresholdPrf`,
-with the path and the top signature of the bottom tree. -/
+/-- With a fixed hash, an honest quorum outputs `honestSignature`. That is the result of the
+single-signer signing under the derivations `thresholdPrf`, with the path and the top signature of
+the bottom tree. -/
 theorem quorumSign_eq (dealer : Dealer C) (J : C.Quorum) (leafIndex : LeafIndex) (message : Message) :
     quorumSign hash dealer J leafIndex message = (honestSignature hash dealer leafIndex message).run := by
   unfold quorumSign honestSignature

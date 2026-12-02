@@ -49,7 +49,7 @@ theorem merged_encodingInput (k : IdealKey) (p : Xmss.PublicParam) (w : Option W
       at hleaf
     cases hleaf
 
-/-- **The final probes of the middle program on the merged cache are those on the public cache.** -/
+/-- The final probes of the middle program on the merged cache are those on the public cache. -/
 theorem rightProbes_merged (r : RightStart) (seeds : SeedTable) (k : IdealKey)
     (p : Xmss.PublicParam) (w : Option Words) (h : SimHash)
     (y : SufCma.Forgery Xmss.Message AnswerA) (won : Bool) :
@@ -101,7 +101,7 @@ theorem simulateQ_rightOracle_run (r : RightStart) {β : Type} (oa : OracleComp 
       rw [rightOracle_run, bind_map_left]
       exact bind_congr fun a => ih _ _
 
-/-- **The finish of the middle program is the check on its own oracle**, with the result assembled.
+/-- The finish of the middle program is the check on its own oracle, with the result assembled.
 -/
 theorem eagerTrace_rightFinishOf (r : RightStart) (chain : GlobalChainValueIndex → Digest)
     (pk : PublicKeyA) (y : SufCma.Forgery Xmss.Message AnswerA × List Event) (s : RightState) :
@@ -113,7 +113,7 @@ theorem eagerTrace_rightFinishOf (r : RightStart) (chain : GlobalChainValueIndex
   unfold rightFinishOf rightFinish
   rw [eagerTrace_run_map, eagerTrace_run_map, Functor.map_map]
 
-/-- **The finish of the joint program is the check on its own oracle**, with the result assembled.
+/-- The finish of the joint program is the check on its own oracle, with the result assembled.
 -/
 theorem eagerTrace_jointFinish (r : RightStart) (table : JointIndex → Digest) (pk : PublicKeyA)
     (y : SufCma.Forgery Xmss.Message AnswerA × List Event) (s : JointState) :
@@ -138,7 +138,7 @@ theorem run_simulateQ_eq_traced {ι ι' : Type} {spec : OracleSpec ι} {spec' : 
   conv_lhs => rw [← h]
   rw [simulateQ_map, StateT.run_map]
 
-/-- **A program of coins and own hash calls couples, from the step contracts.**
+/-- A program of coins and own hash calls couples, from the step contracts.
 
 The joint trace has a hit, or the results are equal and the final states are aligned. -/
 theorem relTriple_oracle_of_steps {r : RightStart} {seeds : SeedTable}
@@ -182,7 +182,7 @@ theorem run_simulateQ_map_hashQuery {ι' : Type} {spec' : OracleSpec ι'} {σ β
   rw [simulateQ_map, StateT.run_map, simulateQ_query, StateT.run_map, Functor.map_map]
   rfl
 
-/-- **The final probes of aligned states are equal.** -/
+/-- The final probes of aligned states are equal. -/
 theorem resultProbes_eq_of_aligned {r : RightStart} {seeds : SeedTable} {sa : RightState}
     {sc : JointState} {middle : ActionTrace GlobalChainValueIndex}
     {joint : ActionTrace JointIndex} (haligned : Aligned r seeds sa sc middle joint)
@@ -194,7 +194,7 @@ theorem resultProbes_eq_of_aligned {r : RightStart} {seeds : SeedTable} {sa : Ri
   rw [haligned.cache.2.2.2, mergedCausal_cache]
   exact rightProbes_merged r seeds _ _ _ ⟨sc.right.causal.cache, sc.derived⟩ y.1 won
 
-/-- **The finish contract holds, from the step contracts.**
+/-- The finish contract holds, from the step contracts.
 
 The check of an opening is one own hash call at its commitment input. -/
 theorem finishCouples_of_steps {r : RightStart} {seeds : SeedTable}

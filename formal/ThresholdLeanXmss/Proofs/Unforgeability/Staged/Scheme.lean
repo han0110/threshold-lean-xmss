@@ -7,7 +7,7 @@ public import EthLib.Cryptography.Proofs.HashSig.Lanes
 # Proofs: leanXMSS with a signer in steps
 
 leanXMSS with ideal derivations, with public one-time keys, and with a signer in four steps.
-Its strong unforgeability is the target of the proposed reduction from a threshold signer of
+Its strong unforgeability is the target of the reduction from a threshold signer of
 leanXMSS. The proof here gives the single-signer side of that reduction.
 -/
 
@@ -279,9 +279,10 @@ def schemeA :
 
 /-- The requests of a reduction that keeps its answers.
 
-It makes one `tree` for each bottom tree, and one `opening`, `find` and `sign` for each leaf index.
+It makes at most one `tree` for each bottom tree, and at most one `opening`, `find` and `sign`
+for each leaf index.
 
-The game itself allows repeated requests within this total. -/
+The game allows repeated requests within this total. -/
 def maxRequestsA : ℕ := 2 ^ LAYER_HEIGHT + 3 * 2 ^ LOG_LIFETIME
 
 /-- `bits` bits of strong unforgeability of the staged scheme in the random oracle model.

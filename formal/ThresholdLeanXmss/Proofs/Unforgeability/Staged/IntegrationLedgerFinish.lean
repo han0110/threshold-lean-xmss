@@ -32,7 +32,7 @@ def CheckBudget {α : Type} (computation : OracleComp OracleWorld α) (fuel : �
     (_ : QueryCache HashSpec) : Prop :=
   IsQueryBoundP computation (fun t => t.isRight = true) fuel
 
-/-- **The check of the forgery couples with the ledger, at each pair of ordered limits.** -/
+/-- The check of the forgery couples with the ledger, at each pair of ordered limits. -/
 theorem rightTerminalOrderedLedger : RightTerminalOrderedLedger := by
   intro countLimit hitLimit hlimits v table pk initial r y used fuel left right trace hfuel hrel
     hcount htotal

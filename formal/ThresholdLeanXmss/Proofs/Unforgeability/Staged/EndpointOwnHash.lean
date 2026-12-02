@@ -78,7 +78,7 @@ theorem eq_chainEndpointDigit_of_le {earlier later : Digit} (hend : earlier = ch
   simp only [chainEndpointDigit, chainLength, winternitzBits] at hle' this ⊢
   omega
 
-/-- **The record is closed under later positions of each chain.** -/
+/-- The record is closed under later positions of each chain. -/
 theorem released_forwardClosed (c : QueryCache HashSpec) (secretKey : SecretKey)
     (log : StagedLog) :
     GlobalChainValueIndicesForwardClosed {index | Released c secretKey log index} := by
@@ -106,7 +106,7 @@ theorem _root_.XmssSecurity.CappedChain.GlobalMonitoredCausalStateCovered.mono
   ⟨fun index value hvalue => hsubset (h.1 index value hvalue),
     fun index value hvalue => hsubset (h.2 index value hvalue)⟩
 
-/-- **`OwnHashStep` holds.** An own hash call keeps the start of a step, or the monitor is bad. -/
+/-- `OwnHashStep` holds. An own hash call keeps the start of a step, or the monitor is bad. -/
 theorem ownHashStep : OwnHashStep := by
   intro v w pk initial st c l s input hstart
   obtain ⟨hsource, hstable, hview, hright, hmonitor, hcovered⟩ := hstart

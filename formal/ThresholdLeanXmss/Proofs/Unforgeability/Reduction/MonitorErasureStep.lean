@@ -5,14 +5,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.MonitorErasureCo
 /-!
 # One step of `D` with and with no monitor
 
-The plain code of `D` and the code of `D` with the monitor run on one joint state, namely the state
+The plain code of `D` and the code of `D` with the monitor run on one joint state. It is the state
 of the operators and the state of the ideal experiment. Up to the stop, a step with the monitor
 puts on each event with no stop at most the mass of the plain step.
-
-- The read of the monitor is a table hit, because the bottom tree read `f` at each randomizer point
-  of its keys (`bottomTree_fills`).
-- The commitment hash of the monitor is the first hash call of `signRound2With`, so the random
-  oracle replays it.
 -/
 
 @[expose] public section
@@ -99,7 +94,10 @@ theorem TreesFilled.mono {signer : SignerState C} {s s' : FullState C} (h : Tree
     (h' : Extends (tableOf s) (tableOf s')) : TreesFilled signer s' :=
   fun b tree hb k => (h b tree hb k).mono h'
 
-/-! ## The bottom tree -/
+/-! ## The bottom tree
+
+The read of the monitor is a table hit, because the bottom tree reads `f` at each randomizer point
+of its keys (`bottomTree_fills`). -/
 
 theorem bottomOnce_facts (signer : SignerState C) (b : Fin (2 ^ LAYER_HEIGHT)) (s : FullState C)
     (hseeds : signer.dealer.seeds = valueSeeds C) (hfilled : TreesFilled signer s) :
@@ -197,8 +195,9 @@ theorem full_commitment (publicParam : PublicParam) (e : UInt32) (ρ : Digest) (
   rw [commitment_hashD, simulateQ_bind, StateT.run_bind, full_query, full_untagged (commitInput_untagged _ _ _)]
   simp [map_eq_bind_pure_comp]
 
-/-- **The replay.** With the commitment hash in the cache, the commitment of `signRound2With` is a
-cache hit. -/
+/-- With the commitment hash in the cache, the commitment of `signRound2With` is a cache hit. The
+commitment hash of the monitor is the first hash call of `signRound2With`, so the random oracle
+replays it. -/
 theorem replay_tail {γ : Type} (publicParam : PublicParam) (e : UInt32) (ρ : Digest)
     (K : Digest → OracleComp (DistinguisherSpec C) γ) (ms : MonitorState C) (st : IdealState C)
     (c : HashSpec.QueryCache) {u : HashSpec.Range (Hash.Keccak.lanesBytes (commitInput publicParam e ρ))}
@@ -276,7 +275,7 @@ theorem plainOperator_run (publicParam : PublicParam) (request : Tsig.Request C)
       pure (p.1, { p.2 with log := p.2.log ++ [⟨request, p.1⟩] }) := by
   simp [plainOperator]
 
-/-- **Up to the stop, the step with the monitor is dominated by the plain step.** -/
+/-- Up to the stop, the step with the monitor is dominated by the plain step. -/
 theorem dominated (publicParam : PublicParam) (dealer : Dealer C) :
     QueryImpl.DominatedUntilBad (flat (monImpl publicParam dealer)) (flat (plainImpl publicParam dealer)) id Inv Bad := by
   rintro ((q | request) | forgery) ⟨ms, s⟩ hinv hbad Q

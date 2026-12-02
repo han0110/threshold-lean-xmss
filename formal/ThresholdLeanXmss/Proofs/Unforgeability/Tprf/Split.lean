@@ -8,15 +8,7 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.SplitBase
 `splitHop` proves `SplitHop C`. The real world and the split world give one stopped run, with no
 probability step.
 
-- `realTable` is the real world as a world with a private table, whose tagged reads go to the
-  random oracle (`realWorld_eq`).
-- `merge` puts the private table of the split world and the cache of the random oracle into one
-  cache. The table holds each tagged input, also a malformed one, and the cache holds the rest.
-- Each step of the split world runs as the step of `realTable` through `merge`.
-
-The proof is a port of `runSigningWorld_eq_split`, `mergeCache_splitCache` and
-`stateMap_routedImpl` of `ThresholdLeanXmssDkg/Proofs/SeedHit.lean`. There the cache is split
-by the slots, here by the predicate `Tagged`.
+Each step of the split world runs as the step of `realTable` through `merge`.
 -/
 
 @[expose] public section
@@ -36,7 +28,8 @@ variable {C : Committee}
 
 /-! ## The real world with a private table -/
 
-/-- The real world as a world with a private table. A tagged read is a query to the random oracle. -/
+/-- The real world as a world with a private table. A tagged read is a query to the random
+oracle. -/
 abbrev realTable (C : Committee) : TableWorld C where
   State := MasterKey C
   init := liftM (sampleMasterKey (C := C))
@@ -95,7 +88,7 @@ theorem realTable_F_run (seeds : C.Term → Seed) (x : Point) (master : MasterKe
   rw [← F_congr (funext fun seed => funext fun x => realTable_hash_prf seed x), ← F_map stateTLift_isMonadHom,
     lift_run]
 
-/-- **The real world is `realTable`.** -/
+/-- The real world is `realTable`. -/
 theorem realWorld_eq : realWorld C = (realTable C).world := by
   show World.mk (MasterKey C × Log C) _ _ _ _ = World.mk (MasterKey C × Log C) _ _ _ _
   congr 1
@@ -124,7 +117,7 @@ theorem realWorld_eq : realWorld C = (realTable C).world := by
 /-! ## The split world through one cache -/
 
 /-- The cache of the random oracle from the private table, for the tagged inputs, and the cache,
-for the rest. -/
+for the rest. The table holds each tagged input, also a malformed one. -/
 def merge (table : HashInput → Option HashOutput) (cache : Cache) : Cache :=
   QueryCache.ofFn fun input => if Tagged input then table input else cache input
 
@@ -210,7 +203,7 @@ theorem split_value (x : Point) :
   rw [e₁]
   exact h.trans (congrArg _ e₂.symm)
 
-/-- **Hop 1.** The real world and the split world give one stopped run. -/
+/-- The real world and the split world give one stopped run. -/
 theorem splitWorld_run_eq {α : Type} (distinguisher : OracleComp (DistinguisherSpec C) α) :
     (splitWorld C).world.run distinguisher = (realWorld C).run distinguisher := by
   rw [realWorld_eq]
@@ -225,7 +218,7 @@ theorem splitWorld_run_eq {α : Type} (distinguisher : OracleComp (Distinguisher
   ext input
   simp [merge]
 
-/-- **Hop 1.** -/
+/-- Hop 1 holds. -/
 theorem splitHop (C : Committee) : SplitHop C := fun distinguisher p => by
   rw [splitWorld_run_eq]
 

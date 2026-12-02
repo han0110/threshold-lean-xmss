@@ -6,11 +6,12 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.MapMonad
 /-!
 # The support form of `SignsCorrectly`
 
-The quorum run commutes with maps of monads, as the algorithms of `Proofs/Unforgeability/Reduction/MapMonad.lean` do. So the
-honest run with the hash answered by one total table is the run of `SignsCorrectly` with the hash of
-that table, after the coins of the dealer. With VCVio
-`exists_agreesWithFn_mem_support_simulateQ_unifFwdAnswerImpl_iff`, an honest run in the random-oracle
-model from each cache gives no `some false`.
+The quorum run commutes with maps of monads, as the algorithms of
+`Proofs/Unforgeability/Reduction/MapMonad.lean` do.
+So after the coins of the dealer, the honest run with the hash answered by one total table is the
+run of `SignsCorrectly` with the hash of that table.
+With `exists_agreesWithFn_mem_support_simulateQ_unifFwdAnswerImpl_iff` of VCVio, an honest run in
+the random-oracle model from each cache gives no `some false`.
 -/
 
 @[expose] public section

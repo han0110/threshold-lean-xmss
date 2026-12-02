@@ -8,14 +8,9 @@ public import EthLib.Cryptography.Proofs.ChargeBound
 /-!
 # The budget of `D A` (`DistinguisherBudget`)
 
-The tagged hash calls of `D A` are the tagged hash calls of `A`.
-
-- A lane hash of `D` has an input with lane 3 zero, so its bytes have a zero at byte 24. No tag
-  block of the threshold-PRF experiment has a zero byte, so the input has no tag (`untagged_lanes`).
-- `F`, the shares and the key handovers of `D` are queries to the threshold-PRF experiment, and no
-  coin is a hash call.
-- So the code of the scheme in `D` makes no tagged call (`DistinguisherBudgetWalk.lean`). Each own
-  query of `A` is one query of `D`, and only a hash call of `A` can be tagged.
+The tagged hash calls of `D A` are the tagged hash calls of `A`. The code of the scheme in `D`
+makes no tagged call (`DistinguisherBudgetWalk.lean`). Each own query of `A` is one query of `D`,
+and only a hash call of `A` can be tagged.
 
 The models are `tagged_ne_of_lane3` of `Proofs/Bytes/Bytes.lean` and EthLib `QueryAvoidance.lean`
 and `isChargeBound_run_simulateQ`.
@@ -40,7 +35,7 @@ variable {C : Committee}
 
 namespace DistinguisherBudget
 
-/-- **No lane hash with lane 3 zero is tagged.** Its byte 24 is zero, and no tag block of the
+/-- No lane hash with lane 3 zero is tagged. Its byte 24 is zero, and no tag block of the
 threshold-PRF experiment has a zero byte. -/
 theorem untagged_lanes (input : Array UInt64) (h : input[3]? = some 0) : ¬Tagged (lanesBytes input) := by
   have hsplit : ∀ name, (lanesBytes input).take 32 = Tsig.tag name →
@@ -87,8 +82,9 @@ theorem liftM_prob_zero {α : Type} (x : ProbComp α) :
       exact isQueryBoundP_bind_zero _ _
         ((isQueryBoundP_query_iff (spec := DistinguisherSpec C) _ (.inl (.inl n)) 0).2 False.elim) ih
 
-/-- **The run of `A` with the operators of `D`.** Its tagged calls are at most the hash calls of
-`A`. A coin and a hash call of `A` are the same query of `D`, and the operators make no tagged call. -/
+/-- The tagged calls of the run of `A` with the operators of `D` are at most the hash calls of
+`A`. A coin and a hash call of `A` are the same query of `D`, and the operators make no tagged
+call. -/
 theorem run_bound (A : Tsig.Adversary HashSpec C) {q : ℕ} (out : Tsig.PublicOutput)
     (hq : IsQueryBoundP (A.main out) (Tsig.IsAdversaryHash HashSpec C) q) (publicParam : PublicParam)
     (st : SignerState C) :
@@ -126,8 +122,7 @@ theorem checkD_zero (x : DRun C) : IsQueryBoundP (checkD x) (IsDistinguisherHash
 end DistinguisherBudget
 
 open DistinguisherBudget in
-/-- **`DistinguisherBudget`.** On each reply path, the tagged hash calls of `D A` are at most the `q`
-hash calls of `A`. -/
+/-- On each reply path, the tagged hash calls of `D A` are at most the `q` hash calls of `A`. -/
 theorem distinguisherBudget : DistinguisherBudget C := fun _ A hq =>
   (isQueryBoundP_bind (runD_bound A hq) fun x _ => checkD_zero x).mono (Nat.add_zero _).le
 

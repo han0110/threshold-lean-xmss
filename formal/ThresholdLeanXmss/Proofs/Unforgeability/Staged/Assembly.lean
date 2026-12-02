@@ -30,7 +30,7 @@ abbrev eagerSignerImpl :=
       (StateT StateE (WriterT (QueryLog (SufCma.SigningSpec RequestA AnswerA))
         (OracleComp (unifSpec + XmssSecurity.HashSpec)))) + SufCma.signingOracle schemeEager
 
-/-- **Without its hash calls, the trace of the adversary is the log of its requests.** -/
+/-- Without its hash calls, the trace of the adversary is the log of its requests. -/
 theorem tracedImpl_erase {α : Type}
     (oa : OracleComp ((unifSpec + XmssSecurity.HashSpec) + SufCma.SigningSpec RequestA AnswerA) α)
     (st : StateE) :
@@ -79,7 +79,7 @@ theorem game_eq_map_lane
   refine bind_congr fun keys => ?_
   rw [← tracedImpl_erase, bind_map_left]
 
-/-- **The win of the traced game has the probability of a win of the eager game.** -/
+/-- The win of the traced game has the probability of a win of the eager game. -/
 theorem advantage_eq_laneRun
     (adversary : SufCma.Adversary XmssSecurity.HashSpec RequestA Message PublicKeyA AnswerA) :
     SufCma.advantage schemeEager (SufCma.randomOracleModel XmssSecurity.HashSpec) adversary =
@@ -90,7 +90,7 @@ theorem advantage_eq_laneRun
 
 /-! ## The win events -/
 
-/-- **`verifyA` rejects each `tree` and each `found`**, so the check of such a forgery fails. -/
+/-- `verifyA` rejects each `tree` and each `found`, so the check of such a forgery fails. -/
 theorem checkForgery_eq_false (publicKey : PublicKeyA)
     (y : SufCma.Forgery Message AnswerA × QueryLog (SufCma.SigningSpec RequestA AnswerA))
     (h : (∀ s, y.1.signature ≠ .signature s) ∧ ∀ e seed, y.1.signature ≠ .opening e seed) :

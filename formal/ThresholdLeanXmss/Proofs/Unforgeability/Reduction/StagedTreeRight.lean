@@ -6,7 +6,7 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedRunCommon
 # The tree of the staged hop, the right side
 
 The right side of a first `tree b` under the answers is the request to the staged signer, which is
-fixed by the answers, and then one draw of the pads if the tree has a top signature
+fixed by the answers. Then it draws the pads one time if the tree has a top signature
 (`rightRun_treeR_fresh`).
 -/
 
@@ -90,7 +90,7 @@ def requestWorld (answers : Answers) (w : StagedRun.World C) (request : RequestA
     log := w.log ++ [⟨request, (requestValue answers w request).1⟩]
     cache := cache }
 
-/-- **The right side of a first `tree b`.** The request is fixed by the answers, then the pads are
+/-- On the right side of a first `tree b`, the request is fixed by the answers, then the pads are
 drawn if the reply has a tree. -/
 theorem rightRun_treeR_fresh (answers : Answers) (pk : PublicKeyA) (b : Fin (2 ^ LAYER_HEIGHT))
     (w : StagedRun.World C) (hw : w.cache.AgreesWithFn answers) (htree : w.r.trees b = none) :

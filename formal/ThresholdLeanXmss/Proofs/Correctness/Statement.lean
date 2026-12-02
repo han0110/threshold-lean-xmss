@@ -91,12 +91,6 @@ open EthLib.Base (listEquivByteArray)
 
 /-- The signing correctness of threshold leanXMSS, in two models.
 
-The first part holds for every fixed hash and every dealer state.
-
-The second part is in the random-oracle model on bytes, not in the random-permutation model.
-
-It starts from any cache that holds no trial input of the two searches.
-
 The sources:
 
 * PRAWNS, Section 3.1, states correctness.
@@ -106,11 +100,14 @@ The sources:
 * The bound has two randomizer searches, for the bottom root and for the message (the note).
 * The fresh threshold dealer, the quorum run and the two-search expression have no source. -/
 structure SigningCorrectness (C : Committee) : Prop where
-  /-- For each fixed hash and dealer, the end check passes and each signature verifies. -/
+  /-- For each fixed hash and each dealer state, the end check passes and each signature
+  verifies. -/
   signsCorrectly : Tsig.SignsCorrectly (C := C) fun h => Tsig.answer h
   /-- An honest quorum outputs no signature with probability at most `signingFailureBound`.
 
-  The model is the random-oracle model on bytes, from a cache with no trial input of a search. -/
+  The model is the random-oracle model on bytes, not the random-permutation model.
+
+  It starts from any cache that holds no trial input of the two searches. -/
   failsRarely : ∀ (J : C.Quorum) (e : LeafIndex) (m : Message) (cache : HashSpec.QueryCache),
     CacheAvoids (IsTopTrialQuery e) cache →
     CacheAvoids (IsBottomTrialQuery e) cache →

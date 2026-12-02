@@ -6,18 +6,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.EagerPrefill
 /-!
 # The lift of the common completion
 
-`completionLift` proves `CompletionLift`, and `answersSupport` proves `AnswersSupport`.
-
-- A game has a finite set of hash inputs that it can ask (`exists_fixes`).
-- `prefill` of the threshold-PRF experiment gives uniform values at that set before the run, with no
-  change of the law.
-- From a cache with a value at each such input, the run on the random oracle is the run under an
-  answer function with those values.
-
-So the law on the random oracle is a mix of the laws under answer functions. The eager commitments of
-the staged key generation are in this argument and in no other place.
-
-`leftRun_ownByte` and `rightRun_ownByte` give an untagged hash call of the adversary under the answers.
+`completionLift` proves `CompletionLift`, and `answersSupport` proves `AnswersSupport`. The law on
+the random oracle is a mix of the laws under answer functions. The eager commitments of the staged
+key generation are in this argument and in no other place.
 -/
 
 @[expose] public section
@@ -41,7 +32,8 @@ theorem answersImpl_coin_run (answers : Answers) (n : ℕ) (cache : Cache) :
     (answersImpl answers (.inl n)).run cache = (fun u => (u, cache)) <$> (unifSpec.query n : ProbComp (Fin (n + 1))) :=
   roSim.run_apply_inl _ n cache
 
-/-- A hash call under the answers gives the answer, and the cache after it agrees with the answers. -/
+/-- A hash call under the answers gives the answer, and the cache after it agrees with the
+answers. -/
 theorem answersImpl_hash_run (answers : Answers) (input : HashInput) (cache : Cache)
     (hcache : cache.AgreesWithFn answers) :
     ∃ next : Cache, (answersImpl answers (.inr input)).run cache = pure (Id.run (answers input), next) ∧
@@ -145,7 +137,8 @@ theorem exists_fixes {α : Type} (x : RomComp α) : ∃ inputs, Fixes inputs x :
 
 /-! ## The lift -/
 
-/-- **The lift of the common completion.** -/
+/-- The common completion lifts to the random oracle. `prefill` of the threshold-PRF experiment
+gives uniform values at the hash inputs of a game before the run, with no change of the law. -/
 theorem completionLift : CompletionLift := by
   intro α β x y p q h
   obtain ⟨Fx, hx⟩ := exists_fixes x
@@ -172,7 +165,7 @@ theorem completionLift : CompletionLift := by
   rw [prEvent_bind_eq_tsum, prEvent_bind_eq_tsum]
   exact tsum_congr fun u => by rw [h (ext u)]
 
-/-- **A run under the answers is a run on the random oracle.** -/
+/-- A run under the answers is a run on the random oracle. -/
 theorem answersSupport : AnswersSupport := by
   intro answers α oa
   induction oa using OracleComp.inductionOn with

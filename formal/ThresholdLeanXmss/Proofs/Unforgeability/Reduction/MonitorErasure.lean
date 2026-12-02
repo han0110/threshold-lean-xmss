@@ -5,8 +5,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.MonitorErasureIn
 /-!
 # The erasure of the monitor
 
-`monitorErasure` proves the frozen `MonitorErasure C`. The plain code of `D` and the code with the
-monitor run as one handler on a joint state (`MonitorErasureStep.lean`), and VCVio
+`monitorErasure` proves `MonitorErasure C`. The plain code of `D` and the code with the monitor run
+as one handler on a joint state (`MonitorErasureStep.lean`). VCVio
 `DominatedUntilBad.prEvent_simulateQ_run_le_map_or_bad` gives the bound with the stop as the bad
 event.
 -/
@@ -56,8 +56,8 @@ theorem runIn_rom {α : Type} (oa : RomComp α) :
     runIn (randomOracleModel HashSpec) oa = (simulateQ HashSpec.romImpl oa).run' ∅ :=
   pure_bind _ _
 
-/-- **The bound on the joint run.** From the start of the operators, the plain run of `D` with the
-check gives an event at most as often as the run with the monitor gives the event or a stop. -/
+/-- This bounds the joint run from the start of the operators. The plain run of `D` with the check
+gives an event at most as often as the run with the monitor gives the event or a stop. -/
 theorem core_bound (publicParam : PublicParam) (dealer : Dealer C) (hseeds : dealer.seeds = valueSeeds C)
     {α : Type} (prog : OracleComp (ExtSpec C) α) (s : FullState C) (p : α × JointState C → Prop) :
     Pr{let z ← ((simulateQ (flat (plainImpl publicParam dealer)) prog).run
@@ -67,7 +67,8 @@ theorem core_bound (publicParam : PublicParam) (dealer : Dealer C) (hseeds : dea
   (dominated publicParam dealer).prEvent_simulateQ_run_le_map_or_bad (preserves_inv _ _) (preserves_bad _ _) prog _
     ⟨hseeds, fun _ _ h => by cases h⟩ p
 
-/-- The glue from the frozen statement to `core_bound`, for one start of the simulator. -/
+/-- The event-or-stop inequality for one start of the simulator. `core_bound` gives it, and
+`monitorErasure_of_glue` averages it over the start to give `MonitorErasure C`. -/
 def MonitorGlue (C : Committee) : Prop :=
   ∀ (A : Tsig.Adversary HashSpec C) (event : View C → Bool → Bool) (state : SimulatorState C),
     Pr{let b ← (fun x => x.1) <$> (simulateQ HashSpec.romImpl
@@ -178,7 +179,7 @@ theorem monitorGlue : MonitorGlue C := by
   refine pr_bind_mono _ _ _ _ _ fun w _ => ?_
   exact final_step ⟨Tsig.lanes2 P, valueSeeds C, fun _ => ⟨0, 0, 0, 0⟩, w.1⟩ rfl _ w.2 event
 
-/-- **The erasure of the monitor.** -/
+/-- The erasure of the monitor. -/
 theorem monitorErasure : MonitorErasure C :=
   monitorErasure_of_glue monitorGlue
 

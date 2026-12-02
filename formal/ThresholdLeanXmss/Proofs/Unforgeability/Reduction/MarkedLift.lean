@@ -6,14 +6,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedInvariants
 /-!
 # The lift of the pending-query induction and the bridge of the two carriers
 
-- `pendingInductionLift` proves `PendingInductionLift C`. A reachable marked run is a start and then
-  one run of the program of the adversary from a joint state (`decomposes`).
-- `mem_romRun` goes from `runIn` to `romRun`. Two statements of one run on the random oracle can have
-  different proof terms in the sampling instance, so the bridge takes them from the membership first.
-- `runFrom_erases` is the bridge to the world of the staged invariants. A marked step with the bit dropped is the run of
-  the plain step on the world `dropBit J`. So a `Triple` of the staged invariants holds on the same marked step
-  (`Triple.marked`).
-- `MTriple` is the triple on the joint state, with the run lemmas of a step.
+`pendingInductionLift` proves `PendingInductionLift C`. A reachable marked run is a start and then
+one run of the program of the adversary from a joint state (`decomposes`). `runFrom_erases` is the
+bridge to the world of the staged invariants. The last part has the run lemmas of a marked step.
 -/
 
 @[expose] public section
@@ -97,7 +92,8 @@ theorem lift_of_decomposes (hdec : Decomposes C) : PendingInductionLift C := by
   have := hinv.exposure_idle leafIndex (by rw [hstate]; exact hsign)
   rwa [hstate] at this
 
-/-- The run in the model is a run on the random oracle from the empty cache, for each instance term. -/
+/-- The run in the model is a run on the random oracle from the empty cache, for each instance
+term. -/
 theorem runIn_rom_inst {α : Type} (i₁ : DecidableEq HashSig.HashInput) (i₂ : ∀ t, SampleableType (HashSpec.Range t))
     (oa : OracleComp (unifSpec + HashSpec) α) :
     runIn (@randomOracleModel _ HashSpec i₁ i₂) oa =
@@ -108,8 +104,9 @@ abbrev hashDecEq : DecidableEq HashSig.HashInput := inferInstance
 /-- The instance of sampling on the outputs of the random oracle on bytes, as one term. -/
 abbrev hashSampler : ∀ t, SampleableType (HashSpec.Range t) := inferInstance
 
-/-- A run on the random oracle with equal instance terms is `romRun`. The membership comes first, so
-the instance terms are taken from it and the two equations are small. -/
+/-- A run on the random oracle with equal instance terms is `romRun`. Two statements of one run can
+have different proof terms in the sampling instance. So the membership comes first, the instance
+terms come from it, and the two equations are small. -/
 theorem mem_romRun {α : Type} {i₁ : DecidableEq HashSig.HashInput} {i₂ : ∀ t, SampleableType (HashSpec.Range t)}
     {oa : OracleComp (unifSpec + HashSpec) α} {cache : HashSpec.QueryCache} {z : α × HashSpec.QueryCache}
     (h : z ∈ support ((simulateQ (@OracleSpec.romImpl _ HashSpec i₁ i₂) oa).run cache))
@@ -176,7 +173,7 @@ theorem decomposes : Decomposes C := by
   rw [support_map, Set.mem_image]
   exact ⟨y, hy, rfl⟩
 
-/-- **The lift holds.** -/
+/-- The lift holds. -/
 theorem pendingInductionLift : PendingInductionLift C := lift_of_decomposes decomposes
 
 /-! ## The bridge of the two carriers -/
@@ -187,14 +184,15 @@ def dropBit (J : Joint C) : World C := ⟨J.state, J.signer, J.stagedLog, J.cach
 /-- The joint state of a world of the staged invariants and a bit. -/
 def withBit (bit : Bool) (w : World C) : Joint C := ⟨bit, w.r, w.signer, w.log, w.cache⟩
 
-/-- **The bridge.** A marked step with the bit dropped is the plain step on the world of the staged invariants. -/
+/-- A marked step with the bit dropped is the run of the plain step on the world `dropBit J` of the
+staged invariants. -/
 theorem runFrom_erases {α : Type} {marked : MarkedM C α} {plain : RM C α} (he : Erases marked plain) (J : Joint C) :
     (fun z => (z.1, dropBit z.2)) <$> runFrom marked J = runW plain (dropBit J) := by
   rw [← he J.usedReadDefault]
   simp [runFrom, runW, romRun, dropBit, StateT.run_map, Functor.map_map]
   rfl
 
-/-- **A triple of the staged invariants on the same marked step.** -/
+/-- A `Triple` of the staged invariants holds on the same marked step. -/
 theorem Triple.marked {α : Type} {marked : MarkedM C α} {plain : RM C α} (he : Erases marked plain)
     {pre : World C → Prop} {post : α → World C → Prop} (h : Triple pre plain post) (J : Joint C) (hJ : pre (dropBit J))
     (z : α × Joint C) (hz : z ∈ support (runFrom marked J)) : post z.1 (dropBit z.2) := by

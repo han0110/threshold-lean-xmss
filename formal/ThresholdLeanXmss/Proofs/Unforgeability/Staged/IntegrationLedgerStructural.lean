@@ -32,7 +32,7 @@ open EthLib.Cryptography
 open LeanXmssStaged
 open EthLib.Cryptography.Xmss.Unforgeability
 
-/-- **The run of `countImpl` is the run of the instrumented signer.**
+/-- The run of `countImpl` is the run of the instrumented signer.
 
 The run of `ledgerImpl` gives `((a, s), c)` and the run of `countImpl` gives `(a, (s, c))`. -/
 def CountImplRun : Prop :=
@@ -53,8 +53,8 @@ theorem tsum_prEvent_mul_le_of_support {γ : Type} (oa : ProbComp γ) {f g : γ 
 /-! ## The signer calls of the masked class -/
 
 open DeterministicSigning (Resolves) in
-/-- **A hash computation that a smaller cache replays makes no call of a class that misses that
-cache**, from each larger cache. -/
+/-- A hash computation that a smaller cache replays makes no call of a class that misses that
+cache, from each larger cache. -/
 theorem count_liftM_eq_zero_of_resolves {R : OracleWorld.Domain → Prop} [DecidablePred R]
     {warm : QueryCache HashSpec} (hR : ∀ u, warm u ≠ none → ¬ R (.inr u)) {δ : Type}
     {oa : OracleComp HashSpec δ} {value : δ} (h : Resolves warm oa value) :
@@ -76,7 +76,7 @@ theorem count_liftM_eq_zero_of_resolves {R : OracleWorld.Domain → Prop} [Decid
         OracleComp.tsum_prEvent_pure_mul, ih c hle]
       simp [hR input (by simp [hanswer])]
 
-/-- **A hash computation that queries only inputs out of a class makes no call of that class.** -/
+/-- A hash computation that queries only inputs out of a class makes no call of that class. -/
 theorem count_liftM_eq_zero_of_onlyQueries {R : OracleWorld.Domain → Prop} [DecidablePred R]
     {S : HashInput → Prop} (hS : ∀ u, S u → ¬ R (.inr u)) {δ : Type} {oa : OracleComp HashSpec δ}
     (h : Bridge.OnlyQueries S oa) (c : QueryCache HashSpec) :
@@ -92,7 +92,7 @@ theorem count_liftM_eq_zero_of_onlyQueries {R : OracleWorld.Domain → Prop} [De
   rw [expectedSimulatedCost_indicator] at h0
   exact le_antisymm (by exact_mod_cast h0) zero_le
 
-/-- **The structural target fixes each input at no address of the model key generation.** -/
+/-- The structural target fixes each input at no address of the model key generation. -/
 theorem structuralTarget_eq_self (secretKey : SecretKey) (cache : QueryCache HashSpec)
     {u : HashInput} (hu : ¬ KeygenAddressedHashInput secretKey.parameter u) :
     keygenStructuralTargetInput secretKey cache u = u := by
@@ -135,7 +135,7 @@ theorem not_structuralClass_of_fixed (z : Input × View) {u : HashInput}
     (h : structuralTarget z u = u) : ¬ structuralClass z (.inr u) := fun hmoved =>
   hmoved (by unfold maskedTarget afterWarmTarget; split <;> simp [h])
 
-/-- **The search of a binding queries only inputs that the structural target fixes.**
+/-- The search of a binding queries only inputs that the structural target fixes.
 
 Its base is at no address of the model, and its trials are encoding inputs. -/
 theorem search_onlyQueries_fixed (z : Input × View) (st : StateA) (e : Xmss.LeafIndex)
@@ -158,7 +158,7 @@ theorem search_onlyQueries_fixed (z : Input × View) (st : StateA) (e : Xmss.Lea
 
 open DeterministicSigning (Resolves)
 
-/-- **The warm cache replays the build and the reply of each tree**, from the source relation at
+/-- The warm cache replays the build and the reply of each tree, from the source relation at
 the start. -/
 theorem SourceAt.warmTree {v : View} {pk : PublicKeyA} {initial : StateE}
     {warm : QueryCache HashSpec} (hstart : SourceAt v pk initial initial warm [])
@@ -194,8 +194,8 @@ theorem KeptResolve.fetch_warm {c warm : QueryCache HashSpec} {key : IdealKey}
     exact ⟨_, .pure _⟩
   · exact ⟨_, hbuild.bind (.pure _)⟩
 
-/-- **At a source state above the warm cache, the warm cache replays the fetch and the reply of
-each tree.** The kept trees of a later state are the warm builds, by the uniqueness of replays. -/
+/-- At a source state above the warm cache, the warm cache replays the fetch and the reply of
+each tree. The kept trees of a later state are the warm builds, by the uniqueness of replays. -/
 theorem SourceAt.warmFetch {v : View} {pk : PublicKeyA} {initial st : StateE}
     {warm c : QueryCache HashSpec} {l : SLog} (hstart : SourceAt v pk initial initial warm [])
     (hs : SourceAt v pk initial st c l) (hle : warm ≤ c)
@@ -215,7 +215,7 @@ theorem SourceAt.warmFetch {v : View} {pk : PublicKeyA} {initial st : StateE}
   obtain ⟨sk', hfetch⟩ := hkept.fetch_warm hle b.val tree hbuild
   exact ⟨tree, a, sk', hfetch, hkey ▸ hreply⟩
 
-/-- **The warm cache replays the signer after its search, at a source state above it.**
+/-- The warm cache replays the signer after its search, at a source state above it.
 
 It holds for each result of the search and each state with the same keys. -/
 theorem SourceAt.warmSignFrom {v : View} {pk : PublicKeyA} {initial st : StateE}
@@ -269,7 +269,7 @@ theorem bindWith_keys {c : QueryCache HashSpec} {st next : StateE} {e : Xmss.Lea
     rw [← h.pure_inv]
     exact ⟨rfl, rfl⟩
 
-/-- **The signer moves no input of the masked structural target.**
+/-- The signer moves no input of the masked structural target.
 
 A `tree` and the signer after a search replay the warm cache. A search queries only its base and
 its trials, which the structural target fixes. -/
@@ -328,7 +328,7 @@ theorem signerMovesNothing (j : StartLaw) : SignerMovesNothing j := by
 
 /-! ## The calls of a run with the signer -/
 
-/-- **With a signer that calls no input of a class, a run calls the class only by own calls.**
+/-- With a signer that calls no input of a class, a run calls the class only by own calls.
 
 The signer makes no call of the class at a source state above `warm`. -/
 theorem count_signerRun_le (v : View) (pk : PublicKeyA) (initial : StateE)
@@ -391,7 +391,7 @@ theorem count_signerRun_le (v : View) (pk : PublicKeyA) (initial : StateE)
           (sourceStep q v pk initial s.1 c s.2.1 hs _ hrun).2
           (hwarm.trans (xmssRom_cache_le _ c (x.1.1, x.2) hrun))
 
-/-- **The run of the adversary with the signer is the count run without its ledger.** -/
+/-- The run of the adversary with the signer is the count run without its ledger. -/
 theorem runWithSigner_run_eq (hrun : CountImplRun) (z : Input × View) (a : AdvD) :
     (simulateQ romImpl (runWithSigner schemeEager (a.main z.1.1.1) z.1.1.2)).run z.1.2 =
       (fun y => ((y.1, y.2.1.2.1), y.2.2)) <$> countRun z a := by
@@ -403,7 +403,7 @@ theorem runWithSigner_run_eq (hrun : CountImplRun) (z : Input × View) (a : AdvD
 
 /-! ## The structural count -/
 
-/-- **A signer that moves nothing gives the structural count**, with `countImpl_run`. -/
+/-- A signer that moves nothing gives the structural count, with `countImpl_run`. -/
 theorem structuralCount_of_signerMovesNothing (hrun : CountImplRun) (j : StartLaw)
     (hmoves : SignerMovesNothing j) : StructuralCount j := by
   intro hj hclean a
@@ -434,7 +434,7 @@ theorem structuralCount_of_signerMovesNothing (hrun : CountImplRun) (j : StartLa
   · rw [runWithSigner_run_eq hrun (x, v) a, OracleComp.tsum_prEvent_map_mul]
     rfl
 
-/-- **The structural count**, with `countImpl_run`. -/
+/-- The structural count holds, with `countImpl_run`. -/
 theorem structuralCount (hrun : CountImplRun) (j : StartLaw) : StructuralCount j :=
   structuralCount_of_signerMovesNothing hrun j (signerMovesNothing j)
 

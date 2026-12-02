@@ -49,7 +49,7 @@ theorem rightImpl_request (r : RightStart) (table : GlobalChainValueIndex → Di
 
 /-! ## A `find` -/
 
-/-- **A `find` couples, with equal replies and no change of the caches.** -/
+/-- A `find` couples, with equal replies and no change of the caches. -/
 theorem rightStep_find (v : View) (table : GlobalChainValueIndex → Digest) (pk : PublicKeyA)
     (initial : StateE) (r : RightStart) (used : ℕ) (e : Xmss.LeafIndex) (m : Xmss.Message)
     (left : CountState) (right : RightState)

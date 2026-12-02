@@ -15,19 +15,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedInner
 # The own queries and the assembly of the staged hop
 
 `ownContract` proves `∀ t, QueryContract (hopInduction C) (.inl t)` from `SimulatorContract` and
-`InnerStep` at `hopInduction C`.
-
-- A coin is the same coin on the two sides, and it keeps the two states.
-- A tagged hash call is one step of the persistent simulator of the threshold-PRF experiment under
-  the log in force on the two sides. `SimulatorContract` gives the same answer and the same state of
-  the simulator.
-- An untagged hash call gives the answer on the two sides from two agreeing records, in each
-  combination of a hit and a miss. Only the records change.
-- An own query does not test the stop, so it continues after the stop on the two sides.
-
-The assembly links the proved contracts into `Contracts (hopInduction C)`, and so into
-`StagedHop C` and `IdealLeShadow C`. The bottom tree, the tree query and the terminal check take the
-fixed-key calculation `StartProof.fixedKey`.
+`InnerStep` at `hopInduction C`. The assembly links the proved contracts into
+`Contracts (hopInduction C)`, and so into `StagedHop C` and `IdealLeShadow C`.
 -/
 
 @[expose] public section
@@ -50,7 +39,9 @@ variable {C : Committee}
 -- A hypothesis `z ∈ support prog` used as a term makes Lean unfold the whole program otherwise.
 attribute [local irreducible] MonadAttach.support
 
-/-! ## A coin -/
+/-! ## A coin
+
+A coin is the same coin on the two sides, and it keeps the two states. -/
 
 theorem leftRun_ownCoin (answers : Answers) (n : ℕ) (s : LeftWorld C) :
     leftRun answers (ownMonitored (C := C) (.inl n)) s =
@@ -88,7 +79,9 @@ theorem rightRun_ownTagged (answers : Answers) {x : HashInput} (hx : Tagged x) (
   simp only [ownR, hx, ite_true]
   rw [rightRun_bind, RunCommon.rightRun_get, pure_bind]
 
-/-- **A tagged hash call** is one step of the one simulator under the log in force. -/
+/-- A tagged hash call is one step of the persistent simulator of the threshold-PRF experiment
+under the log in force on the two sides. `SimulatorContract` gives the same answer and the same
+state of the simulator. -/
 theorem tagged_coupled (hsim : SimulatorContract (hopInduction C)) {answers : Answers} {pk : PublicKeyA}
     {x : HashInput} (hx : Tagged x) {s : LeftWorld C} {w : StagedRun.World C}
     (hrel : Rel (hopInduction C) answers pk s w) :
@@ -111,7 +104,9 @@ theorem tagged_coupled (hsim : SimulatorContract (hopInduction C)) {answers : An
 
 /-! ## The own queries -/
 
-/-- **An own query on `SharedAt` and `Synced`.** -/
+/-- An own query on `SharedAt` and `Synced` does not test the stop, so it continues after the stop
+on the two sides. An untagged hash call gives the answer on the two sides from two agreeing
+records, in each combination of a hit and a miss. Only the records change. -/
 theorem own_core (hsim : SimulatorContract (hopInduction C)) (answers : Answers) (pk : PublicKeyA)
     (t : (unifSpec + HashSpec).Domain) (s : LeftWorld C) (w : StagedRun.World C)
     (hrel : Rel (hopInduction C) answers pk s w) :
@@ -133,14 +128,17 @@ theorem own_core (hsim : SimulatorContract (hopInduction C)) (answers : Answers)
       exact relTriple_pure_pure ⟨rfl, ⟨⟨key, dealer, bound, trees, topSeed, pads, fresh, openings⟩, hleftAgrees⟩,
         ⟨sim, log, guard, operatorLog, stop⟩⟩
 
-/-- **The own queries of the staged hop.** -/
+/-- The own queries of the staged hop. -/
 theorem ownContract (hinner : InnerStep (hopInduction C)) (hsim : SimulatorContract (hopInduction C)) :
     ∀ t, QueryContract (hopInduction C) (.inl t) :=
   fun t answers pk => coupled_of_core hinner _ fun s w hrel => own_core hsim answers pk t s w hrel
 
-/-! ## The assembly -/
+/-! ## The assembly
 
-/-- **The contracts of the staged hop** from the bottom tree, the tree query and the terminal check. -/
+The bottom tree, the tree query and the terminal check take the fixed-key calculation
+`StartProof.fixedKey`. -/
+
+/-- The contracts of the staged hop from the bottom tree, the tree query and the terminal check. -/
 theorem contracts_of (hbottom : BottomContract (hopInduction C))
     (htree : ∀ b, QueryContract (hopInduction C) (.inr (.tree b)))
     (hterminal : TerminalContract (hopInduction C)) : Contracts (hopInduction C) :=
@@ -150,13 +148,13 @@ theorem contracts_of (hbottom : BottomContract (hopInduction C))
     CorruptProof.corruptContract hsim hinner, htree, Round1Proof.round1Contract hsim hinner,
     Round2Proof.round2Contract hbottom hsim hinner, hterminal⟩
 
-/-- **The contracts of the staged hop.** -/
+/-- The contracts of the staged hop. -/
 theorem contracts : Contracts (hopInduction C) :=
   contracts_of (StagedTreeProof.bottomContract StartProof.fixedKey)
     (StagedTreeProof.treeQuery StartProof.fixedKey InnerProof.innerStep)
     (TerminalProof.terminalContract StartProof.fixedKey)
 
-/-- **`IdealLeShadow C`.** -/
+/-- `IdealLeShadow C`. -/
 theorem idealLeShadow : IdealLeShadow C :=
   idealLeShadow_of_contracts contracts
 

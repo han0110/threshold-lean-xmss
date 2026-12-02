@@ -8,8 +8,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.Fiber
 
 `eagerSource` is `lazySource` with the whole table of `f` sampled at the start. `lazy_eager` proves
 that the ideal experiment has one law over the two sources. The read of `f` at its first read is a
-fill of the table (`fills_readTable`), as `fills_lazyValue` of `Proofs/Unforgeability/Tprf/LazyValue.lean` is for a
-world of the threshold-PRF experiment.
+fill of the table (`fills_readTable`). `fills_lazyValue` of
+`Proofs/Unforgeability/Tprf/LazyValue.lean` is the same fact for a world of the threshold-PRF
+experiment.
 -/
 
 @[expose] public section
@@ -68,7 +69,7 @@ theorem fillTable_update (g : Point → BitVec 128) {table : Table} {x : Point} 
     simp [fillTable, h]
   · simp [fillTable, hy]
 
-/-- **`f` at its first read is a fill.** The value of the fill at `x` is the value of the read. -/
+/-- `f` at its first read is a fill. The value of the fill at `x` is the value of the read. -/
 theorem fills_readTable (x : Point) : Fills fillTable (readTable x) (readTable x) := fun table c => by
   simp only [readTable_run]
   rcases h : table x with _ | v
@@ -91,8 +92,8 @@ def lazyFill : SourceFill (Point → BitVec 128) lazySource where
   fill := fillTable
   read := fills_readTable
 
-/-- **The table of `f` sampled at the start.** The ideal experiment has one law over the source of
-the threshold-PRF experiment and over the source with the whole table sampled at the start. -/
+/-- The ideal experiment has one law over the source of the threshold-PRF experiment and over the
+source with the whole table of `f` sampled at the start. -/
 theorem lazy_eager {α : Type} (body : PublicParam → OracleComp (DistinguisherSpec C) α) :
     runIn (randomOracleModel HashSpec) (idealOver lazySource body) =ᵈ
       runIn (randomOracleModel HashSpec) (idealOver eagerSource body) := by

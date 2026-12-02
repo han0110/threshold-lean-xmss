@@ -42,7 +42,7 @@ inductive Embeds : ActionTrace I → ActionTrace (I ⊕ S) → Prop
   | extraReveal {trace joint} (index : S) (value : Digest) :
       Embeds trace joint → Embeds trace (.chain (.reveal (.inr index) value) :: joint)
 
-/-- **The enforced trace embeds where the trace embeds.**
+/-- The enforced trace embeds where the trace embeds.
 
 The enforcement drops only queries and probes. -/
 theorem Embeds.enforce {trace : ActionTrace I} {joint : ActionTrace (I ⊕ S)}
@@ -119,7 +119,7 @@ theorem EncodingBelow.install {state more : EncodingMonitor.State}
     simp [EncodingMonitor.State.install]
   · simpa [EncodingMonitor.State.install, hl] using h.2 l
 
-/-- **More queries keep a hit of the encoding monitor.** -/
+/-- More queries keep a hit of the encoding monitor. -/
 theorem runObserved_of_queriesAdded {actions more : List EncodingMonitor.ObservedAction}
     (h : QueriesAdded actions more) :
     ∀ state stateMore : EncodingMonitor.State, EncodingBelow state stateMore →
@@ -257,7 +257,7 @@ theorem ChainBelow.install_right {state : AdaptiveRevealMonitor.State I}
 
 variable [Fintype I] [Fintype S]
 
-/-- **More probes and right reveals keep a hit of the monitor of the reveals and the probes.** -/
+/-- More probes and right reveals keep a hit of the monitor of the reveals and the probes. -/
 theorem runObserved_of_chainAdded (table : I ⊕ S → Digest)
     {actions : RevealProbeOracleSimulation.ActionTrace I}
     {joint : RevealProbeOracleSimulation.ActionTrace (I ⊕ S)} (h : ChainAdded actions joint) :
@@ -315,7 +315,7 @@ theorem runObserved_of_chainAdded (table : I ⊕ S → Digest)
 
 /-! ## The transfer of a hit -/
 
-/-- **A hit of an embedded trace is a hit of the joint trace.** -/
+/-- A hit of an embedded trace is a hit of the joint trace. -/
 theorem combinedHit_of_embeds (table : I ⊕ S → Digest) {trace : ActionTrace I}
     {joint : ActionTrace (I ⊕ S)} (h : Embeds trace joint)
     (hhit : CombinedHit (table ∘ Sum.inl) trace) : CombinedHit table joint := by
@@ -325,7 +325,7 @@ theorem combinedHit_of_embeds (table : I ⊕ S → Digest) {trace : ActionTrace 
   · exact Or.inr (runObserved_of_chainAdded table (chainAdded_of_embeds h) _ _
       ⟨fun _ => rfl, fun _ => by simp [AdaptiveRevealMonitor.State.empty]⟩ hchain)
 
-/-- **A hit of an enforced embedded trace is a hit of the enforced joint trace** within its fuel.
+/-- A hit of an enforced embedded trace is a hit of the enforced joint trace within its fuel.
 
 The fuel of the embedded trace is any number. -/
 theorem combinedHit_enforce_of_embeds (table : I ⊕ S → Digest) {trace : ActionTrace I}

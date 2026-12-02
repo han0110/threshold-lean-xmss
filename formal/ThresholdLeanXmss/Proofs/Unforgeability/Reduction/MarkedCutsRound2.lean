@@ -5,11 +5,11 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.MarkedCuts
 /-!
 # The walk of a round 2
 
-The own randomizer share runs with no operator in work. It can cross the threshold of the randomizer
-point also when the commitment check or the search then fails, and its read is the kept `opening`.
-After the genuine-seed comparison, the successful `find` and the insertion into `released`, the
-chain shares run with `pending = .release i e m` (`entry_release`). The answer is then `some values`,
-and its append discharges `i`.
+The own randomizer share runs with no operator in work. It can cross the threshold of the
+randomizer point also when the commitment check or the search then fails. Its read is the kept
+`opening`. After the genuine-seed comparison, the successful `find` and the insertion into
+`released`, the chain shares run with `pending = .release i e m` (`entry_release`). The answer is
+then `some values`, and its append discharges `i`.
 -/
 
 @[expose] public section
@@ -66,7 +66,7 @@ theorem askFind_inv {pk : PublicKeyA} {J : Joint C} (hJ : Inv pk .idle J.state.l
   · exact .inl h
   · exact .inr (.inr ⟨e, _, hb, h⟩)
 
-/-- **The walk of a round 2.** -/
+/-- The walk of a round 2. -/
 theorem round2_core {pk : PublicKeyA} {J : Joint C} (hJ : Inv pk .idle J.state.log J) (hbit : J.usedReadDefault = false)
     (i : C.Party) (Q : C.Quorum) (e : LeafIndex) (m : Message) (parts : C.Party → Digest) {z : _ × Joint C}
     (hz : z ∈ support (runFrom (answerRMarked pk (.round2 i Q e m parts)) J)) :

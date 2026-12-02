@@ -47,7 +47,7 @@ def StepPostLedger (v : View) (table : GlobalChainValueIndex → Digest) (pk : P
     (FirstLaneOracleSimulation.CombinedHit table (trace ++ y.2) ∧
       FirstLaneOracleSimulation.hazardCount (trace ++ y.2) ≤ used + stepCost input)
 
-/-- **A coupling with a projection of a computation is a coupling with the computation.** -/
+/-- A coupling with a projection of a computation is a coupling with the computation. -/
 theorem relTriple_of_map_right {α β γ : Type} {oa : ProbComp α} {ob : ProbComp β}
     {oc : ProbComp γ} {R : α → γ → Prop} (g : β → γ) (h : RelTriple oa oc R)
     (hmap : g <$> ob =ᵈ oc) :
@@ -79,7 +79,7 @@ def OraclePostLedger (v : View) (table : GlobalChainValueIndex → Digest) (pk :
     (FirstLaneOracleSimulation.CombinedHit table (trace ++ y.2) ∧
       FirstLaneOracleSimulation.hazardCount (trace ++ y.2) ≤ used + oracleCost t)
 
-/-- **A coin couples with equal draws and no change of the states.** -/
+/-- A coin couples with equal draws and no change of the states. -/
 theorem oracleStep_coin (v : View) (table : GlobalChainValueIndex → Digest) (pk : PublicKeyA)
     (initial : StateE) (r : RightStart) (used : ℕ) (n : ℕ) (left : CountState)
     (right : RightState) (trace : FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
@@ -118,7 +118,7 @@ theorem randomOracle_run_cache (x : HashInput) (c : QueryCache HashSpec)
     exact ha
   · exact Bridge.randomOracle_run_cache_eq x c a.2 a.1 ha
 
-/-- **An own hash call couples, with the ledger.**
+/-- An own hash call couples, with the ledger.
 
 It is `ownHashStep` with the projection of `ownHashProjects`. The encoding actions of the call
 are a query action exactly at a fresh encoding input, with the output of the source. -/
@@ -208,7 +208,7 @@ theorem oracleStep_hash (v : View) (table : GlobalChainValueIndex → Digest) (p
 
 /-! ## The adaptive step at an oracle call -/
 
-/-- **One oracle call couples, with the ledger fixed.** -/
+/-- One oracle call couples, with the ledger fixed. -/
 theorem oracleStep (v : View) (table : GlobalChainValueIndex → Digest) (pk : PublicKeyA)
     (initial : StateE) (r : RightStart) (used : ℕ) (t : OracleWorld.Domain) (left : CountState)
     (right : RightState) (trace : FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
@@ -222,7 +222,7 @@ theorem oracleStep (v : View) (table : GlobalChainValueIndex → Digest) (pk : P
   | inl n => exact oracleStep_coin v table pk initial r used n left right trace hrel hcount
   | inr x => exact oracleStep_hash v table pk initial r used x left right trace hrel hcount
 
-/-- **A coin or an own hash call of the adversary couples, with the ledger.** -/
+/-- A coin or an own hash call of the adversary couples, with the ledger. -/
 theorem rightStep_oracle (v : View) (table : GlobalChainValueIndex → Digest) (pk : PublicKeyA)
     (initial : StateE) (r : RightStart) (used : ℕ) (t : OracleWorld.Domain) (left : CountState)
     (right : RightState) (trace : FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)

@@ -5,9 +5,10 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.LazyHistory
 /-!
 # One step of the lazy world and `HistoryStep`
 
-`step_spec` checks the five kinds of query of the lazy world. The cache invariant `Slack` holds after
-each step from each state with `Slack`, and the history holds after each step from each state with the
-history.
+`step_spec` checks the five kinds of query of the lazy world.
+
+The cache invariant `Slack` holds after each step from each state with `Slack`. The history holds
+after each step from each state with the history.
 -/
 
 @[expose] public section
@@ -26,8 +27,8 @@ open Tsig (Point)
 
 variable {C : Committee}
 
-/-- A step that changes only the table of the other inputs, or `f` at a point with no value, keeps
-the cache invariant and the history. -/
+/-- A step can change only the table of the other inputs, or `f` at a point with no value. Such a
+step keeps the cache invariant and the history. -/
 theorem keep_of_cache {st st' : LazyState C} {log : Log C} (hslack : st.Slack log)
     (hc1 : ∀ k v, st.cache k = some v → st'.cache k = some v)
     (hc2 : ∀ k, st'.cache k ≠ st.cache k → ¬Hidden log.corrupt k.1)
@@ -43,8 +44,7 @@ theorem keep_of_cache {st st' : LazyState C} {log : Log C} (hslack : st.Slack lo
   · rw [hco]; exact hexp
   · rw [hco]; exact fun y hy => LazyState.Full.mono (hfull y hy) hc1 hf
 
-/-- **One step of the lazy world with no hit.** It keeps the cache invariant, and it keeps the
-history. -/
+/-- One step of the lazy world with no hit keeps the cache invariant, and it keeps the history. -/
 theorem step_spec (layout : Layout) (st : LazyState C × Log C) (t : (DistinguisherSpec C).Domain)
     (hinj : Function.Injective st.1.master.seeds) (hslack : st.1.Slack st.2)
     (hhit : ¬∃ T, HitAt st.1.master.seeds st.2.corrupt T t) :
@@ -234,7 +234,7 @@ theorem step_spec (layout : Layout) (st : LazyState C × Log C) (t : (Distinguis
     · subst hyx; rw [hv v hy]; simp
     · simp [Function.update_of_ne hyx, hy]
 
-/-- **`HistoryStep`**. One step of the lazy world with no hit keeps the reachable history. -/
+/-- One step of the lazy world with no hit keeps the reachable history. -/
 theorem historyStep : HistoryStep C := fun layout st t hinj hhist hhit r hr =>
   (step_spec layout st t hinj hhist.1 hhit r hr).2 hhist
 

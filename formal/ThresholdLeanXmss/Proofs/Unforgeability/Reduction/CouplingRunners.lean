@@ -6,16 +6,10 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.Stopped
 /-!
 # The two runners of the coupling
 
-`IdealLeShadow C` compares two runs up to the first alternative opening. This file fixes the two runs.
-
-- The ideal side is the code of `D` with a monitor. In a round 2 the monitor reads `f` at the
-  randomizer point by one query `value`. A combined seed that opens the commitment and is not that
-  value stops the operators. `D` and `R` do not change.
-- The staged side is the run of `R` with its flag `alternative`.
-- After the stop, the two sides refuse and log each query to the operators. Coins and hash calls go on.
-- A runner takes each program of a threshold adversary. A cut of a run is such a program.
-
-The three hops share `keyStart` and `RowState` (the key interface) and `rowRead` (the row interface).
+`IdealLeShadow C` compares two runs up to the first alternative opening, and this file fixes them.
+The ideal side is the code of `D` with a monitor, and `D` and `R` do not change. The staged side
+is the run of `R` with its flag `alternative`. After the stop, the two sides refuse and log each
+query to the operators, and coins and hash calls go on.
 -/
 
 @[expose] public section
@@ -58,7 +52,8 @@ structure Completion (C : Committee) where
   result : Bool
   stop : Option (LeafIndex × Digest)
 
-/-- A run with marks, for each program and for each adversary with the check at the end. -/
+/-- A run with marks, for each program and for each adversary with the check at the end. A cut of
+a run of an adversary is such a program. -/
 structure Runner (C : Committee) where
   observe : {α : Type} → Program C α → ProbComp (Observation C α)
   complete : Tsig.Adversary HashSpec C → ProbComp (Completion C)
@@ -86,8 +81,9 @@ def isAlternative (commitment c combined genuine : Digest) : Bool :=
   decide (c = commitment ∧ combined ≠ genuine)
 
 /-- The answer of the operators of `D` with the monitor. A round 2 is the round 2 of `answerWith`
-with one step more. After the own share, the monitor reads `f` at the randomizer point. A combined
-seed that opens the commitment and is not that value sets `stop`, and the answer is `none`. -/
+with one step more. After the own share, the monitor reads `f` at the randomizer point by one query
+`value`. A combined seed that opens the commitment and is not that value sets `stop`, and the
+answer is `none`. -/
 def answerMonitored (publicParam : PublicParam) : (request : Tsig.Request C) → MonitorM C (OperatorSpec C request)
   | .corrupt i => answerPlain publicParam (.corrupt i)
   | .tree b => answerPlain publicParam (.tree b)
@@ -167,35 +163,36 @@ abbrev RowTable := Fin UInt32.size × Fin V × Bool → BitVec 128
 
 instance : SampleableType RowTable := SampleableType.ofFintype RowTable
 
-/-- **The key and the rows that the two sides share.** The staged ideal key, the masked row
+/-- The key and the rows that the two sides share. The staged ideal key, the masked row
 entries of `cpk`, and the values of `f` at each other point. -/
 structure RowState where
   key : IdealKey
   rows : RowTable
   rest : Point → BitVec 128
 
-/-- **The key interface.** The start of chain `i` of a key, namely the half `i mod 2` of the start
-of the pair `i / 2`, as `chainStarts` cuts it and as `thresholdPrf` packs it. -/
+/-- The start of chain `i` of a key, namely the half `i mod 2` of the start of the pair `i / 2`,
+as `chainStarts` cuts it and as `thresholdPrf` packs it. With `RowState`, it is the key interface
+of the three hops. -/
 def keyStart (key : IdealKey) (layer : Layer) (e : UInt32) (i : Fin V) : Digest :=
   halfOf ⟨i.val % 2, Nat.mod_lt _ (by decide)⟩
     (key.start layer e ⟨i.val / 2, by have := i.isLt; simp only [V] at *; omega⟩)
 
-/-- **The row interface.** `f(x)` from the shared key and rows.
-
-- Position 0 of a chain is the start of the staged key, and a randomizer point is its seed.
-- Position 1 or 2 of a bottom chain is the saved row entry plus the chain value at that position, as
-  `Tsig.unmask` reads it from a signature. The chain value needs hash calls.
-- Each other point has its value of `rest`. -/
+/-- `f(x)` from the shared key and rows, the row interface of the three hops. -/
 def rowRead (st : RowState) : Point → RomComp Digest
+  -- A randomizer point is the seed of the staged key.
   | .randomizer layer e => pure (st.key.seed layer e)
   | .chain layer e i mu =>
+      -- Position 0 of a chain is the start of the staged key.
       if mu.val = 0 then pure (keyStart st.key layer e i)
+      -- Position 1 or 2 of a bottom chain is the saved row entry plus the chain value there, as
+      -- `Tsig.unmask` reads it from a signature. The chain value needs hash calls.
       else if layer = .bottom ∧ mu.val ≤ 2 then do
         let y₁ ← chainStep lanesRom st.key.publicParam .bottom e i ⟨0, by decide⟩ (keyStart st.key .bottom e i)
         if mu.val = 1 then pure (Tsig.xor (Tsig.lanes2 (st.rows (e.toFin, i, false))) y₁)
         else do
           let y₂ ← chainStep lanesRom st.key.publicParam .bottom e i ⟨1, by decide⟩ y₁
           pure (Tsig.xor (Tsig.lanes2 (st.rows (e.toFin, i, true))) y₂)
+      -- Each other point has its value of `rest`.
       else pure (Tsig.lanes2 (st.rest (.chain layer e i mu)))
 
 /-- The source of the staged side, namely `P` of the staged ideal key and `rowRead`. -/
@@ -258,7 +255,7 @@ def idealOver (source : TableSource) {α : Type} (body : PublicParam → OracleC
     fun t => StateT.mk fun st => idealStepOver source st t
   (simulateQ oracle (body publicParam)).run' (Log.empty, table, state)
 
-/-- **The ideal runner** over a source, namely the code of `D` with the monitor in the ideal
+/-- The ideal runner over a source, namely the code of `D` with the monitor in the ideal
 experiment. -/
 def monitorRunner (C : Committee) (source : TableSource) : Runner C where
   observe program := runIn (randomOracleModel HashSpec) (idealOver source fun publicParam =>
@@ -282,14 +279,14 @@ def observeStaged {α : Type} (program : Program C α) : OracleComp (unifSpec + 
     SufCma.signingOracle schemeA) (runRWith program keys.1)).run keys.2).run
   pure ⟨publicOutput keys.1, x.1.1.1, x.1.1.2.operatorLog, x.1.1.2.alternative⟩
 
-/-- **The staged runner**, namely the run of `R` with its flag `alternative` as the stop. Its
+/-- The staged runner, namely the run of `R` with its flag `alternative` as the stop. Its
 completion is `stagedShadow A`. -/
 def stagedRunner (C : Committee) : Runner C where
   observe program := runIn (randomOracleModel HashSpec) (observeStaged program)
   complete A := (fun trace => ⟨trace.view, trace.shadow, trace.state.alternative⟩) <$>
     runIn (randomOracleModel HashSpec) (stagedShadow A)
 
-/-! ## Sanity -/
+/-! ## Checks -/
 
 /-- The ideal experiment over the source of the threshold-PRF experiment has the steps of the
 threshold-PRF experiment. -/
@@ -297,7 +294,7 @@ theorem idealStepOver_lazy (st : Log C × Table × SimulatorState C) (t : (Disti
     idealStepOver lazySource st t = idealStep true (simulator C) st t := by
   rcases t with (n | input) | (i | ⟨i, J, x, ec⟩ | x) <;> rfl
 
-/-- **The row of `D` is the saved row.** With `f = row ⊕ y` of `rowRead`, the entry `y ⊕ f` of
+/-- The row of `D` is the saved row. With `f = row ⊕ y` of `rowRead`, the entry `y ⊕ f` of
 `chainRow` is the saved row entry. -/
 theorem xor_xor_cancel (y f : Digest) : Tsig.xor y (Tsig.xor f y) = f := by
   cases y; cases f

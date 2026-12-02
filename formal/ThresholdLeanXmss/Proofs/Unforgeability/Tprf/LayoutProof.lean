@@ -53,7 +53,7 @@ theorem toNat_encode_lo : ∀ x : Point, x.encode.lo.toNat =
       rw [Point.encode, toNat_tweak_lo _ _ _ _ (by omega)]
       simp [layerHi]
 
-/-- **The bytes of a point give the point.** -/
+/-- The bytes of a point give the point. -/
 theorem layout : Layout where
   encode_injective := by
     intro x y h

@@ -9,11 +9,7 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.LayoutProof
 `completionHop_of_laws` proves `CompletionHop C` from `SlotReadLaw C` and `CompleteLaw C`, and
 `lazyHop_of_laws` proves `LazyHop C` from them with `lazyValueHop`.
 
-- `completion_step`: one step of the lazy world from a reachable state with no hit fills. Its reads
-  use the free-slot invariant (`readOk_of_history`, `fillsOn_evalShare`), and its completions use
-  `CompleteLaw`.
-- `historyStep` keeps the history, so the stopped run fills from the start.
-- The start of the eager world is the start of the lazy world with the fill (`eagerState_eq`).
+`historyStep` keeps the history, so the stopped run fills from the start.
 -/
 
 @[expose] public section
@@ -57,7 +53,9 @@ theorem FillsAt.pure_map {α σ σ' : Type} {ψ : Slots C → σ → σ'} (a : �
     FillsAt (fun u (z : α × σ) => (z.1, ψ u z.2)) (Pure.pure (a, s)) (fun u => Pure.pure (a, ψ u s)) :=
   FillsAt.pure _ (a, s)
 
-/-- **One step of the completion.** -/
+/-- One step of the lazy world from a reachable state with no hit fills. Its reads use the
+free-slot invariant (`readOk_of_history`, `fillsOn_evalShare`), and its completions use
+`CompleteLaw`. -/
 theorem completion_step (hread : SlotReadLaw C) (hcomplete : CompleteLaw C) (t : (DistinguisherSpec C).Domain)
     (st : LazyState C) (log : Log C) (hinj : Function.Injective st.master.seeds) (hhist : st.History log)
     (hf : FFull st) (hhit : ¬∃ T, HitAt st.master.seeds log.corrupt T t) :
@@ -219,7 +217,8 @@ theorem stoppedFrom_completion (hread : SlotReadLaw C) (hcomplete : CompleteLaw 
   simp only [Prod.mk.eta, bind_pure]
   exact EvalDistEq.refl _
 
-/-- The start of the lazy world with `f` sampled is a state at the boundary of a step, or it stops. -/
+/-- The start of the lazy world with `f` sampled is a state at the boundary of a step, or it
+stops. -/
 theorem stopPre_init {z : (LazyState C × Log C) × Cache}
     (hz : z ∈ support ((simulateQ HashSpec.romImpl (lazyWFW C).init).run ∅)) :
     StopPre (z.1, if Function.Injective z.1.1.master.seeds then none else some .collision) := by
@@ -234,7 +233,7 @@ theorem stopPre_init {z : (LazyState C × Log C) × Cache}
       fun x => rfl⟩
   · exact Or.inl (by simp [hinj])
 
-/-- **Hop 4, the completion**, from the laws of a read and of a completion. -/
+/-- Hop 4, the completion, follows from the laws of a read and of a completion. -/
 theorem completionHop_of_laws (hread : SlotReadLaw C) (hcomplete : CompleteLaw C) : CompletionHop C :=
   fun distinguisher p => by
     rw [← eagerT_eq, ← lazyWF_eq, eagerTW_eq, lazyWFW_eq]
@@ -247,7 +246,7 @@ theorem completionHop_of_laws (hread : SlotReadLaw C) (hcomplete : CompleteLaw C
     exact EvalDistEq.bind_congr_of_support _ fun z hz =>
       stoppedFrom_completion hread hcomplete distinguisher z.1 z.2 (stopPre_init hz)
 
-/-- **Hop 4** from the laws of a read and of a completion. -/
+/-- Hop 4 follows from the laws of a read and of a completion. -/
 theorem lazyHop_of_laws (hread : SlotReadLaw C) (hcomplete : CompleteLaw C) : LazyHop C :=
   lazyHop_of_parts (completionHop_of_laws hread hcomplete) (lazyValueHop C)
 

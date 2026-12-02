@@ -27,7 +27,7 @@ open EthLib.Cryptography.Xmss.Unforgeability
 
 /-! ## The two lanes -/
 
-/-- **A classified signature is in one of the two lanes at its two decodes**, for each ledger.
+/-- A classified signature is in one of the two lanes at its two decodes, for each ledger.
 
 The ledger gives no bound here. A ledger that has no entry puts each encoding collision in the
 first lane. -/
@@ -68,7 +68,7 @@ def CleanStructuralWarmStart (j : StartLaw) : Prop :=
     ¬ Rom.AdaptiveFreshDigestCollisionWith z.2.cache z.1.2
       (keygenStructuralTargetInput z.2.secretKey z.2.cache)
 
-/-- **A structural collision is fresh after a clean structural start.**
+/-- A structural collision is fresh after a clean structural start.
 
 The target stays the target of the model key generation. -/
 theorem structuralCollision_of_cleanStart {j : StartLaw} (hclean : CleanStructuralWarmStart j)

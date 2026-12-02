@@ -26,16 +26,16 @@ open EthLib.Cryptography.Xmss.Unforgeability
 
 /-! ## The two lane events -/
 
-/-- **The event of the first lane.** A winning signature has a hidden value, or a returned-encoding
+/-- The event of the first lane. A winning signature has a hidden value, or a returned-encoding
 collision that no binding of the ledger selected from its cache. -/
 def firstLane (x : Instrumented) : Prop := HiddenWin x.1 ∨ uncachedWin (x.1, x.2.1)
 
-/-- **The event of the second lane.** A winning signature has a cached selection with no guess of
+/-- The event of the second lane. A winning signature has a cached selection with no guess of
 a seed, or a structural collision. -/
 def secondLane (x : Instrumented) : Prop :=
   x.1.1.1.2.2 = true ∧ ((CachedSelection x ∧ NoSeedGuess x) ∨ StructuralCollision x)
 
-/-- **A signature win with no guess of the instrumented run is in one of the two lanes.** -/
+/-- A signature win with no guess of the instrumented run is in one of the two lanes. -/
 theorem lanes_of_win {j : StartLaw} (hj : Starts j) (a : AdvD) (x : Instrumented)
     (hx : x ∈ support (instrumentedRun j a)) (hwin : x.1.1.1.2.2 = true) (s : Xmss.Signature)
     (hsig : x.1.1.1.2.1.1.signature = .signature s) (hguess : NoSeedGuess x) :

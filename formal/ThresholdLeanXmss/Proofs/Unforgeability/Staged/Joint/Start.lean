@@ -131,7 +131,7 @@ theorem jointDerivedStart_eq_none (r : RightStart) (b : BaseKey)
   unfold jointDerivedStart
   exact dite_eq_right_of_eq_false (eq_false h)
 
-/-- **The first cache of the first lane is `merged` of three parts**, at each seed table.
+/-- The first cache of the first lane is `merged` of three parts, at each seed table.
 
 The parts are the filtered cache, the planted words and the private table of the top bases. -/
 theorem startCache_eq_merged (r : RightStart) (seeds : SeedTable) (x : HashInput) :
@@ -226,13 +226,13 @@ def jointInitialState (r : RightStart) (chain : GlobalChainValueIndex → Digest
     globalIndicesRevealResult chain topEndIndices (globalFilteredCausalKeygenState r.view)⟩,
     jointDerivedStart r, fun _ => none⟩
 
-/-- **The start of the joint program.** It reveals the top ends, and it has no seed. -/
+/-- The start of the joint program. It reveals the top ends, and it has no seed. -/
 def jointInitial (r : RightStart) : OracleComp JointWorld JointState :=
   (fun causal => (⟨⟨fun _ => none, fun _ => none, [], causal⟩, jointDerivedStart r,
     fun _ => none⟩ : JointState)) <$>
     liftChain (revealNew topEndIndices (globalFilteredCausalKeygenState r.view))
 
-/-- **The start of the joint program is one state**, with the moved trace of the reveals. -/
+/-- The start of the joint program is one state, with the moved trace of the reveals. -/
 theorem simulate_eagerTrace_jointInitial (r : RightStart) (chain : GlobalChainValueIndex → Digest)
     (seeds : SeedTable) :
     (simulateQ (eagerTraceImpl (jointTable chain seeds)) (jointInitial r)).run =
@@ -247,7 +247,7 @@ theorem simulate_eagerTrace_jointInitial (r : RightStart) (chain : GlobalChainVa
     hfilter]
   simp [jointInitialState]
 
-/-- **The first state of the first lane is the first state of the joint program with `merged`.**
+/-- The first state of the first lane is the first state of the joint program with `merged`.
 
 The cache is `merged`, and this holds at each seed table. -/
 theorem rightInitialState_withSeeds (r : RightStart) (seeds : SeedTable)
@@ -272,7 +272,7 @@ theorem rightInitialState_withSeeds (r : RightStart) (seeds : SeedTable)
   rw [← hmerged, ← globalIndicesRevealResult_setCache]
   rfl
 
-/-- **The two first states are aligned.** The first lane at `seeds` and the joint program run.
+/-- The two first states are aligned. The first lane at `seeds` and the joint program run.
 
 They run on the same chain table, and the joint state has the cache, the private table and no seed.
 -/

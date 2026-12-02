@@ -9,10 +9,12 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedRound1Run
 `SimulatorContract` and `InnerStep` at `hopInduction C`.
 
 - After the stop, the two sides refuse.
-- The guards of the two sides agree by `Synced.guard` and `Shared.bound`. A refusal changes no state.
-- On an acceptance, the left share runs from the state with the new binding (`leftRun_round1`). The
-  first `opening` gives the seed of the key, and a repeat keeps its `opening` (`open_shared`).
-- `share_coupled` gives the same share on the two sides under the next log of the real identity (`step_eval`).
+- The guards of the two sides agree by `Synced.guard` and `Shared.bound`. A refusal changes no
+  state.
+- On an acceptance, the left share runs from the state with the new binding (`leftRun_round1`).
+  The first `opening` gives the seed of the key, and a repeat keeps its `opening` (`open_shared`).
+- `share_coupled` gives the same share on the two sides under the next log of the real identity
+  (`step_eval`).
 - `coupled_of_core` gives the relation after the query from `SharedAt` and `Synced`.
 -/
 
@@ -39,8 +41,8 @@ variable {C : Committee}
 -- A hypothesis `z ∈ support prog` used as a term makes Lean unfold the whole program otherwise.
 attribute [local irreducible] MonadAttach.support
 
-/-- **The `opening` of an accepted round 1.** It is one value on the right side, and `SharedAt` holds
-between the left state with the new binding and the right world after it. -/
+/-- The `opening` of an accepted round 1 is one value on the right side. `SharedAt` holds between
+the left state with the new binding and the right world after it. -/
 theorem open_shared {answers : Answers} {pk : PublicKeyA} {s : LeftWorld C} {w : StagedRun.World C}
     (hrel : Rel (hopInduction C) answers pk s w) {e : LeafIndex} {m : Message}
     (hm : ∀ m', w.r.bound e = some m' → m' = m) :
@@ -70,7 +72,7 @@ theorem open_shared {answers : Answers} {pk : PublicKeyA} {s : LeftWorld C} {w :
     show Function.update s.monitor.signer.bound e (some m') = Function.update w.r.bound e (some m')
     rw [bound]
 
-/-- **An accepted round 1** on the two sides. -/
+/-- An accepted round 1 on the two sides. -/
 theorem accept_coupled (hsim : SimulatorContract (hopInduction C)) {answers : Answers} {pk : PublicKeyA}
     {i : C.Party} {J : C.Quorum} {e : LeafIndex} {m : Message} {s : LeftWorld C} {w : StagedRun.World C}
     (hrel : Rel (hopInduction C) answers pk s w) (hi : i ∉ w.r.log.corrupt) (hJ : i ∈ J.1)
@@ -116,7 +118,7 @@ theorem accept_coupled (hsim : SimulatorContract (hopInduction C)) {answers : An
   · rw [hmon, hr]
     exact hrel.synced.stop.trans halt₂.symm
 
-/-- **The body of a round 1** with no stop, on the two sides. -/
+/-- The body of a round 1 with no stop, on the two sides. -/
 theorem body_coupled (hsim : SimulatorContract (hopInduction C)) {answers : Answers} {pk : PublicKeyA}
     (i : C.Party) (J : C.Quorum) (e : LeafIndex) (m : Message) {s : LeftWorld C} {w : StagedRun.World C}
     (hrel : Rel (hopInduction C) answers pk s w) :
@@ -141,7 +143,8 @@ theorem body_coupled (hsim : SimulatorContract (hopInduction C)) {answers : Answ
     exact hg (.inr (.inr (by simp [hm', hne])))
   exact accept_coupled hsim hrel hi hJ hm
 
-/-- **The round-1 query on `SharedAt` and `Synced`**, with the stop test and the log of the operators. -/
+/-- The round-1 query on `SharedAt` and `Synced`, with the stop test and the log of the
+operators. -/
 theorem round1_core (hsim : SimulatorContract (hopInduction C)) (answers : Answers) (pk : PublicKeyA) (i : C.Party)
     (J : C.Quorum) (e : LeafIndex) (m : Message) (s : LeftWorld C) (w : StagedRun.World C)
     (hrel : Rel (hopInduction C) answers pk s w) :
@@ -167,7 +170,7 @@ theorem round1_core (hsim : SimulatorContract (hopInduction C)) (answers : Answe
     rw [← hab.1]
     exact relTriple_pure_pure ⟨rfl, append_shared_synced hab.2.1 hab.2.2 (.round1 i J e m) a.1⟩
 
-/-- **The round-1 query of the staged hop.** -/
+/-- The round-1 query of the staged hop. -/
 theorem round1Contract (hsim : SimulatorContract (hopInduction C)) (hinner : InnerStep (hopInduction C)) :
     ∀ i J e m, QueryContract (hopInduction C) (.inr (.round1 i J e m)) :=
   fun i J e m answers pk =>

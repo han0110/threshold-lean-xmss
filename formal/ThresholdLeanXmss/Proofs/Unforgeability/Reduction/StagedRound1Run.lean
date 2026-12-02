@@ -8,7 +8,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedShareCommo
 - `leftRun_round1` writes the round 1 of `D` as its guard and one share under the new binding. The
   share reads no field of the monitor, so the new binding can come before it.
 - `rightRun_askOpening_fresh` evaluates the first `opening` of a leaf index under the answers.
-- `inner_round1Open` gives `Inner` and the invariant of the pending-query induction after the binding and the `opening` of `R`.
+- `inner_round1Open` gives `Inner` and the invariant of the pending-query induction after the
+  binding and the `opening` of `R`.
 -/
 
 @[expose] public section
@@ -41,7 +42,7 @@ def bindLeft (e : LeafIndex) (m : Message) (s : LeftWorld C) : LeftWorld C :=
   { s with monitor := { s.monitor with signer :=
       { s.monitor.signer with bound := Function.update s.monitor.signer.bound e (some m) } } }
 
-/-- **The round 1 of `D`** is its guard and one share. The share runs from the state with the new
+/-- The round 1 of `D` is its guard and one share. The share runs from the state with the new
 binding, as on the right side. -/
 theorem leftRun_round1 (answers : Answers) (publicParam : PublicParam) (i : C.Party) (J : C.Quorum) (e : LeafIndex)
     (m : Message) (s : LeftWorld C) :
@@ -73,7 +74,7 @@ theorem answerR_round1 (pk : PublicKeyA) (i : C.Party) (J : C.Quorum) (e : LeafI
         evalR i J (.randomizer .bottom e) m) :=
   rfl
 
-/-- **The first `opening` of a leaf index** under the answers is the seed of the key. The staged
+/-- The first `opening` of a leaf index under the answers is the seed of the key. The staged
 signer binds the message. -/
 theorem rightRun_askOpening_fresh (answers : Answers) (w : StagedRun.World C) (hw : w.cache.AgreesWithFn answers)
     {e : LeafIndex} {m : Message} (hopen : w.r.openings e = none) (hbound : w.r.bound e = some m)
@@ -98,8 +99,9 @@ theorem rightRun_askOpening_fresh (answers : Answers) (w : StagedRun.World C) (h
 abbrev bindRight (e : LeafIndex) (m : Message) (w : StagedRun.World C) : StagedRun.World C :=
   { w with r := { w.r with bound := Function.update w.r.bound e (some m) } }
 
-/-- **`Inner` and the invariant of the pending-query induction after the binding and the `opening` of a round 1**, by the cut
-`round1_open` of the pending-query induction and the obligations `bind` and `opening` of the staged invariants and the replay facts. -/
+/-- `Inner` and the invariant of the pending-query induction hold after the binding and the
+`opening` of a round 1. The proof uses the cut `round1_open` of the pending-query induction and the
+obligations `bind` and `opening` of the staged invariants and of the replay facts. -/
 theorem inner_round1Open {answers : Answers} {pk : PublicKeyA} {w : StagedRun.World C}
     (hin : Inner answers pk .idle w.r.log w) (hinv : (hopInduction C).Inv pk .idle w.r.log (withBit false w))
     {e : LeafIndex} {m : Message} (hm : ∀ m', w.r.bound e = some m' → m' = m) {z : Option Digest × StagedRun.World C}

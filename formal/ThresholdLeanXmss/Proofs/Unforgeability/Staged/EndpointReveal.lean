@@ -12,8 +12,6 @@ The staged scheme publishes the end of every chain.
 A valid codeword has a digit below the end, because its digit sum `106` is below `58 * 3`.
 
 This file classifies a forgery with a chain event below the end, so the charged value is no end.
-
-The run of the hidden-value world with these reveals is not proved here.
 -/
 
 @[expose] public section

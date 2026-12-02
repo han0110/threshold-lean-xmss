@@ -8,12 +8,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedCouplingSt
 # The coupling of the two starts of the staged hop
 
 `startCore` proves `StartCore C`, `startReplay` proves `StartReplay C`, and `startContract` proves
-`StartContract (hopInduction C)`.
-
-- Under fixed answers, coins keep the record (`answersRun_liftProb`), and a computation of the hash
-  has one result (`answersRun_liftM_hash`).
-- The left start draws the state of the simulator before the key. The two draws are independent, so
-  the coupling swaps them and then takes one key and one state of the simulator on the two sides.
+`StartContract (hopInduction C)`. Under fixed answers, coins keep the record
+(`answersRun_liftProb`), and a computation of the hash has one result (`answersRun_liftM_hash`).
 -/
 
 @[expose] public section
@@ -79,8 +75,8 @@ theorem game_liftM_prob {α : Type} (p : ProbComp α) (s : StateA) :
     rw [ih u]
     simp
 
-/-- The staged key generation under the answers: a key of `sampleIdealKey`, its key generation under the
-answers, and a run on the random oracle. -/
+/-- The staged key generation under the answers is a key of `sampleIdealKey`, its key generation
+under the answers, and a run on the random oracle. -/
 theorem keyGen_answers (answers : Answers) (p : (PublicKeyA × StateA) × HashSpec.QueryCache)
     (hp : p ∈ support (answersRun answers schemeA.keyGen ∅)) :
     KeygenUnder answers p.1.2.key p.1.1 p.1.2 ∧ p.2.AgreesWithFn answers ∧
@@ -96,7 +92,7 @@ theorem keyGen_answers (answers : Answers) (p : (PublicKeyA × StateA) × HashSp
   rw [hi] at hkey ⊢
   exact hkey
 
-/-- **The replay facts at the start.** -/
+/-- The replay facts at the start. -/
 theorem startReplay : StartReplay C := by
   intro answers z hz
   simp only [rightStart, support_map, Set.mem_image] at hz
@@ -114,7 +110,8 @@ theorem startReplay : StartReplay C := by
 
 /-! ## The coupling of the two starts -/
 
-/-- The left start after the draws of the simulator, the key and the values of `f` at the other points. -/
+/-- The left start after the draws of the simulator, the key and the values of `f` at the other
+points. -/
 def leftTop (answers : Answers) (key : IdealKey) (rest : Point → BitVec 128) (sim : SimulatorState C) :
     ProbComp (LeftWorld C) :=
   (fun x => (⟨⟨⟨⟨key.publicParam, valueSeeds C, fun _ => ⟨0, 0, 0, 0⟩, x.1.1⟩, ∅, fun _ => none, fun _ => none⟩, [],
@@ -150,7 +147,9 @@ theorem relTriple_pure_right {α β : Type} {oa : ProbComp α} {b : β} {S : Rel
   relTriple_post_mono (relTriple_prod (P := fun a => S a b) (Q := fun b' => b' = b) h fun _ hb => by simpa using hb)
     fun _ _ hab => hab.2 ▸ hab.1
 
-/-- **The key generation on the common completion.** -/
+/-- The key generation on the common completion. The left start draws the state of the simulator
+before the key. The two draws are independent, so the coupling swaps them and then takes one key
+and one state of the simulator on the two sides. -/
 theorem startCore : StartCore C := by
   intro answers
   rw [leftStart_eq, rightStart_eq]
@@ -178,7 +177,7 @@ theorem startCore : StartCore C := by
   · show (⟨key.publicParam, _, _, _⟩ : Tsig.Dealer C) = ⟨p.1.1.publicKey.publicParam, _, _, _⟩
     rw [hpp]
 
-/-- **The start contract** at the witness of the pending-query induction. -/
+/-- The start contract at the witness of the pending-query induction. -/
 theorem startContract : StartContract (hopInduction C) :=
   startContract_of_parts startCore (startInner_of_replay startReplay)
 

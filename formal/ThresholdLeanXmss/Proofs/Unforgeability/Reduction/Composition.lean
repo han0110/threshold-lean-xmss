@@ -7,7 +7,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.IntegrationLedgerCo
 # The composition
 
 The named statements of `Statements.lean` give `ReductionContractRom C (simulator C)` and then
-`ReductionContract C (simulator C)`. `OpenStatements C` holds each statement with no proof.
+`ReductionContract C (simulator C)`. `OpenStatements C` collects the hypotheses of the
+composition theorem, and `openStatements C` in `Proof.lean` supplies their proofs.
 `ShadowIsGame C` is proved in `ShadowGame.lean`. With the simulation claim and the staged target
 at 127 bits, it gives the end claim at 127 bits.
 -/
@@ -34,7 +35,7 @@ variable {C : Committee}
 
 /-! ## Step 2: the simulation claim at `D A` -/
 
-/-- **Step 2.** The simulation claim for `simulator C` and the budget of step 1 give
+/-- In step 2, the simulation claim for `simulator C` and the budget of step 1 give
 `RealLeIdeal C`. -/
 theorem realLeIdeal (hB : SimulationPremise C (simulator C)) (hbudget : DistinguisherBudget C) : RealLeIdeal C :=
   fun hn q A hq => hB hn q (D A) (hbudget q A hq)
@@ -75,7 +76,7 @@ theorem shadowWins (hexposure : ExposureInvariant C) (hlogged : SignLogged C) (h
       · exact hne (hcanonical A trace hreach _ hbound hsigns)
     simp [StagedTrace.win, hrule, hreturned, hverified]
 
-/-- **Step 5.** The joint law of step 3 and the invariants give the staged win inequality. -/
+/-- In step 5, the joint law of step 3 and the invariants give the staged win inequality. -/
 theorem stagedWin (hlaw : IdealLeShadow C) (hgame : ShadowIsGame C) (hexposure : ExposureInvariant C)
     (hlogged : SignLogged C) (hleaf : SignLeaf C) (hcanonical : CanonicalInvariant C)
     (hadmissible : AdmissibleInvariant C) (halternative : AlternativeWins C) : StagedWin C := by
@@ -120,8 +121,8 @@ theorem simulationError_le (hn : C.n ≤ 32) {q : ℕ} (hq : q ≤ 2 ^ 127) :
         rw [hpow, Nat.cast_mul]
         exact ENNReal.mul_div_mul_right _ _ (by positivity) (by simp)
 
-/-- The slack of the random-oracle claim is the slack of the unforgeability theorem of the staged
-signer, one unit for each query, and the units of the simulation claim. -/
+/-- The slack of the random-oracle claim has three parts. They are the slack of the unforgeability
+theorem of the staged signer, one unit for each query, and the units of the simulation claim. -/
 theorem securitySlack_sub_one (r : ℕ) :
     securitySlack C r - 1 = slackTarget + r + ((hiddenKeys C + 3) / 4 + 1) := by
   unfold securitySlack slackTarget
@@ -140,7 +141,8 @@ theorem one_le_bound {q : ℕ} (hq : 2 ^ 127 < q) (slack : ℕ) :
         gcongr
         exact le_self_add
 
-/-- **Step 7, the random-oracle model.** The statements of steps 1, 5 and 6 give `ReductionContractRom`. -/
+/-- In step 7 in the random-oracle model, the statements of steps 1, 5 and 6 give
+`ReductionContractRom`. -/
 theorem reductionContractRom (hreal : RealIdentity C) (hbudget : DistinguisherBudget C) (hwin : StagedWin C)
     (hhash : ReductionHashBudget C) (hrequests : ReductionRequestBudget C) : ReductionContractRom C (simulator C) := by
   intro hA hB hn r _ q A hq hr
@@ -178,7 +180,8 @@ theorem transferCost_le (hn : C.n ≤ 32) {r : ℕ} (hr : r ≤ 2 ^ 64) :
   have : (2 : ℕ) ^ 64 * 2 ^ 57 = 2 ^ 121 := by norm_num
   omega
 
-/-- **Step 7, the random-permutation model.** `ReductionContractRom` and the transfer statements give `ReductionContract`. -/
+/-- In step 7 in the random-permutation model, `ReductionContractRom` and the transfer statements
+give `ReductionContract`. -/
 theorem reductionContract (hrom : ReductionContractRom C (simulator C)) (hmapped : SchemeIsMapped C) (htransfer : GameTransfer)
     (hdealer : DealerCost C) (hreply : ReplyCost C) (hcheck : CheckCost C) : ReductionContract C (simulator C) := by
   intro hA hB hn r hr
@@ -193,9 +196,9 @@ theorem reductionContract (hrom : ReductionContractRom C (simulator C)) (hmapped
   rw [hmapped]
   exact h
 
-/-! ## The open work -/
+/-! ## The open statements -/
 
-/-- **The open statements of the reduction contract.** Each field is a named statement of
+/-- The open statements of the reduction contract. Each field is a named statement of
 `Statements.lean` for the fixed programs `D` and `R`. -/
 structure OpenStatements (C : Committee) : Prop where
   realIdentity : RealIdentity C
@@ -226,8 +229,8 @@ theorem OpenStatements.reductionContractRom (h : OpenStatements C) : ReductionCo
 theorem OpenStatements.reductionContract (h : OpenStatements C) : ReductionContract C (simulator C) :=
   Reduction.reductionContract h.reductionContractRom h.schemeIsMapped h.gameTransfer h.dealerCost h.replyCost h.checkCost
 
-/-- **The end claim** from the open statements of the reduction contract, the simulation claim and
-the staged target at 127 bits. -/
+/-- The open statements of the reduction contract, the simulation claim and the staged target at
+127 bits give the end claim. -/
 theorem OpenStatements.stronglyUnforgeable (h : OpenStatements C) (hB : SimulationClaim C)
     (hA : TargetJoint) : ThresholdLeanXmssStronglyUnforgeable C 127 :=
   h.reductionContract hA hB.forSigning

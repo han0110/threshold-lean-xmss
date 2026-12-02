@@ -25,7 +25,7 @@ open EthLib.Cryptography
 open LeanXmssStaged
 open EthLib.Cryptography.Xmss.Unforgeability hiding Forgery
 
-/-- **The step contract of `opening` holds.** A refusal keeps the seeds of the joint state.
+/-- The step contract of `opening` holds. A refusal keeps the seeds of the joint state.
 
 A grant records the true seed with its one reveal. -/
 theorem stepCouples_opening (r : RightStart) (seeds : SeedTable)
@@ -41,7 +41,7 @@ theorem stepCouples_opening (r : RightStart) (seeds : SeedTable)
   · exact Or.inl ⟨hkept, htrace⟩
   · exact Or.inr ⟨seedIndex .bottom e, .inl ⟨e, m, rfl, rfl, hanswer⟩, hupdate, htrace⟩
 
-/-- **The step contract of `tree` holds.**
+/-- The step contract of `tree` holds.
 
 With a top signature, the joint state records the true top seed with its one reveal. -/
 theorem stepCouples_tree (r : RightStart) (seeds : SeedTable)
@@ -58,7 +58,7 @@ theorem stepCouples_tree (r : RightStart) (seeds : SeedTable)
   · exact Or.inr ⟨seedIndex .top (ofTopIndex b), .inr ⟨b, data, rfl, rfl, hanswer⟩, hupdate,
       htrace⟩
 
-/-- **The step contract of `sign` holds.** The reply has no seed. -/
+/-- The step contract of `sign` holds. The reply has no seed. -/
 theorem stepCouples_sign (r : RightStart) (seeds : SeedTable)
     (chain : GlobalChainValueIndex → Digest) (e : Xmss.LeafIndex) (m : Xmss.Message) :
     StepCouples r seeds chain (.inr (.sign e m)) := by
@@ -69,7 +69,7 @@ theorem stepCouples_sign (r : RightStart) (seeds : SeedTable)
   rintro a c ⟨hreply, hcache', -, hkept, -, -, -, htrace⟩
   exact Or.inr ⟨hreply, hcache', Or.inl ⟨hkept, htrace⟩⟩
 
-/-- **The step contract of `find` holds.** -/
+/-- The step contract of `find` holds. -/
 theorem stepCouples_find (r : RightStart) (seeds : SeedTable)
     (chain : GlobalChainValueIndex → Digest) (e : Xmss.LeafIndex) (m : Xmss.Message) :
     StepCouples r seeds chain (.inr (.find e m)) := by

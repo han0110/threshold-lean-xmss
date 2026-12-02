@@ -85,7 +85,7 @@ theorem reply_seed {answers : Answers} {w : StagedRun.World C} {initial : StateA
     injection h with h
     exact (congrArg TreeData.topSeed h).symm
 
-/-- **The first build.** The left side draws the slice of tree `b` at its first read, and the right
+/-- In the first build, the left side draws the slice of tree `b` at its first read, and the right
 side draws the pads of tree `b` after the reply of the staged signer. The coupling takes one draw
 for the two, and the two trees are equal by `keyTree`. -/
 theorem bottom_fresh
@@ -206,7 +206,8 @@ theorem bottom_fresh
     simp only [withSlice, Function.update_of_ne hb]
     exact hsh.fresh b' h
 
-/-- **The tree.** `BottomContract` for the invariant of the pending-query induction, from the fixed-key calculation. -/
+/-- `BottomContract` for the invariant of the pending-query induction, from the fixed-key
+calculation. -/
 theorem bottomContract
     (hfixed : ∀ (a : Answers) (k : IdealKey) (pk : PublicKeyA) (i : StateA),
       KeygenUnder a k pk i →

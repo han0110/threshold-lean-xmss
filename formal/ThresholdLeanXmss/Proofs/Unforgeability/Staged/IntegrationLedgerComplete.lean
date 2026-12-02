@@ -28,8 +28,8 @@ open XmssSecurity.CappedChain
 open EthLib.Cryptography
 open LeanXmssStaged
 
-/-- **The joint start of the canonical start law.** -/
-theorem jointStart_startLaw' : JointStart startLaw :=
+/-- The canonical start law has the joint start. -/
+theorem jointStart_startLaw : JointStart startLaw :=
   jointStart_startLaw_of_markedStart markedStart_startLaw
 
 end LeanXmssStaged.CappedChain

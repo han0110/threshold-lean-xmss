@@ -116,11 +116,11 @@ theorem newBinding_eq_some {st : StateE} {q : RequestA} {e : Xmss.LeafIndex} {m 
   | tree b => cases h
   | find e' m' => cases h
 
-/-- **The support of one request of the instrumented signer.**
+/-- The reply, state and cache of one request of the instrumented signer are a result of the
+eager signer.
 
-Its reply, state and cache are a result of the eager signer. With no new binding, it writes no
-entry and keeps the bindings. A new binding writes the entry of its search, from the cache before
-the request to a cache `post` before the cache after the request. -/
+With no new binding, it writes no entry and keeps the bindings. A new binding writes the entry of
+its search, from the cache before the request to a cache `post` before the cache after it. -/
 theorem mem_support_ledgerRequest {v : View} {st : StateE} {q : RequestA}
     {c : QueryCache HashSpec}
     {x : ((Option AnswerA × StateE) × SigningCacheTrace) × QueryCache HashSpec}
@@ -173,7 +173,7 @@ theorem mem_support_ledgerRequest {v : View} {st : StateE} {q : RequestA}
       simpa only [schemeEager, ← liftComp_eq_liftM, support_liftComp] using hmem
     exact ⟨hnew, rfl, answerEager_of_newBinding_none st q hnew y.1 hmem'⟩
 
-/-- **A `sign` that returns a signature binds its message, and its kept result selects it.** -/
+/-- A `sign` that returns a signature binds its message, and its kept result selects it. -/
 theorem signReply_selected {v : View} {pk : PublicKeyA} {initial st : StateE}
     {c : QueryCache HashSpec} {l : SLog} (hsource : SourceAt v pk initial st c l)
     (hv : v ∈ support trajectoryProgrammedGlobalChainKeygen) (e : Xmss.LeafIndex)
@@ -219,7 +219,7 @@ theorem signReply_selected {v : View} {pk : PublicKeyA} {initial st : StateE}
 
 /-! ## The prefix invariant -/
 
-/-- **The invariant of a prefix of the instrumented run.**
+/-- The invariant of a prefix of the instrumented run.
 
 The source relation and `ledgerPrefix` hold. Each entry has a bound leaf index.
 Each bound leaf index has an entry with its message and the signature of its kept result. -/
@@ -230,19 +230,19 @@ def LedgerInvariant (v : View) (pk : PublicKeyA) (initial st : StateE) (c : Quer
     ∀ e m, st.bound e = some m → ∃ b ∈ bs, b.request = ⟨toLeafIndex e, toMessage m⟩ ∧
       b.signature = selectedSignature v e (st.found e)
 
-/-- **`ledgerPrefix` holds in each larger cache**, so a verification keeps it. -/
+/-- `ledgerPrefix` holds in each larger cache, so a verification keeps it. -/
 theorem ledgerPrefix.mono {l : SLog} {bs : SigningCacheTrace} {c c' : QueryCache HashSpec}
     (h : ledgerPrefix l bs c) (hle : c ≤ c') : ledgerPrefix l bs c' :=
   ⟨h.1, fun b hb => ⟨(h.2.1 b hb).1.trans hle, (h.2.1 b hb).2.trans hle⟩, h.2.2⟩
 
-/-- **An own hash call keeps the invariant**, since it only extends the cache. -/
+/-- An own hash call keeps the invariant, since it only extends the cache. -/
 theorem LedgerInvariant.mono {v : View} {pk : PublicKeyA} {initial st : StateE}
     {c c' : QueryCache HashSpec} {l : SLog} {bs : SigningCacheTrace}
     (h : LedgerInvariant v pk initial st c l bs) (hle : c ≤ c') :
     LedgerInvariant v pk initial st c' l bs :=
   ⟨h.1.mono hle, h.2.1.mono hle, h.2.2⟩
 
-/-- **A request of the instrumented signer keeps the invariant.** -/
+/-- A request of the instrumented signer keeps the invariant. -/
 theorem LedgerInvariant.request {v : View} {pk : PublicKeyA} {initial st : StateE}
     {c : QueryCache HashSpec} {l : SLog} {bs : SigningCacheTrace}
     (hv : v ∈ support trajectoryProgrammedGlobalChainKeygen)
@@ -318,7 +318,7 @@ theorem LedgerInvariant.request {v : View} {pk : PublicKeyA} {initial st : State
     obtain ⟨b, hbmem, hreq, hsig⟩ := hpart.2.2.2 e m hb
     exact ⟨b, hbmem, hreq, hsig.trans hsel⟩
 
-/-- **Each prefix of an instrumented run keeps the invariant.**
+/-- Each prefix of an instrumented run keeps the invariant.
 
 The statement holds for each program, so it holds at each prefix of the run of the adversary. -/
 theorem LedgerInvariant.run {v : View} {pk : PublicKeyA} {initial : StateE}
@@ -353,7 +353,7 @@ theorem LedgerInvariant.run {v : View} {pk : PublicKeyA} {initial : StateE}
         obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hpair
         exact h.request hv q x hx
 
-/-- **The ledger of each instrumented prepared run has `ledgerPrefix`** with its log and its final
+/-- The ledger of each instrumented prepared run has `ledgerPrefix` with its log and its final
 cache, after the check of the forgery. -/
 theorem ledgerPrefix_ledgerPreparedRun {j : StartLaw} (hj : Starts j) {α β : Type}
     (main : PublicKeyA → OracleComp (OracleWorld + SufCma.SigningSpec RequestA AnswerA) α)

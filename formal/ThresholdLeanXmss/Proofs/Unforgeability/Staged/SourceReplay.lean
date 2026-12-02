@@ -94,7 +94,7 @@ theorem schemeEager_sign_find (st : StateE) (e : Xmss.LeafIndex) (m : Xmss.Messa
   rw [answerEager_find]
   rfl
 
-/-- **A `find` of the eager signer replays `answerA`**, from a state whose cache replays the kept
+/-- A `find` of the eager signer replays `answerA`, from a state whose cache replays the kept
 result of each binding. It draws nothing. -/
 theorem schemeEager_find_replays (st : StateE) (c : QueryCache HashSpec)
     (hbound : ∀ e m, st.bound e = some m →
@@ -117,7 +117,7 @@ theorem schemeEager_find_replays (st : StateE) (c : QueryCache HashSpec)
   · simp only [answerA, hb, ne_eq, not_false_eq_true, ite_true]
     exact .pure _
 
-/-- **An `opening` of the eager signer replays `answerA`**, from a state whose cache replays the
+/-- An `opening` of the eager signer replays `answerA`, from a state whose cache replays the
 kept result of each binding. It draws only the search of a new binding. -/
 theorem schemeEager_opening_replays (st : StateE) (c : QueryCache HashSpec)
     (hbound : ∀ e m, st.bound e = some m →
@@ -176,7 +176,7 @@ theorem schemeEager_opening_replays (st : StateE) (c : QueryCache HashSpec)
 
 /-! ## The replay of `tree` and `sign` -/
 
-/-- **A `tree` of the eager signer replays `answerA`**, from each state and cache.
+/-- A `tree` of the eager signer replays `answerA`, from each state and cache.
 
 It keeps the kept results. From a cache that replays it, it draws nothing. -/
 theorem schemeEager_tree_replays (st : StateE) (c : QueryCache HashSpec)
@@ -205,7 +205,7 @@ theorem search_eq_signSearch_of_param (st : StateA)
     search Xmss.Unforgeability.H st e m = signSearch Xmss.Unforgeability.H st e m := by
   simp only [search, signSearch, h, UInt32.ofNat_toNat]
 
-/-- **A `sign` of the eager signer replays `answerA`**, from a state with one `P` whose cache
+/-- A `sign` of the eager signer replays `answerA`, from a state with one `P` whose cache
 replays the kept result of each binding.
 
 The cache after it replays the kept result of each binding of the next state. -/
@@ -373,7 +373,7 @@ theorem warmTrees_run_resolves (st : StateE) (cache : QueryCache HashSpec)
   obtain ⟨r, hr, -⟩ := h.of_bind
   exact ⟨r, hr⟩
 
-/-- **The prepared key generation gives the part of `SourceAt` without the view**, at each result
+/-- The prepared key generation gives the part of `SourceAt` without the view, at each result
 and with the empty log. -/
 theorem warmKeys_replays (x : Input)
     (hx : x ∈ support ((simulateQ HashSpec.romImpl WarmKeys).run ∅)) :

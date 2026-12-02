@@ -45,7 +45,7 @@ inductive RefPrefix (c : QueryCache HashSpec) : StateA → SLog → StateA → P
       Resolves c (answerA Xmss.Unforgeability.H t q) (a, u) →
       RefPrefix c s (l ++ [⟨q, a⟩]) u
 
-/-- **A source state matches a view of the model key generation** at a cache and a log. -/
+/-- A source state matches a view of the model key generation at a cache and a log. -/
 def SourceAt (v : View) (pk : PublicKeyA) (initial st : StateE)
     (c : QueryCache HashSpec) (l : SLog) : Prop :=
   -- The published key and the top ends are those of the view, and the cache holds its cache.
@@ -84,7 +84,7 @@ def SourceStepOf (sign : StateE → RequestA → OracleComp OracleWorld (Option 
     Prop :=
   ∀ q, SourceStepAt sign q
 
-/-- **Each request of the eager signer replays `answerA` and keeps the source relation.** -/
+/-- Each request of the eager signer replays `answerA` and keeps the source relation. -/
 def SourceStep : Prop := SourceStepOf schemeEager.sign
 
 /-! ## The start -/
@@ -114,7 +114,7 @@ noncomputable def startAt (v : View) (w : StableRight) (c : QueryCache HashSpec)
   ⟨globalIndicesRevealResult v.table topEndIndices {s with cache := ext},
     globalIndicesRevealTrace v.table topEndIndices⟩
 
-/-- **The start law couples the prepared source with the model key generation.**
+/-- The start law couples the prepared source with the model key generation.
 
 Its marginals are the prepared key generation and the model key generation.
 Each of its results has the source relation, the monitored relation and the coverage. -/

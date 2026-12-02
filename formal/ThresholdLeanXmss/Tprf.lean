@@ -63,7 +63,7 @@ def maskInput (key : Seed) (x : Point) (message : Message) (J : C.Quorum) : Byte
 
 /-- The hash calls of the scheme.
 
-They are `H` of leanXMSS, the PRF `H16(seed_T | x)` and the mask `H16(K_ij | x | m | J)`. -/
+They are `H` of leanXMSS, the PRF of a seed at a point, and the mask of a pair key. -/
 structure Hash (C : Committee) (m : Type → Type) where
   lanes : Array UInt64 → m Lanes4
   prf : Seed → Point → m Digest
@@ -71,7 +71,9 @@ structure Hash (C : Committee) (m : Type → Type) where
 
 /-- The hash calls from one hash function.
 
-The PRF and the mask keep the first 16 bytes of its output (`doc/sign.md`, Section 2.1). -/
+The PRF hashes the tagged bytes `prfInput`, and the mask hashes the tagged bytes `maskInput`.
+
+Each keeps the first 16 bytes of the output (`doc/sign.md`, Section 2.1). -/
 def Hash.ofBytes (lanes : Array UInt64 → m Lanes4) (bytes : ByteArray → m (Vector UInt8 32)) : Hash C m where
   lanes := lanes
   prf seed x := (fun value => Lanes2.read ⟨value.toArray⟩ 0) <$> bytes (prfInput seed x)
@@ -79,7 +81,7 @@ def Hash.ofBytes (lanes : Array UInt64 → m Lanes4) (bytes : ByteArray → m (V
 
 variable (hash : Hash C m)
 
-/-- `F(x)`, the sum of `H16(seed_T | x)` over all terms (PRAWNS, Section 5). -/
+/-- `F(x)`, the sum over all terms of the PRF of the seed of the term at `x` (PRAWNS, Section 5). -/
 def F (seeds : C.Term → Seed) (x : Point) : m Digest := do
   let terms ← C.terms.mapM fun T => hash.prf (seeds T) x
   return terms.foldl xor ⟨0, 0⟩

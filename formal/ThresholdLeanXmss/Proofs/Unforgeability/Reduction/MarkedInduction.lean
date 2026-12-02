@@ -6,12 +6,10 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.MarkedRun
 # The pending-query induction
 
 `ReadFDefined C` and `ExposureInvariant C` have one induction over the run of the adversary. The
-adversary can cut its run between two queries. It cannot cut inside `runSim next`, between two reads
-of a corruption sweep, or between the insertion into `released` and the first chain share. So the
-invariant holds at each read of `f`, with the log in force `next` and the query in work `pending`.
-
-`ReadInvariant` is the least content of the invariant. Its field `signReady` is on the staged signer
-`schemeA` and on the random oracle, because a signer with other answers can reach an arm with no value.
+adversary can cut its run between two queries. It cannot cut inside `runSim next`, between two
+reads of a corruption sweep, or between the insertion into `released` and the first chain share.
+So the invariant holds at each read of `f`, with the log in force `next` and the query in work
+`pending`.
 -/
 
 @[expose] public section
@@ -34,8 +32,9 @@ variable {C : Committee}
 
 /-! ## The joint state and a step from it -/
 
-/-- The state of the marked run in the staged game at a point of the run, namely the bit, the state of
-the reduction, the key of the staged signer, the log of the staged game and the cache of the oracle. -/
+/-- The state of the marked run in the staged game at a point of the run. It has the bit, the state
+of the reduction, the key of the staged signer, the log of the staged game and the cache of the
+oracle. -/
 structure Joint (C : Committee) where
   usedReadDefault : Bool
   state : RState C
@@ -46,7 +45,8 @@ structure Joint (C : Committee) where
 /-- The monad of the staged game, with the key of the staged signer and the log of its requests. -/
 abbrev GameM := StateT StateA (WriterT (QueryLog (SufCma.SigningSpec RequestA AnswerA)) (OracleComp (unifSpec + HashSpec)))
 
-/-- The oracles of the staged game for the run of the reduction, with the staged signer `schemeA`. -/
+/-- The oracles of the staged game for the run of the reduction, with the staged signer
+`schemeA`. -/
 abbrev gameOracle : QueryImpl StagedSpec GameM :=
   QueryImpl.ofLift (unifSpec + HashSpec) GameM + SufCma.signingOracle schemeA
 
@@ -56,7 +56,8 @@ def romRun {α : Type} (oa : OracleComp (unifSpec + HashSpec) α) (cache : HashS
     ProbComp (α × HashSpec.QueryCache) :=
   (simulateQ HashSpec.romImpl oa).run cache
 
-/-- A step of the marked run from a joint state, with the staged signer `schemeA` and the random oracle. -/
+/-- A step of the marked run from a joint state, with the staged signer `schemeA` and the random
+oracle. -/
 def runFrom {α : Type} (action : MarkedM C α) (J : Joint C) : ProbComp (α × Joint C) :=
   (fun z => (z.1.1.1.1.1, ⟨z.1.1.1.1.2, z.1.1.1.2, z.1.1.2, J.stagedLog ++ z.1.2, z.2⟩)) <$>
     romRun ((simulateQ gameOracle ((action.run J.usedReadDefault).run J.state)).run J.signer).run J.cache
@@ -69,7 +70,8 @@ def startRun (C : Committee) : OracleComp (unifSpec + HashSpec) (PublicKeyA ×
   let x ← ((simulateQ gameOracle (liftM (simulator C).init : OracleComp StagedSpec _)).run keys.2).run
   pure (keys.1, x)
 
-/-- The joint states at the start of the run of the adversary, on the random oracle from the empty cache. -/
+/-- The joint states at the start of the run of the adversary, on the random oracle from the empty
+cache. -/
 def Start (pk : PublicKeyA) (J : Joint C) : Prop :=
   ∃ z ∈ support (romRun (startRun C) ∅), z.1.1 = pk ∧ J = ⟨false, RState.init z.1.2.1.1, z.1.2.1.2, z.1.2.2, z.2⟩
 
@@ -126,9 +128,9 @@ def SignSucceeds (J : Joint C) (leafIndex : LeafIndex) : Prop :=
     ∀ z ∈ support (romRun (schemeA.sign J.signer (.sign leafIndex message)) J.cache),
       ∃ signature, z.1.1 = some (.signature signature)
 
-/-- **The least content of the invariant of the pending-query induction**, at a point of the run where `next` is the log in
-force and `pending` is the query in work. Between two queries, `next` is the kept log and `pending`
-is `idle`. -/
+/-- The least content of the invariant of the pending-query induction, at a point of the run where
+`next` is the log in force and `pending` is the query in work. Between two queries, `next` is the
+kept log and `pending` is `idle`. -/
 structure ReadInvariant (pending : Pending C) (next : Log C) (J : Joint C) : Prop where
   /-- The corruption stops at `t - 1` operators. -/
   cap : next.corrupt.card ≤ C.t - 1
@@ -155,7 +157,8 @@ structure ReadInvariant (pending : Pending C) (next : Log C) (J : Joint C) : Pro
   signerBound : ∀ leafIndex message, J.signer.bound leafIndex = some message →
     J.state.bound leafIndex = some message
   /-- After a successful `find` with a successful tree, the kept `sign` has a signature, or no
-  `sign` was made and the staged signer gives a signature. -/
+  `sign` was made and the staged signer gives a signature. The field is on `schemeA` and on the
+  random oracle, because a signer with other answers can reach an arm with no value. -/
   signReady : ∀ leafIndex found tree, J.state.finds leafIndex = some (some found) →
     J.state.trees (Tsig.treeOf leafIndex) = some (some tree) →
       (∃ signature, J.state.signs leafIndex = some (some signature)) ∨
@@ -179,9 +182,9 @@ theorem ReadInvariant.queried_nonempty {pending : Pending C} {next : Log C} {J :
   have ht := C.one_le_t
   omega
 
-/-- **The count at the first `sign`.** At an exposed chain point, `t` operators are in the log of
-the game or in the query in work, for the bound message. This is the step of `exposure` at the read
-that makes the `sign`. -/
+/-- At the first `sign` at an exposed chain point, `t` operators are in the log of the game or in
+the query in work, for the bound message. This is the step of `exposure` at the read that makes
+the `sign`. -/
 theorem ReadInvariant.exposed_chain {pending : Pending C} {next : Log C} {J : Joint C}
     (h : ReadInvariant pending next J) {leafIndex : LeafIndex} {l : Fin V} {mu : Fin CHAIN_LENGTH}
     (hx : next.Exposed (.chain .bottom leafIndex l mu)) :
@@ -202,25 +205,24 @@ theorem ReadInvariant.exposed_chain {pending : Pending C} {next : Log C} {J : Jo
 
 /-! ## The contract -/
 
-/-- **The pending-query induction.** The proof gives an invariant `Inv pk pending next J`
-with the content `ReadInvariant`.
-
-- `start` is the base.
-- `read` is the step at the points that the adversary cannot cut, namely each read of `f` under the
-  log in force and the query in work.
-- `query` is the step between two queries of the adversary. -/
+/-- The pending-query induction. The proof gives an invariant `Inv pk pending next J` with the
+content `ReadInvariant`. -/
 structure PendingInduction (C : Committee) where
   Inv : PublicKeyA → Pending C → Log C → Joint C → Prop
   content : ∀ pk pending next J, Inv pk pending next J → ReadInvariant pending next J
+  /-- The base of the induction. -/
   start : ∀ pk J, Start pk J → Inv pk .idle Log.empty J
+  /-- The step at the points that the adversary cannot cut, namely each read of `f` under the log in
+  force and the query in work. -/
   read : ∀ pk pending next J x, Inv pk pending next J → J.usedReadDefault = false → next.Exposed x →
     ∀ z ∈ support (runFrom (readFMarked x) J), z.2.usedReadDefault = false ∧ Inv pk pending next z.2
+  /-- The step between two queries of the adversary. -/
   query : ∀ pk J (t : ((unifSpec + HashSpec) + OperatorSpec C).Domain),
     Inv pk .idle J.state.log J → J.usedReadDefault = false →
       ∀ z ∈ support (runFrom ((ownRMarked (C := C) + operatorRMarked (C := C) pk) t) J),
         z.2.usedReadDefault = false ∧ Inv pk .idle z.2.state.log z.2
 
-/-- **The lift of the induction.** The induction gives `ReadFDefined C` and `ExposureInvariant C`. -/
+/-- The induction gives `ReadFDefined C` and `ExposureInvariant C`. -/
 def PendingInductionLift (C : Committee) : Prop :=
   Nonempty (PendingInduction C) → ReadFDefined C ∧ ExposureInvariant C
 

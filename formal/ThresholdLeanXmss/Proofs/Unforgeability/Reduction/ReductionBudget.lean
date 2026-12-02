@@ -7,14 +7,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.Statements
 # The steps of the reduction under a potential
 
 The two budgets of `R A` use one argument. A potential on the four caches of `RState` pays for the
-marked queries of each step.
-
-- For the requests, the potential is the count of the empty cache slots. A request fills an empty
-  slot, and no step empties a slot.
-- For the own hash calls, the potential is a constant. Only a hash call with no tag and the
-  commitment of a round 2 are own hash calls.
-
-`Accounting p F` holds the facts for the four cached requests. The other steps follow from them.
+marked queries of each step. For the requests it is the count of the empty cache slots, and for the
+own hash calls it is a constant. `Accounting p F` holds the facts for the four cached requests, and
+the other steps follow from them.
 -/
 
 @[expose] public section
@@ -45,7 +40,8 @@ def cachesOf (s : RState C) : Caches := (s.trees, s.openings, s.finds, s.signs)
 /-- A potential on the caches, as a potential on the states. -/
 abbrev potential (F : Caches → ℕ) (s : RState C) : ℕ := F (cachesOf s)
 
-/-- Coins lifted to the oracles of the reduction make no query that `p` marks, if `p` marks no coin. -/
+/-- Coins lifted to the oracles of the reduction make no query that `p` marks, if `p` marks no
+coin. -/
 theorem isQueryBoundP_liftM_probComp (p : StagedSpec.Domain → Prop) [DecidablePred p]
     (hp : ∀ n, ¬p (Sum.inl (Sum.inl n))) {α : Type} (oa : ProbComp α) :
     IsQueryBoundP (liftM oa : OracleComp StagedSpec α) p 0 := by
@@ -130,7 +126,7 @@ theorem within_commitmentR {p : StagedSpec.Domain → Prop} [DecidablePred p] {c
   rw [Nat.add_comm]
   exact within_query _ (hc _) fun _ => within_pure _ le_rfl
 
-/-- **One answer of the operators.** The commitment of a round 2 costs `c`. Before the commitment,
+/-- One answer of the operators. The commitment of a round 2 costs `c`. Before the commitment,
 the steps spend from a potential `G` with `F + c ≤ G`, and after it from `F`. -/
 theorem within_answerR {p : StagedSpec.Domain → Prop} [DecidablePred p] {F G : Caches → ℕ} {c : ℕ}
     (hA : Accounting C p F) (hA' : Accounting C p G) (hG : ∀ x, F x + c ≤ G x)

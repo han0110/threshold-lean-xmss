@@ -5,8 +5,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.MonitorErasureSt
 /-!
 # The run with the monitor keeps its invariant and its stop
 
-Each step of the code of `D` with the monitor keeps the seeds of the dealer, keeps a table value at
-each randomizer point of each built bottom tree, and keeps a stop once it is set.
+Each step of the code of `D` with the monitor keeps the seeds of the dealer and keeps a stop once it
+is set. It also keeps a table value at each randomizer point of each built bottom tree.
 -/
 
 @[expose] public section
@@ -206,7 +206,7 @@ theorem Keeps.inv {ms ms' : MonitorState C} {s' : FullState C} (hseeds : ms.sign
     (h : Keeps ms.signer ms'.signer s') : Inv (ms', s') :=
   ⟨by rw [h.1]; exact hseeds, h.2⟩
 
-/-- **The run with the monitor keeps its invariant.** -/
+/-- The run with the monitor keeps its invariant. -/
 theorem preserves_inv (publicParam : PublicParam) (dealer : Dealer C) :
     QueryImpl.PreservesInv (flat (monImpl publicParam dealer)) Inv := by
   rintro ((q | request) | forgery) ⟨ms, s⟩ hinv z hz
@@ -230,7 +230,7 @@ theorem preserves_inv (publicParam : PublicParam) (dealer : Dealer C) :
       exact hinv
   · exact check_step publicParam dealer forgery Inv (fun _ _ _ h hext => ⟨h.1, h.2.mono hext⟩) _ hinv z hz
 
-/-- **The run with the monitor keeps a stop.** -/
+/-- The run with the monitor keeps a stop. -/
 theorem preserves_bad (publicParam : PublicParam) (dealer : Dealer C) :
     QueryImpl.PreservesInv (flat (monImpl publicParam dealer)) Bad := by
   rintro ((q | request) | forgery) ⟨ms, s⟩ hbad z hz

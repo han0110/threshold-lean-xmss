@@ -4,11 +4,11 @@ import ThresholdLeanXmss.Proofs.Bytes.Refinement
 /-!
 # Byte test vectors from the Rust code
 
-Each check compares a Lean function with the bytes that the Rust code of `src/` gives for the
-committee `t = 2`, `n = 3`, the quorum `{0, 2}` and the bottom key `e = 0x10005`.
+Each check compares a Lean function with the bytes that the Rust code of `src/` gives.
+The inputs are the committee `t = 2`, `n = 3`, the quorum `{0, 2}` and the bottom key `e = 0x10005`.
 
-The values are frozen in this file, and the program that printed them from the crate is not in the
-repository. Some checks test bytes only, and the others evaluate Keccak-256 of EthLib.
+The literals are Rust outputs for this committee, quorum and bottom key. Some checks test bytes
+only, and the others evaluate Keccak-256.
 -/
 
 set_option autoImplicit false
@@ -105,7 +105,7 @@ def publicParam : PublicParam := digestAt "public_parameter"
 def message : Message := Lanes4.read ⟨(vec "message").toArray⟩ 0
 def e : UInt32 := 0x10005
 
-/-- The hash of the signing with Keccak-256 of EthLib. -/
+/-- The hash of the signing with Keccak-256. -/
 def hashId : Hash C2 Id := Hash.ofBytes (fun lanes => pure (keccak256Lanes lanes)) (fun bytes => pure (keccak256 bytes))
 
 def xChain : Point := .chain .bottom e ⟨13, by decide⟩ ⟨2, by decide⟩
@@ -117,7 +117,8 @@ def keys (i : C2.Party) : Keys C2 :=
   ⟨publicParam, fun T => if i ∈ C2.holders T then seeds T else ⟨0, 0, 0, 0⟩,
     fun j => if (i = p0 ∧ j = p2) ∨ (i = p2 ∧ j = p0) then seedAt "k_02" else ⟨0, 0, 0, 0⟩⟩
 
-/-- `eval` over the terms in the order of the Rust code. `Committee.terms` has no computable order. -/
+/-- `eval` over the terms in the order of the Rust code. `Committee.terms` has no computable
+order. -/
 def evalRust (keys : Keys C2) (i : C2.Party) (J : C2.Quorum) (x : Point) (message : Message) : Digest :=
   Id.run do
     let terms ← (rustTerms.filter (· ∈ L J i)).mapM fun T => hashId.prf (keys.seed T) x
@@ -128,18 +129,18 @@ def evalRust (keys : Keys C2) (i : C2.Party) (J : C2.Quorum) (x : Point) (messag
 def fRust (x : Point) : Digest := (rustTerms.map fun T => (hashId.prf (seeds T) x).run).foldl xor ⟨0, 0⟩
 
 -- `fRust`, `evalRust` and `row13` are computable forms of `F`, `eval` and `chainRow`. A theorem makes
--- each equal to its draft definition, so a change of the draft breaks its vector.
+-- each equal to its definition in the Lean model, so a change of that definition breaks its vector.
 attribute [local instance] digestAdd digestZero digestAddCommMonoid
 
 theorem sum_rustTerms (g : C2.Term → Digest) : (rustTerms.map g).sum = ∑ T, g T := by
   rw [← List.sum_toFinset g (by decide : rustTerms.Nodup)]
   congr 1
 
-/-- `fRust` is `F` of the draft. -/
+/-- `fRust` is `F` of the Lean model. -/
 theorem fRust_eq (x : Point) : fRust x = (F hashId seeds x).run := by
   rw [F_run, fRust, foldl_xor, sum_rustTerms, zero_eq, zero_add]
 
-/-- `evalRust` is `eval` of the draft. -/
+/-- `evalRust` is `eval` of the Lean model. -/
 theorem evalRust_eq (keys : Keys C2) (i : C2.Party) (J : C2.Quorum) (x : Point) (message : Message) :
     evalRust keys i J x message = (eval hashId keys i J x message).run := by
   rw [eval_run]
@@ -190,14 +191,15 @@ def f13 (position : Nat) (h : position < CHAIN_LENGTH := by decide) : Digest :=
 #guard f13 2 = digestAt "f_x_e_13_2"
 #guard f13 0 = digestAt "f_x_e_13_0" ∧ f13 1 = digestAt "f_x_e_13_1"
 
-/-- The row of chain 13 of key `e` as `chainRow` computes it, with the PRF values of the Rust code. -/
+/-- The row of chain 13 of key `e` as `chainRow` computes it, with the PRF values of the Rust
+code. -/
 def row13 : Digest × Digest × Digest := Id.run do
   let y₁ ← chainStep hashId.lanes publicParam .bottom e ⟨13, by decide⟩ ⟨0, by decide⟩ (f13 0)
   let y₂ ← chainStep hashId.lanes publicParam .bottom e ⟨13, by decide⟩ ⟨1, by decide⟩ y₁
   let y₃ ← chainStep hashId.lanes publicParam .bottom e ⟨13, by decide⟩ ⟨2, by decide⟩ y₂
   return (xor y₁ (f13 1), xor y₂ (f13 2), y₃)
 
-/-- `row13` is `chainRow` of the draft. -/
+/-- `row13` is `chainRow` of the Lean model. -/
 theorem row13_eq : row13 = (chainRow hashId publicParam seeds e ⟨13, by decide⟩).run := by
   simp only [row13, f13, fRust_eq, chainRow, Id.run_bind, Id.run_pure]
 
@@ -226,7 +228,7 @@ def x : Vector (Fin CHAIN_LENGTH) V := ((codeword? (digestAt "message_digest")).
 #guard x[13].val = 2 ∧ chainValues[13] = unmask row13 x[13] (f13 2)
 -- Each chain at position 3 gives its end.
 #guard (List.finRange V).all fun l => x[l].val != 3 || chainValues[l] == ends[l]
--- The Rust signature verifies in leanXMSS of EthLib against the leaf of key `e`.
+-- The Rust signature verifies in leanXMSS against the leaf of key `e`.
 #guard (otsLeaf hashId.lanes publicParam .bottom e message.toArray randomizer chainValues).run =
   some (digestAt "leaf_e")
 
@@ -266,7 +268,7 @@ def topChainValues : Vector Digest V := splitDigests V ⟨(vec "top_signature").
 def topTrial : Nat := (Lanes2.read ⟨(vec "top_trial" ++ List.replicate 8 0).toArray⟩ 0).lo.toNat
 
 #guard topRandomizer = trialRandomizer (halfOf 0 topBase) topTrial
--- The Rust top signature verifies in leanXMSS of EthLib against the leaf of top key 1.
+-- The Rust top signature verifies in leanXMSS against the leaf of top key 1.
 #guard (otsLeaf hashId.lanes publicParam .top 1 root.toArray topRandomizer topChainValues).run =
   some (digestAt "leaf_top_1")
 

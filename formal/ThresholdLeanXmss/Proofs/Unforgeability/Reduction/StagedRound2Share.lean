@@ -7,8 +7,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedShareCommo
 # The loop of shares of a round 2
 
 - `ofFnInOrder_coupled` couples two loops of `ofFnInOrder` step by step.
-- `inner_step`, `inner_commitmentR`, `inner_askFind` and `inner_frame` give `Inner` between the parts of a
-  round 2.
+- `inner_step`, `inner_commitmentR`, `inner_askFind` and `inner_frame` give `Inner` between the
+  parts of a round 2.
 -/
 
 @[expose] public section
@@ -34,7 +34,7 @@ variable {C : Committee}
 -- A hypothesis `z ∈ support prog` used as a term makes Lean unfold the whole program otherwise.
 attribute [local irreducible] MonadAttach.support
 
-/-- **Two loops of `ofFnInOrder`**, coupled step by step on a relation. -/
+/-- Two loops of `ofFnInOrder`, coupled step by step on a relation. -/
 theorem ofFnInOrder_coupled {answers : Answers} {I : LeftWorld C → StagedRun.World C → Prop} {α : Type} (n : ℕ)
     (left : Fin n → MonitorM C α) (right : Fin n → RM C α)
     (hstep : ∀ l s w, I s w → RelTriple (leftRun answers (left l) s) (rightRun answers (right l) w)
@@ -61,7 +61,8 @@ theorem ofFnInOrder_coupled {answers : Answers} {I : LeftWorld C → StagedRun.W
 
 /-! ## The staged side between the parts of a round 2 -/
 
-/-- `Inner` after a step that keeps the facts of the staged invariants and the saved searches, with the invariant of the pending-query induction at the end. -/
+/-- `Inner` holds after a step that keeps the facts of the staged invariants and the saved
+searches, with the invariant of the pending-query induction at the end. -/
 theorem inner_step {answers : Answers} {pk : PublicKeyA} {pending pending' : Pending C} {next next' : Log C}
     {α : Type} {m : RM C α} {w : StagedRun.World C} (hin : Inner answers pk pending next w)
     (hkeeps : ∀ initial, Triple (fun w => ReplayKey.KeyReplay pk initial w ∧ ReplayFailed.FindsAll w) m
@@ -102,7 +103,8 @@ theorem inner_askFind {answers : Answers} {pk : PublicKeyA} {w : StagedRun.World
   exact ⟨⟨hagrees, hlog, hrep, hfinds, ⟨initial, hkey ▸ hkeygen, hfamily'⟩, (hopInduction C).content _ _ _ _ hinv'⟩,
     hinv'⟩
 
-/-- `Inner` after a change of `R` that keeps each field of `Frame`, with the invariant of the pending-query induction at the end. -/
+/-- `Inner` holds after a change of `R` that keeps each field of `Frame`, with the invariant of the
+pending-query induction at the end. -/
 theorem inner_frame {answers : Answers} {pk : PublicKeyA} {pending pending' : Pending C} {next next' : Log C}
     {w w' : StagedRun.World C} (hin : Inner answers pk pending next w) (hframe : Frame w w')
     (hinv : (hopInduction C).Inv pk pending' next' (withBit false w')) : Inner answers pk pending' next' w' := by

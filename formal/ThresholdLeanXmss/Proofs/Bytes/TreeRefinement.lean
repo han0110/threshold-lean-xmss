@@ -6,9 +6,10 @@ public import EthLib.Cryptography.Proofs.Xmss.Correctness
 /-!
 # The tree part of the output refinement
 
-The trees, the paths, the top signature and the failure cases of the draft are those of
-`Internal.signWithTrials` of EthLib. This holds for a fixed hash, the top tree of the dealer and a
-related key. So an honest quorum outputs the signature of `Internal.signWithTrials` under `dealerPrf`.
+The trees, the paths, the top signature and the failure cases of the threshold scheme are those of
+`Internal.signWithTrials` of the single signer. This holds for a fixed hash, the top tree of the
+dealer and a related key. So an honest quorum outputs the signature of `Internal.signWithTrials`
+under `dealerPrf`.
 -/
 
 @[expose] public section
@@ -58,7 +59,7 @@ def dealerPrf {m : Type → Type} [Monad m] (hash : Hash C m) (dealer : Dealer C
 
 variable (hash : Hash C Id) (dealer : Dealer C)
 
-/-- A key of EthLib related to the dealer. It holds `P` of the dealer and the top tree under
+/-- A single-signer key related to the dealer. It holds `P` of the dealer and the top tree under
 `dealerPrf`, and each kept tree is the tree that signing builds. The dealer holds its honest top
 tree. -/
 structure RelatedKey (sk : SecretKey) : Prop where
@@ -67,7 +68,7 @@ structure RelatedKey (sk : SecretKey) : Prop where
   build_eq : sk.top = (build hash.lanes dealer.publicParam (dealerPrf hash dealer) .top LAYER_HEIGHT 0).run
   cache_eq : ∀ t ∈ sk.cache, t = (cacheTreeWith hash.lanes (dealerPrf hash dealer) sk t.index).run
 
-/-- Key generation of EthLib under `dealerPrf` gives a related key, with an empty cache. -/
+/-- The single-signer key generation under `dealerPrf` gives a related key, with an empty cache. -/
 theorem relatedKey_keyGenFrom (htop : dealer.top = (topTree hash dealer.publicParam dealer.seeds).run)
     (schemeSeed : Seed) :
     RelatedKey hash dealer (Internal.keyGenFrom hash.lanes (dealerPrf hash dealer) schemeSeed).run.2 :=
@@ -104,7 +105,7 @@ theorem lt_of_div_eq_zero {k : ℕ} (hk : k / 2 ^ LAYER_HEIGHT = 0) : k < 2 ^ LA
   · exact h
   · exact absurd hk (Nat.pos_iff_ne_zero.mp (Nat.div_pos h (by decide)))
 
-/-- The root of the top tree of the dealer is the root of EthLib. -/
+/-- The root of the top tree of the dealer is the single-signer root. -/
 theorem root_topTree :
     (topTree hash dealer.publicParam dealer.seeds).run.root =
       (node hash.lanes dealer.publicParam (dealerPrf hash dealer) .top LAYER_HEIGHT 0).run := by
@@ -118,7 +119,8 @@ theorem root_topTree :
   rw [treeRoot, node]
   exact congrArg Id.run (node_congr_leaves _ _ _ LAYER_HEIGHT 0 hleaf)
 
-/-- The path of top key `b` in the draft is the path that EthLib reads from its top tree. -/
+/-- The path of top key `b` in the threshold scheme is the path that the single signer reads from
+its top tree. -/
 theorem treePath_top {b : ℕ} (hb : b < 2 ^ LAYER_HEIGHT) :
     (treePath hash dealer.publicParam .top (topTree hash dealer.publicParam dealer.seeds).run.ends b).run =
       (build hash.lanes dealer.publicParam (dealerPrf hash dealer) .top LAYER_HEIGHT 0).run.path
@@ -130,7 +132,7 @@ theorem treePath_top {b : ℕ} (hb : b < 2 ^ LAYER_HEIGHT) :
   rw [ends_topTree hash dealer (lt_of_div_eq_zero hk)]
   rfl
 
-/-- The root of a bottom tree of the draft is the root of EthLib. -/
+/-- The root of a bottom tree of the threshold scheme is the single-signer root. -/
 theorem treeRoot_bottom (b : Fin (2 ^ LAYER_HEIGHT)) (tree : BottomTree)
     (hcpk : tree.cpk = Vector.ofFn fun k => Vector.ofFn fun i =>
       (chainRow hash dealer.publicParam dealer.seeds (bottomKey b k) i).run) :
@@ -142,7 +144,8 @@ theorem treeRoot_bottom (b : Fin (2 ^ LAYER_HEIGHT)) (tree : BottomTree)
   rw [ends_bottomTree hash dealer b tree hcpk hk]
   rfl
 
-/-- The path of bottom key `e` in the draft is the path that EthLib reads from its bottom tree. -/
+/-- The path of bottom key `e` in the threshold scheme is the path that the single signer reads from
+its bottom tree. -/
 theorem treePath_bottom (e : ℕ) (b : Fin (2 ^ LAYER_HEIGHT)) (hb : e / 2 ^ LAYER_HEIGHT = b.val)
     (tree : BottomTree)
     (hcpk : tree.cpk = Vector.ofFn fun k => Vector.ofFn fun i =>
@@ -166,15 +169,16 @@ theorem otsSign_dealerPrf (publicParam : PublicParam) (layer : Layer) (e : UInt3
       otsSign hash.lanes publicParam (thresholdPrf hash dealer.seeds) layer e msg :=
   rfl
 
-/-- The path of top key `b` that the related key reads is the path of EthLib. -/
+/-- The path of top key `b` that the related key reads is the single-signer path. -/
 theorem RelatedKey.path_top (h : RelatedKey hash dealer sk) {b : ℕ} (hb : b < 2 ^ LAYER_HEIGHT) :
     sk.top.path LAYER_HEIGHT b = (path hash.lanes dealer.publicParam (dealerPrf hash dealer) .top b).run := by
   have := path_build_run (H := hash.lanes) (publicParam := dealer.publicParam)
     (prf := dealerPrf hash dealer) (layer := .top) b
   rwa [Nat.div_eq_of_lt hb, ← h.build_eq] at this
 
-/-- **Bottom tree `b` of the draft is the kept tree of EthLib.** The roots and the top signatures
-agree, and the draft fails exactly when the top signature of EthLib is an error. -/
+/-- Bottom tree `b` of the threshold scheme agrees with the kept tree of the single signer. The
+roots and the top signatures agree, and `bottomTree` fails exactly when the top signature of the
+single signer is an error. -/
 theorem bottomTree_run (h : RelatedKey hash dealer sk) (b : Fin (2 ^ LAYER_HEIGHT)) :
     (bottomTree hash dealer.publicParam dealer.seeds dealer.top b).run.map
         (fun tree => (tree.root, tree.topSignature)) =
@@ -216,7 +220,7 @@ theorem RelatedKey.fetchTreeWith_run (h : RelatedKey hash dealer sk) (b : ℕ) :
     exact h.cache_eq t (List.mem_of_find?_eq_some ht)
   next => rfl
 
-/-- The kept tree of a related key is the bottom tree of EthLib under `P` of the dealer. -/
+/-- The kept tree of a related key is the single-signer bottom tree under `P` of the dealer. -/
 theorem RelatedKey.cacheTreeWith_tree (h : RelatedKey hash dealer sk) (b : ℕ) :
     (cacheTreeWith hash.lanes (dealerPrf hash dealer) sk b).run.tree =
       (build hash.lanes dealer.publicParam (dealerPrf hash dealer) .bottom LAYER_HEIGHT b).run := by
@@ -225,7 +229,7 @@ theorem RelatedKey.cacheTreeWith_tree (h : RelatedKey hash dealer sk) (b : ℕ) 
 
 /-! ## The signature -/
 
-/-- **The signature of the draft is the leanXMSS signature of EthLib.** With a fixed hash and a
+/-- With a fixed hash and a
 related key, `honestSignature` is the result of `Internal.signWithTrials` under `dealerPrf`, with
 each randomizer trial hashed by `H`. -/
 theorem honestSignature_eq_signWithTrials (h : RelatedKey hash dealer sk) (leafIndex : LeafIndex)
@@ -268,7 +272,8 @@ theorem honestSignature_eq_signWithTrials (h : RelatedKey hash dealer sk) (leafI
           h.cacheTreeWith_tree]
         rfl
 
-/-- **An honest quorum outputs the leanXMSS signature of EthLib.** -/
+/-- An honest quorum outputs the result of `Internal.signWithTrials` under `dealerPrf`, which can
+be no signature. -/
 theorem quorumSign_eq_signWithTrials (h : RelatedKey hash dealer sk) (J : C.Quorum) (leafIndex : LeafIndex)
     (message : Message) :
     quorumSign hash dealer J leafIndex message =
@@ -276,8 +281,8 @@ theorem quorumSign_eq_signWithTrials (h : RelatedKey hash dealer sk) (J : C.Quor
         (hashTrials hash.lanes)).run.1.toOption := by
   rw [quorumSign_eq, honestSignature_eq_signWithTrials h]
 
-/-- Key generation of EthLib under `dealerPrf` gives the root of the top tree of the dealer and
-`P` of the dealer. -/
+/-- The single-signer key generation under `dealerPrf` gives the root of the top tree of the dealer
+and `P` of the dealer. -/
 theorem keyGenFrom_fst (schemeSeed : Seed) :
     (Internal.keyGenFrom hash.lanes (dealerPrf hash dealer) schemeSeed).run.1 =
       { root := (topTree hash dealer.publicParam dealer.seeds).run.root, publicParam := dealer.publicParam } := by

@@ -7,16 +7,6 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.Fiber
 # Hop 4, the law of a read
 
 `slotReadLaw` proves `SlotReadLaw C` in three cases.
-
-- A cached slot gives its value, and the state does not change.
-- A free slot that is not the slack of an open point, or a free slot of a completed point, is one
-  cell of the uniform table (`fillsAt_cell`, with `evalDistEq_update`).
-- At the slack `a` of an open point, the slack moves to the next free term `b`. The change of
-  variables `((A, p), (B, q)) ↦ ((A, R ⊕ q), (B, p))` of the two cells is a bijection, and it gives
-  the returned word and the whole eager table together (`fillsAt_two`, `slack_table`).
-
-The calculation of the moving slack is a port of `slackMove`, `slack_read_answer`,
-`slack_read_tables` and `read_table_slack` of `ThresholdLeanXmssSecurity/Proof/SigningShareLazy.lean` at `7ddf2f3`.
 -/
 
 @[expose] public section
@@ -132,7 +122,8 @@ theorem pairRestSum_congr (a b : C.Term) {g g' : C.Term → Digest} (h : ∀ T, 
   simp only [List.mem_filter, decide_eq_true_eq] at hT
   exact h T hT.1.2 hT.2
 
-/-- The sum over the terms other than `a` is the sum over the terms other than `a` and `b`, and `b`. -/
+/-- The sum over the terms other than `a` is the sum over the terms other than `a` and `b`, and
+`b`. -/
 theorem fold_split_pair {a b : C.Term} (hba : b ≠ a) (g : C.Term → Digest) (z : Digest) :
     ((C.terms.filter (· ≠ a)).map g).foldl Tsig.xor z = Tsig.xor (Tsig.xor z (pairRestSum a b g)) (g b) := by
   have hnodup : (C.terms.filter (· ≠ a)).Nodup := (Finset.nodup_toList _).filter _
@@ -245,7 +236,7 @@ theorem slotTable_putSlot_free {st : LazyState C} {a : C.Term} {x : Point} (hc :
 
 /-! ## The slack -/
 
-/-- **The moving slack.** The slack `a` gets the word `v`, the next free term `b` gets the word `B'`.
+/-- When the slack moves, the slack `a` gets the word `v` and the next free term `b` gets `B'`.
 The table of the old state with the cells `A` and `B` is the table of the new state. -/
 theorem slack_table {st : LazyState C} {a b : C.Term} {x : Point} (hc : st.cache (a, x) = none)
     (hx : x ∉ st.completed) (ha : slackOf st x = some a) (hba : b ≠ a)
@@ -311,7 +302,15 @@ theorem slack_bijective (R : Digest) : Function.Bijective (Function.uncurry fun 
 
 /-! ## The law of a read -/
 
-/-- **The law of a read.** -/
+/-- The law of a read holds for a read with `ReadOk`, in three cases.
+
+- A cached slot gives its value, and the state does not change.
+- A free slot of a completed point is one cell of the uniform table. So is a free slot that is not
+  the slack of an open point (`fillsAt_cell`, with `evalDistEq_update`).
+- At the slack `a` of an open point, `ReadOk` gives another free term, and the slack moves to the
+  next free term `b`. The change of variables `((A, p), (B, q)) ↦ ((A, R ⊕ q), (B, p))` of the
+  two cells is a bijection. It gives the returned word and the whole eager table together
+  (`fillsAt_two`, `slack_table`). -/
 theorem slotReadLaw (C : Committee) : SlotReadLaw C := by
   rintro st ⟨a, x⟩ hok
   rcases hc : st.cache (a, x) with _ | w

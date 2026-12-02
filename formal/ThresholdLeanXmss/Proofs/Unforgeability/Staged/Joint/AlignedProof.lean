@@ -75,7 +75,7 @@ theorem relTriple_of_forall {α β : Type} (oa : ProbComp α) (ob : ProbComp β)
   relTriple_post_mono (relTriple_prod (P := fun _ => True) (Q := fun _ => True)
     (fun _ _ => trivial) fun _ _ => trivial) fun a b _ => h a b
 
-/-- **The run of the adversary and the check couple from the contracts.** The joint trace has a hit.
+/-- The run of the adversary and the check couple from the contracts. The joint trace has a hit.
 
 Else the traces embed, the final probes are equal and the middle run has no guess of a seed. -/
 theorem relTriple_runFinish_of_contracts {r : RightStart} {seeds : SeedTable}
@@ -121,7 +121,7 @@ theorem relTriple_runFinish_of_contracts {r : RightStart} {seeds : SeedTable}
 
 /-! ## The whole experiment -/
 
-/-- **The middle experiment couples with the joint experiment, from the contracts.**
+/-- The middle experiment couples with the joint experiment, from the contracts.
 
 The joint trace has a hit, or the good case on the line of the post holds. -/
 theorem relTriple_jointProgram_of_contracts
@@ -169,7 +169,7 @@ theorem relTriple_jointProgram_of_contracts
     rw [← List.append_assoc, ← List.append_assoc, hprobes]
     exact hembeds.append (embeds_map_inl _)
 
-/-- **The aligned coupling of the middle program with the joint program, from the contracts.** -/
+/-- The aligned coupling of the middle program with the joint program, from the contracts. -/
 theorem jointProgramAligned_of_contracts
     (h : ∀ r ∈ support jointStartLaw, ∀ (seeds : SeedTable)
       (chain : GlobalChainValueIndex → Digest), JointContracts r seeds chain) :

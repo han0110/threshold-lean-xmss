@@ -162,7 +162,7 @@ theorem globalFirstLaneFreshEncodingQuery_frame
   unfold globalFirstLaneFreshEncodingQuery
   cases kind <;> simp only [map_bind, map_pure, setCache_cache, setCache_setCache, hwrite]
 
-/-- **The own hash call of the first lane commutes with a change of the cache away from its input.**
+/-- The own hash call of the first lane commutes with a change of the cache away from its input.
 
 The change keeps the cell at the input and commutes with a write there. -/
 theorem globalFirstLaneOracleExecution_frame (hread : ∀ c, F c x = c x)
@@ -224,7 +224,7 @@ open XmssSecurity.CappedChain (GlobalChainValueIndex GlobalCausalHashState Globa
 -- Unfolding the tree height would build the whole tree when a term is checked.
 attribute [local irreducible] LAYER_HEIGHT
 
-/-- **The own hash call of the first lane at an input that names no seed keeps `merged`.** -/
+/-- The own hash call of the first lane at an input that names no seed keeps `merged`. -/
 theorem globalFirstLaneOracleExecution_mergedCausal (r : RightStart) (k : IdealKey)
     (p : PublicParam) (w : Option Words) {x : HashInput} (hc : commitmentParts x = none)
     (hb : baseParts x = none) (causal : GlobalCausalHashState)
@@ -236,7 +236,7 @@ theorem globalFirstLaneOracleExecution_mergedCausal (r : RightStart) (k : IdealK
     (fun c => merged_plain k p w ⟨c, derived⟩ hc hb)
     (fun c o => merged_cacheQuery_plain k p w c derived hc hb o) r.view r.edgeHigh causal
 
-/-- **An own hash call at an input that names no seed couples.**
+/-- An own hash call at an input that names no seed couples.
 
 The first lane answers with the seeded start, and the joint program with its own start. -/
 theorem jointOwnHash_plain_couples (r : RightStart) (seeds : SeedTable) (p : PublicParam)

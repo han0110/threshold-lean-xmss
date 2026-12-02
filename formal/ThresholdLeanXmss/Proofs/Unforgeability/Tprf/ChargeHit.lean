@@ -6,19 +6,13 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.LayoutProof
 /-!
 # The first hit of one term
 
-`firstHitShadow` proves `FirstHitShadow C`, and `firstHit` proves `FirstHit C`.
+The shadow execution runs the flat stopped eager world from one state with each value `s` of the
+seed of `T` (`reseed`).
 
-- The shadow execution runs the flat stopped eager world from one state with each value `s` of the
-  seed of `T` (`reseed`).
-- `sum_hit_le` is the induction over the distinguisher. A query is a candidate for at most one value
-  `s`, which takes at most the weight one. Each other value takes one common step
-  (`shadowImpl_reseed`), so the values that remain have one common history of misses.
+- A query that reveals no `T` and is no candidate for two values has one step (`shadowImpl_reseed`).
 - A reveal of `T`, or a stop with another cause, gives no later hit of `T` (`run_dead`).
-- No step has a fixed conditional probability of a guess.
-- `firstHit` integrates over the uniform seed by `probEvent_resample`.
 
-The argument is the port of `sum_ff_le_own`, `keyHitOwn` and `sum_tsum_bind_le` of
-`ThresholdLeanXmssSecurity/Proof/SeedHitOwn.lean` at `7ddf2f3` and `Tprf.lean` to the byte experiment.
+`ChargeShadow.lean` proves `FirstHitShadow C` and `FirstHit C` from these steps.
 -/
 
 @[expose] public section
@@ -39,7 +33,8 @@ variable {C : Committee} {T : C.Term}
 
 /-! ## The flat steps -/
 
-/-- The flat state of the stopped eager world, namely its state, the stop and the cache of the random oracle. -/
+/-- The flat state of the stopped eager world, namely its state, the stop and the cache of the
+random oracle. -/
 abbrev FlatState (C : Committee) := ((EagerState C × Log C) × Option (Stop C)) × Cache
 
 /-- The flat state with the master key `master₀` and the seed value `s` at `T`. -/
@@ -55,7 +50,7 @@ theorem flat_run_of_eq {σ α : Type} {X Y : StateT σ RomComp α} {q q' : σ} {
     (flat X).run (q, c) = (fun z => ((G (z.1, z.2.1)).1, ((G (z.1, z.2.1)).2, z.2.2))) <$> (flat Y).run (q', c) := by
   simp only [flat_run, h, simulateQ_map, StateT.run_map, Functor.map_map]
 
-/-- **One flat step for two seed values.** -/
+/-- One flat step for two seed values. -/
 theorem shadowImpl_reseed (layout : Layout) (T : C.Term) (master₀ : MasterKey C) {s s' : BitVec 256}
     (hs : Function.Injective (master₀.withSeed T s).seeds) (hs' : Function.Injective (master₀.withSeed T s').seeds)
     (p : FlatState C) (hp : p.1.2 = none) (t : (DistinguisherSpec C).Domain) (hc : ¬Candidate s t)
@@ -212,26 +207,7 @@ theorem stoppedStep_reveals (q : (EagerState C × Log C) × Option (Stop C)) (hq
   obtain ⟨r', hr', rfl⟩ := hr
   exact ⟨rfl, step_reveals q.1 t hrev r' hr'⟩
 
--- Source: `support_simulateQ_inv` of `ThresholdLeanXmssDkg/Proofs/SeedHit.lean`, with no change.
-/-- An invariant of each step holds after a simulation. -/
-theorem support_simulateQ_inv {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'} {σ α : Type}
-    (impl : QueryImpl spec (StateT σ (OracleComp spec'))) (Inv : σ → Prop)
-    (h : ∀ t s, Inv s → ∀ z ∈ support ((impl t).run s), Inv z.2) (oa : OracleComp spec α) (s : σ) (hs : Inv s) :
-    ∀ z ∈ support ((simulateQ impl oa).run s), Inv z.2 := by
-  induction oa using OracleComp.inductionOn generalizing s with
-  | pure a =>
-    intro z hz
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    subst hz
-    exact hs
-  | query_bind t k ih =>
-    intro z hz
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query, id_map,
-      StateT.run_bind, mem_support_bind_iff] at hz
-    obtain ⟨w, hw, hz⟩ := hz
-    exact ih w.1 w.2 (h t s hs w hw) z hz
-
-/-- **A dead state gives no later hit of `T`.** -/
+/-- A dead state gives no later hit of `T`. -/
 theorem run_dead {α : Type} (oa : OracleComp (DistinguisherSpec C) α) (p : FlatState C) (hp : Dead T p.1) :
     ∀ z ∈ support ((simulateQ (shadowImpl C) oa).run p), z.2.1.2 ≠ some (.hit T) := fun z hz =>
   (support_simulateQ_inv (shadowImpl C) (fun p : FlatState C => Dead T p.1)

@@ -5,10 +5,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.LazyStep
 /-!
 # The reachable history of the lazy world
 
-`LazyState.History` is the invariant of the lazy world at each query boundary. `historyStep` proves
-`HistoryStep`.
+`LazyState.History` is the invariant of the lazy world at each query boundary (`HistoryStep`).
 
-- A share of operator `i` at `x` writes only term slots of `x` that `i` is not in.
 - An exposing share completes `x` before the share. The free term of the log before the query has no
   value, so the completion finds a term with no value.
 - An exposing corruption sweeps `points` before the keys. Each newly exposed point has a share, so it
@@ -31,7 +29,8 @@ open Tsig (Point)
 
 variable {C : Committee}
 
-/-- The changes of a share of operator `i` at `x`. It writes only term slots of `x` that `i` is not in. -/
+/-- The changes of a share of operator `i` at `x`. It writes only term slots of `x` that `i` is not
+in. -/
 def ShareRel (x : Point) (i : C.Party) (st st' : LazyState C) : Prop :=
   st'.master = st.master ∧ st'.f = st.f ∧ st'.points = st.points ∧ st'.completed = st.completed ∧
     (∀ k v, st.cache k = some v → st'.cache k = some v) ∧ (∀ k, st'.cache k ≠ st.cache k → k.2 = x ∧ i ∉ k.1.1)
@@ -47,7 +46,7 @@ theorem shareRel_trans (x : Point) (i : C.Party) (a b c : LazyState C) (hab : Sh
       · exact hbc.2.2.2.2.2 k (hb ▸ h)
       · exact hab.2.2.2.2.2 k hb⟩
 
-/-- **A share of operator `i` at `x`** reads the term slots of `x` that `i` is not in, and the masks. -/
+/-- A share of operator `i` at `x` reads the term slots of `x` that `i` is not in, and the masks. -/
 theorem evalShare_spec (layout : Layout) (master : MasterKey C) (hinj : Function.Injective master.seeds)
     (i : C.Party) (J : C.Quorum) (x : Point) (ec : Message) :
     Keeps (fun st : LazyState C => st.master = master) (ShareRel x i)
@@ -79,7 +78,7 @@ theorem evalShare_spec (layout : Layout) (master : MasterKey C) (hinj : Function
   · refine keeps_mask (fun s s' h hs => ⟨by rw [h]; exact hs, by rw [h], by rw [h], by rw [h], by rw [h],
       fun k v hk => by rw [h]; exact hk, fun k hk => by rw [h] at hk; exact absurd rfl hk⟩) _ _ _ _
 
-/-- **The reachable history of the lazy world.** -/
+/-- The reachable history of the lazy world. -/
 def LazyState.History {C : Committee} (st : LazyState C) (log : Log C) : Prop :=
   st.Slack log ∧ log.corrupt.card < C.t ∧
   (∀ x ec, (log.queried x ec).Nonempty →

@@ -79,7 +79,7 @@ def jointPlain (r : RightStart) (x : HashInput) (s : JointState) :
   (fun z => (z.1, { s with right := { s.right with causal := z.2 } })) <$>
     liftChain (globalFirstLaneOracleExecution r.view r.edgeHigh (.inr x) s.right.causal)
 
-/-- **An own hash call of the adversary in the joint program.**
+/-- An own hash call of the adversary in the joint program.
 
 A commitment input and a base input name a seed, and each other input is a call of the first lane.
 -/
@@ -150,7 +150,7 @@ theorem jointPlain_fuel (r : RightStart) (x : HashInput) (s : JointState) :
     (XmssSecurity.CappedChain.globalFirstLaneAttackerHashQueryFromHigh_hazardBound _ _ x
       s.right.causal)
 
-/-- **An own hash call of the joint program costs at most one hazard of the shared fuel.**
+/-- An own hash call of the joint program costs at most one hazard of the shared fuel.
 
 A call that names a seed calls no first lane, and a call of the first lane names no seed. -/
 theorem jointOwnHash_fuel (r : RightStart) (x : HashInput) (s : JointState) :
@@ -181,7 +181,7 @@ def jointSignerImpl (r : RightStart) :
       | none => (fun z => (z.1, (z.2, st.2))) <$>
           liftChain ((rightSignerImpl r (.inr x)).run st.1)
 
-/-- **The answer of the joint program to `opening`.** The search runs on the key with no seed.
+/-- The answer of the joint program to `opening`. The search runs on the key with no seed.
 
 The seed of the reply is a reveal of the joint world. -/
 def jointOpening (r : RightStart) (e : LeafIndex) (m : Message) (s : JointState) :
@@ -200,7 +200,7 @@ def jointOpening (r : RightStart) (e : LeafIndex) (m : Message) (s : JointState)
 
 /-! ## A win from a coupling, and the guess bound -/
 
-/-- **A win is a hit of the right side or a fresh event of the left side, from one coupling.** -/
+/-- A win is a hit of the right side or a fresh event of the left side, from one coupling. -/
 theorem prEvent_le_add_of_relTriple {α β : Type} {oa : ProbComp α} {ob : ProbComp β}
     {R : α → β → Prop} (h : RelTriple oa ob R) {win fresh : α → Prop} {hit : β → Prop}
     (himp : ∀ a b, R a b → win a → hit b ∨ fresh a) :
@@ -225,7 +225,7 @@ def Bounded (q : ℕ) (adversary : CappedChain.AdvD) : Prop :=
   ∀ publicKey, IsQueryBoundP (adversary.main publicKey)
     (SufCma.IsAdversaryRequest XmssSecurity.HashSpec RequestA AnswerA) maxRequestsA
 
-/-- **Each program of the joint world has the guess bound `(q + 463) / 2^128`.**
+/-- Each program of the joint world has the guess bound `(q + 463) / 2^128`.
 
 The bound is on its enforced trace, so the guess lane has no premise on the program. -/
 theorem jointHit_le {γ : Type} (q : ℕ) (program : OracleComp JointWorld γ) :

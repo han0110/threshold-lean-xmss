@@ -72,7 +72,7 @@ theorem keygen_publicKey_topSigned_of_le
 
 /-! ## An accepted verification -/
 
-/-- **An accepted verification gives the postcondition of a win**, for a view of key generation
+/-- An accepted verification gives the postcondition of a win, for a view of key generation
 whose cache is in the cache before the verification. -/
 theorem winPost_of_verify (v : View) (hv : v ∈ support trajectoryProgrammedGlobalChainKeygen)
     (start final : QueryCache HashSpec) (hstart : v.cache ≤ start) (log : StagedLog)

@@ -5,13 +5,14 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedRound2Shar
 /-!
 # A round 2 after the own share
 
-`leftTail` and `rightTail` are the two sides of a round 2 after the own share. `tail_coupled` couples
-them from `Mid`, the relation after the own share. Under the answers each step but the loop of the
-chain shares is one value on each side.
+`leftTail` and `rightTail` are the two sides of a round 2 after the own share. `tail_coupled`
+couples them from `Mid`, the relation after the own share. Under the answers each step but the loop
+of the chain shares is one value on each side.
 
 - A commitment mismatch gives `none` on the two sides.
 - A matching commitment with another combined seed sets the same stop pair on the two sides.
-- With the genuine seed, the left search is the search of the staged signer (`signCodeword_genuine`).
+- With the genuine seed, the left search is the search of the staged signer
+  (`signCodeword_genuine`).
   A kept failed `find` gives `none` by `FindsAll.finds`, and a new failed search gives `none` too.
 - A successful search releases the operator, and the loop of chain shares runs under `Loop`.
 -/
@@ -110,7 +111,7 @@ theorem leftRun_commitment (answers : Answers) (publicParam : PublicParam) (e : 
   rw [leftHash_commitment]
   exact cacheHash_run answers _ s hs
 
-/-- **The codeword search of `D` after a commitment mismatch** gives `none`. -/
+/-- The codeword search of `D` after a commitment mismatch gives `none`. -/
 theorem leftRun_signCodeword_mismatch (answers : Answers) (publicParam : PublicParam) (c : Digest) (e : LeafIndex)
     (m : Message) (seed : Digest) (s : LeftWorld C) (hs : s.cache.AgreesWithFn answers)
     (hne : evalWithAnswerFn answers (LeanXmssStaged.commitment Unforgeability.H publicParam e seed) ≠ c) :
@@ -122,7 +123,7 @@ theorem leftRun_signCodeword_mismatch (answers : Answers) (publicParam : PublicP
   simp only [Tsig.signCodeword, liftM_bind, leftRun_bind, hrun, pure_bind, hne, ne_eq, not_false_eq_true,
     ↓reduceIte, liftM_pure, leftRun_pure]
 
-/-- **The codeword search of `D` with the genuine seed** is the search of the staged signer. -/
+/-- The codeword search of `D` with the genuine seed is the search of the staged signer. -/
 theorem leftRun_signCodeword_genuine (answers : Answers) (st : StateA) (c : Digest) (e : LeafIndex) (m : Message)
     (s : LeftWorld C) (hs : s.cache.AgreesWithFn answers)
     (hc : evalWithAnswerFn answers
@@ -170,7 +171,7 @@ theorem leftRun_signRound2With (answers : Answers) (share : Point → OracleComp
 
 /-! ## The loop of chain shares -/
 
-/-- **The relation in the loop of the chain shares** of a round 2 of `i` at `e` and `m`, with the
+/-- The relation in the loop of the chain shares of a round 2 of `i` at `e` and `m`, with the
 codeword of the search. -/
 structure Loop (answers : Answers) (pk : PublicKeyA) (i : C.Party) (J : C.Quorum) (e : LeafIndex) (m : Message)
     (codeword : Vector (Fin CHAIN_LENGTH) V) (s : LeftWorld C) (w : StagedRun.World C) : Prop where
@@ -185,7 +186,7 @@ structure Loop (answers : Answers) (pk : PublicKeyA) (i : C.Party) (J : C.Quorum
   honest : i ∉ s.monitor.signer.corrupt
   member : i ∈ J.1
 
-/-- **One chain share of the loop** on the two sides. -/
+/-- One chain share of the loop on the two sides. -/
 theorem loop_step (hsim : SimulatorContract (hopInduction C)) {answers : Answers} {pk : PublicKeyA} {i : C.Party}
     {J : C.Quorum} {e : LeafIndex} {m : Message} {codeword : Vector (Fin CHAIN_LENGTH) V} (l : Fin V)
     (s : LeftWorld C) (w : StagedRun.World C) (h : Loop answers pk i J e m codeword s w) :
@@ -223,7 +224,8 @@ theorem loop_step (hsim : SimulatorContract (hopInduction C)) {answers : Answers
 
 /-! ## The end of a round 2 -/
 
-/-- The post of the body of a query before the log of the operators, namely the same reply, `SharedAt` and `Synced`. -/
+/-- The post of the body of a query before the log of the operators, namely the same reply,
+`SharedAt` and `Synced`. -/
 abbrev Done (answers : Answers) (pk : PublicKeyA) {α : Type} (a : α × LeftWorld C) (b : α × StagedRun.World C) : Prop :=
   a.1 = b.1 ∧ SharedAt answers pk a.2 b.2 ∧ Synced a.2 b.2
 
@@ -243,7 +245,7 @@ theorem synced_congr {s s' : LeftWorld C} {w w' : StagedRun.World C} (h : Synced
     by simp only [hmon, LeftWorld.log, hideal]; exact guard, by rw [hmon, hop]; exact op,
     by rw [hmon, halt]; exact stop⟩
 
-/-- **A successful search** releases the operator on the right side, and the loop of the chain shares
+/-- A successful search releases the operator on the right side, and the loop of the chain shares
 gives the same values on the two sides. -/
 theorem release_coupled (hsim : SimulatorContract (hopInduction C)) {answers : Answers} {pk : PublicKeyA}
     {i : C.Party} {J : C.Quorum} {e : LeafIndex} {m : Message} {r : Randomizer} {codeword : Vector (Fin CHAIN_LENGTH) V}

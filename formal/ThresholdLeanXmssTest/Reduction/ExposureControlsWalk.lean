@@ -5,8 +5,8 @@ public import ThresholdLeanXmssTest.Reduction.ExposureControlsCore
 /-!
 # The walks of the answers of `R` for the two-leaf control
 
-- In the phase of the releases (`Quiet`), no chain point is exposed, so a share reads no chain value
-  and the simulator keeps the point of each chain share in `points` (`evalR_quiet`).
+- In the phase of the releases (`Quiet`), no chain point is exposed. So a share reads no chain
+  value, and the simulator keeps the point of each chain share in `points` (`evalR_quiet`).
 - `round1_walk` and `round2_walk` give what a round 1 and a round 2 change. A round 2 with a share
   leaves `Released`, the facts that a later corruption uses to read a chain value at the leaf.
 -/
@@ -37,8 +37,8 @@ attribute [local irreducible] MonadAttach.support
 def fixedPart (st : RState C) :=
   (st.bound, st.finds, st.trees, st.released, st.alternative, st.operatorLog)
 
-/-- The state of `R` while operator `i` releases: no corruption, only `i` has shares at chain points,
-and no `sign`. -/
+/-- The state of `R` while operator `i` releases: no corruption, only `i` has shares at chain
+points, and no `sign`. -/
 structure Quiet (i : C.Party) (st : RState C) : Prop where
   corrupt : st.log.corrupt = ∅
   chain : ∀ e l mu ec, st.log.queried (.chain .bottom e l mu) ec ⊆ {i}
@@ -72,7 +72,8 @@ theorem not_exposed_chain (ht : C.t = 2) {i : C.Party} {log : Log C} (hc : log.c
   rw [Finset.card_singleton] at this
   omega
 
-/-- Under a log with no exposed chain point, a query of the simulator keeps `fixedPart` and no `sign`. -/
+/-- Under a log with no exposed chain point, a query of the simulator keeps `fixedPart` and no
+`sign`. -/
 theorem quiet_oracle {log : Log C} (hlog : ∀ e l mu, ¬log.Exposed (.chain .bottom e l mu))
     (X : _) (q : SimulatorSpec.Domain) :
     Triple (fun w => fixedPart w.r = X ∧ ∀ e, w.r.signs e = none) (simulatorOracle log q)
@@ -86,8 +87,8 @@ theorem quiet_oracle {log : Log C} (hlog : ∀ e l mu, ¬log.Exposed (.chain .bo
   obtain ⟨⟨l, mu, -, hexp⟩, -⟩ := hch e h
   exact hlog e l mu hexp
 
-/-- **A share in the phase of the releases.** It keeps `Quiet` and `fixedPart`, adds to `points` and to
-the shares, and an accepted share of a chain point leaves the point in `points`. -/
+/-- A share in the phase of the releases keeps `Quiet` and `fixedPart`, and it adds to `points` and
+to the shares. An accepted share of a chain point leaves the point in `points`. -/
 theorem evalR_quiet (ht : C.t = 2) {i p : C.Party} {J : C.Quorum} {x : Point} {ec : Message}
     (hp : ∀ e l mu, x = .chain .bottom e l mu → p = i) {w : StagedRun.World C} (hw : Quiet i w.r)
     {z : Option Digest × StagedRun.World C} (hz : z ∈ support (runW (evalR p J x ec : RM C _) w)) :
@@ -170,8 +171,8 @@ theorem Released.grow {i : C.Party} {e : LeafIndex} {m : Message} {st st' : RSta
   obtain ⟨l, mu, found, tree, hf, hl, hmu, ht, hb, hp, hq⟩ := h
   exact ⟨l, mu, found, tree, hg.finds _ _ hf, hl, hmu, hg.trees _ _ ht, hg.bound _ _ hb, hg.points hp, hg.queried _ _ hq⟩
 
-/-- **A round 1 in the phase of the releases** keeps `Quiet`, the finds, the alternative opening and
-the log of the operators, and the state only grows. -/
+/-- A round 1 in the phase of the releases keeps `Quiet`, the finds, the alternative opening and
+the log of the operators. The state only grows. -/
 theorem round1_walk (ht : C.t = 2) (pk : PublicKeyA) {i p : C.Party} {J : C.Quorum} {e : LeafIndex} {m : Message}
     {w : StagedRun.World C} (hw : Quiet i w.r) {z : Option Digest × StagedRun.World C}
     (hz : z ∈ support (runW (answerR pk (.round1 p J e m)) w)) :
@@ -229,9 +230,9 @@ theorem Kept2.fixed {i : C.Party} {D : LeafIndex → Prop} {w w' w'' : StagedRun
   exact ⟨hq, fun e he => h.2.1 e (by rw [← hf]; exact he), h.2.2.1.trans (Grow.of_fixed hfix hp hqu),
     hop.trans h.2.2.2.1, halt.trans h.2.2.2.2⟩
 
-/-- **A round 2 of `i` in the phase of the releases.** It keeps `Quiet`, the log of the operators and
-the leaves of the finds in `D`, and the state only grows. With a share, it leaves `Released` and keeps
-the alternative opening. -/
+/-- A round 2 of `i` in the phase of the releases keeps `Quiet`, the log of the operators and the
+leaves of the finds in `D`. The state only grows. With a share, it leaves `Released` and keeps the
+alternative opening. -/
 theorem round2_walk (ht : C.t = 2) (pk : PublicKeyA) {i : C.Party} {J : C.Quorum} {e : LeafIndex} {m : Message}
     {parts : C.Party → Digest} {D : LeafIndex → Prop} (hD : D e) {w : StagedRun.World C} (hw : Quiet i w.r)
     (hf : FindsIn D w.r) {z : Option (Vector (Option Digest) V) × StagedRun.World C}

@@ -6,16 +6,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedShareCommo
 # The corruption query of the staged hop
 
 `corruptContract` proves `∀ i, QueryContract (hopInduction C) (.inr (.corrupt i))` from
-`SimulatorContract` and `InnerStep` at `hopInduction C`.
-
-- After the stop, the two sides refuse.
-- The cap test of `D` and the step of the log of the threshold-PRF experiment are one test on one
-  set (`step_corrupt` of the real identity). Over the cap, the two sides refuse. A repeated
-  corruption takes the same test, so it needs no own branch.
-- An accepted corruption is one step of the simulator under the next log on the two sides. The entry
-  of the pending-query induction (`innerCuts.sweepEntry`) gives the invariant under that log, and `SimulatorContract` gives the
-  same keys and the same state of the simulator. The two sides add `P` of the staged public key.
-- `coupled_of_core` gives the relation after the query.
+`SimulatorContract` and `InnerStep` at `hopInduction C`. After the stop, the two sides refuse.
+`coupled_of_core` gives the relation after the query.
 -/
 
 @[expose] public section
@@ -57,7 +49,7 @@ theorem leftRun_askCorrupt (answers : Answers) (s : LeftWorld C) {i : C.Party} {
   erw [Functor.map_map, Functor.map_map]
   rfl
 
-/-- **The corruption of `D`** is its cap test and one query `corrupt` of the threshold-PRF
+/-- The corruption of `D` is its cap test and one query `corrupt` of the threshold-PRF
 experiment. -/
 theorem leftRun_corrupt (answers : Answers) (publicParam : PublicParam) (i : C.Party) (s : LeftWorld C) :
     leftRun answers (answerMonitored publicParam (.corrupt i)) s =
@@ -96,8 +88,10 @@ theorem rightRun_corrupt_some (answers : Answers) (pk : PublicKeyA) (i : C.Party
 
 /-! ## The coupling -/
 
-/-- **An accepted corruption** on the two sides. The left log and the right log take the same step, the
-entry of the pending-query induction gives the invariant inside the sweep, and the one simulator gives the same keys. -/
+/-- On an accepted corruption, the left log and the right log take the same step. The entry of the
+pending-query induction (`innerCuts.sweepEntry`) gives the invariant inside the sweep. The one
+simulator gives the same keys and the same state of the simulator on the two sides, and the two
+sides add `P` of the staged public key. -/
 theorem accept_coupled (hsim : SimulatorContract (hopInduction C)) {answers : Answers} {pk : PublicKeyA}
     {i : C.Party} {s : LeftWorld C} {w : StagedRun.World C} (hrel : Rel (hopInduction C) answers pk s w)
     (hcap : ¬C.t - 1 < (insert i w.r.log.corrupt).card) :
@@ -133,8 +127,10 @@ theorem accept_coupled (hsim : SimulatorContract (hopInduction C)) {answers : An
     rw [hmon, hr]
     exact hrel.synced.stop
 
-/-- **The body of a corruption** with no stop, on the two sides. Over the cap, the two sides refuse and
-change no state. -/
+/-- In the body of a corruption with no stop, the cap test of `D` and the step of the log of the
+threshold-PRF experiment are one test on one set (`step_corrupt` of the real identity). Over the
+cap, the two sides refuse and change no state. A repeated corruption takes the same test, so it
+needs no own branch. -/
 theorem body_coupled (hsim : SimulatorContract (hopInduction C)) {answers : Answers} {pk : PublicKeyA}
     (i : C.Party) {s : LeftWorld C} {w : StagedRun.World C} (hrel : Rel (hopInduction C) answers pk s w) :
     RelTriple (leftRun answers (answerMonitored pk.publicKey.publicParam (.corrupt i)) s)
@@ -149,7 +145,8 @@ theorem body_coupled (hsim : SimulatorContract (hopInduction C)) {answers : Answ
     exact relTriple_pure_pure ⟨rfl, hrel.shared, hrel.synced⟩
   · exact accept_coupled hsim hrel hcap
 
-/-- **The corruption query on `SharedAt` and `Synced`**, with the stop test and the log of the operators. -/
+/-- The corruption query on `SharedAt` and `Synced`, with the stop test and the log of the
+operators. -/
 theorem corrupt_core (hsim : SimulatorContract (hopInduction C)) (answers : Answers) (pk : PublicKeyA)
     (i : C.Party) (s : LeftWorld C) (w : StagedRun.World C) (hrel : Rel (hopInduction C) answers pk s w) :
     RelTriple (leftRun answers ((ownMonitored (C := C) + operatorMonitored (C := C) pk.publicKey.publicParam)
@@ -174,7 +171,7 @@ theorem corrupt_core (hsim : SimulatorContract (hopInduction C)) (answers : Answ
     rw [← hab.1]
     exact relTriple_pure_pure ⟨rfl, append_shared_synced hab.2.1 hab.2.2 (.corrupt i) a.1⟩
 
-/-- **The corruption query of the staged hop.** -/
+/-- The corruption query of the staged hop. -/
 theorem corruptContract (hsim : SimulatorContract (hopInduction C)) (hinner : InnerStep (hopInduction C)) :
     ∀ i, QueryContract (hopInduction C) (.inr (.corrupt i)) :=
   fun i answers pk => coupled_of_core hinner _ fun s w hrel => corrupt_core hsim answers pk i s w hrel

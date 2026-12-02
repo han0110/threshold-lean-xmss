@@ -28,9 +28,9 @@ open EthLib.Cryptography.Xmss.Unforgeability
 
 /-! ## The log of the signer is the requests of the trace -/
 
-/-- **The signer of the game on the adversary with a trace.**
+/-- The signer of the game, on the adversary with a trace, logs the requests of the trace.
 
-Its log is the requests of the trace. The trace and the state are those of `tracedImpl`. -/
+The trace and the state are those of `tracedImpl`. -/
 theorem signerRun_withTrace {α : Type} (oa : OracleComp AdversarySpec α) (st : StateE) :
     ((simulateQ signerImpl (simulateQ traceImpl oa).run).run st).run =
       (fun z => (((z.1.1, z.2), z.1.2), Event.requests z.2)) <$>
@@ -56,7 +56,7 @@ theorem runWithSigner_withTrace_eq {α : Type} (main : PublicKeyA → OracleComp
 
 /-! ## The run of the seed lane -/
 
-/-- **The run of the seed lane is the actual run of the adversary with a trace.** -/
+/-- The run of the seed lane is the actual run of the adversary with a trace. -/
 theorem laneRunIsStagedRun : LaneRunIsStagedRun := by
   intro a
   have hbody : (do

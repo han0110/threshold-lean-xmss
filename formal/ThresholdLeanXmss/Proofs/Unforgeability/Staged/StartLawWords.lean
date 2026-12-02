@@ -19,7 +19,7 @@ namespace LeanXmssStaged.CappedChain
 open XmssSecurity (HashSpec)
 open XmssSecurity.CappedChain
 
-/-- **The marked start of a run of `WarmKeys`**. -/
+/-- A run of `WarmKeys` has the marked start. -/
 theorem markedStart_startLaw : MarkedStart ((simulateQ HashSpec.romImpl WarmKeys).run ∅) viewOf :=
   markedStart_of_sourceWordsLaw sourceWordsLaw
 

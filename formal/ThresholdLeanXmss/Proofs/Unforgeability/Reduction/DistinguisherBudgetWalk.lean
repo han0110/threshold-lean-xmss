@@ -6,13 +6,12 @@ public import EthLib.Cryptography.Proofs.QueryAvoidance
 /-!
 # The threshold algorithms query no marked input
 
-Take a set `p` of queries and a hash `H` on lanes that makes no query of `p` at an input whose lane 3
-is zero. Each input of `Th` has lane 3 zero, since lane 3 is the high lane of the address, and the
-commitment input has it too. So each algorithm of leanXMSS and of the threshold signing makes no
-query of `p`, if the PRF and the shares make none.
+Take a set `p` of queries and a hash `H` on lanes. `H` makes no query of `p` at an input whose
+lane 3 is zero. Then each algorithm of leanXMSS and of the threshold signing makes no query of `p`,
+if the PRF and the shares make none.
 
-The walk follows `isQueryBoundP_answerEager` of `ThresholdLeanXmss/Proofs/Unforgeability/Staged/SeedLaneMatch.lean`, with the loops
-of EthLib `QueryAvoidance.lean`.
+The walk follows `isQueryBoundP_answerEager` of
+`Proofs/Unforgeability/Staged/SeedLaneMatch.lean`, with the loops of EthLib `QueryAvoidance.lean`.
 -/
 
 @[expose] public section
@@ -32,7 +31,7 @@ attribute [local irreducible] LAYER_HEIGHT
 
 variable {C : Committee}
 
-/-- Lane 3 of an input of `Th` is zero. -/
+/-- Lane 3 of an input of `Th` is zero, because it is the high lane of the address. -/
 theorem lane3_thInput (publicParam : PublicParam) (address : Address) (payload : Array UInt64) :
     (thInput publicParam address payload)[3]? = some 0 := by
   rw [thInput, Array.getElem?_append_left (by simp)]
@@ -254,7 +253,7 @@ theorem signRound2With_zero {share : Point → OracleComp spec Digest} (hshare :
     · exact (isQueryBoundP_map_iff _ _ _).2 (hshare _)
     · exact isQueryBoundP_pure _ _ _
 
-/-- **The operators of `answerWith` make no query of `p`**, when no share and no key handover does. -/
+/-- The operators of `answerWith` make no query of `p`, when no share and no key handover does. -/
 theorem answerWith_zero {share : C.Party → C.Quorum → Point → Message → OracleComp spec Digest}
     {keys : C.Party → OracleComp spec (Keys C)} (hshare : ∀ i J x ec, IsQueryBoundP (share i J x ec) p 0)
     (hkeys : ∀ i, IsQueryBoundP (keys i) p 0) (st : SignerState C) (request : Tsig.Request C) :

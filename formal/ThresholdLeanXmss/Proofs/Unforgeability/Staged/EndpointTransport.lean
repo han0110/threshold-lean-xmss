@@ -35,7 +35,7 @@ noncomputable def runAfterKeys {α β : Type}
   let b ← post keys.1 y
   pure (keys, y, b)
 
-/-- **The prepared run has the law of the actual run, for the result with initial keys.**
+/-- The prepared run has the law of the actual run, for the result with initial keys.
 
 This holds for each start law with the left marginal of `Starts`. -/
 theorem publicTransport (j : StartLaw)
@@ -60,7 +60,7 @@ theorem publicTransport (j : StartLaw)
 
 /-! ## A clean warm cache -/
 
-/-- **A collision against the cache of the view is fresh after a clean preparation.**
+/-- A collision against the cache of the view is fresh after a clean preparation.
 
 Take `base ≤ warm ≤ final` and a fixed target map, and let `base` and `warm` have no collision.
 Then a collision of `base` and `final` is a collision of `warm` and `final`. -/

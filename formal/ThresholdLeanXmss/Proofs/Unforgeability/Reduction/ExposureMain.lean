@@ -6,12 +6,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.CouplingControls
 /-!
 # The pending-query induction and its two statements
 
-- `query_inv` is the step of `Inv` over one query of the adversary. The replay part comes from the staged invariants
-  (`keeps_handler`) through the bridge, and the part `Core` and the bit come from the walks.
-- `pendingInduction` is the value of `PendingInduction C`, and `innerCuts` gives the entry of `Inv` at
-  each of the three cuts that the adversary cannot make, with its step over each fragment.
-- `readFDefined : ReadFDefined C` and `exposureInvariant : ExposureInvariant C` follow by the lift.
-- `signNeedsRelease : SignNeedsRelease C` follows from `Inv` at the end of each reachable run.
+`pendingInduction` is the value of `PendingInduction C`. The lift gives `ReadFDefined C` and
+`ExposureInvariant C` from it. `Inv` at the end of each reachable run gives `SignNeedsRelease C`.
 -/
 
 @[expose] public section
@@ -59,7 +55,7 @@ theorem operator_tail {request : Tsig.Request C} {answer : OperatorSpec C reques
   obtain rfl := mem_support_runFrom_pure hz
   exact ⟨hbit, h.append⟩
 
-/-- **A query to the operators keeps the bit and `Core`.** -/
+/-- A query to the operators keeps the bit and `Core`. -/
 theorem operator_core {pk : PublicKeyA} {J : Joint C} (hJ : Inv pk .idle J.state.log J)
     (hbit : J.usedReadDefault = false) (request : Tsig.Request C) {z : _ × Joint C}
     (hz : z ∈ support (runFrom (operatorRMarked pk request) J)) :
@@ -86,7 +82,8 @@ theorem erases_handler (pk : PublicKeyA) (t : ((unifSpec + HashSpec) + OperatorS
   · exact erases_ownR t
   · exact erases_operatorR pk request
 
-/-- **The step of the invariant over one query of the adversary.** -/
+/-- The invariant holds again after one query of the adversary. The replay part comes from
+`keeps_handler` through the bridge, and the part `Core` and the bit come from the walks. -/
 theorem query_inv (pk : PublicKeyA) (J : Joint C) (t : ((unifSpec + HashSpec) + OperatorSpec C).Domain)
     (hJ : Inv pk .idle J.state.log J) (hbit : J.usedReadDefault = false) (z : _ × Joint C)
     (hz : z ∈ support (runFrom ((ownRMarked (C := C) + operatorRMarked (C := C) pk) t) J)) :
@@ -133,7 +130,7 @@ theorem start_inv {pk : PublicKeyA} {J : Joint C} (h : Start pk J) : Inv pk .idl
 
 /-! ## The induction and the two statements -/
 
-/-- **The value of the pending-query induction.** -/
+/-- The value of the pending-query induction. -/
 def pendingInduction : PendingInduction C where
   Inv := Inv
   content _ _ _ _ h := h.content
@@ -141,7 +138,7 @@ def pendingInduction : PendingInduction C where
   read _ _ _ _ _ h hbit hx _ hz := ⟨(read_inv h hbit hx hz).1, (read_inv h hbit hx hz).2.1⟩
   query pk J t h hbit z hz := query_inv pk J t h hbit z hz
 
-/-- **The coverage of the three cuts that the adversary cannot make**. Each
+/-- The coverage of the three cuts that the adversary cannot make. Each
 field is the entry of `Inv` at a cut, or its step over a fragment of the marked handler. `query_inv`
 uses each of them through the walks `round1_core`, `round2_core`, `corrupt_core` and `own_core`. -/
 structure InnerCuts (d : PendingInduction C) : Prop where
@@ -172,15 +169,15 @@ theorem innerCuts : InnerCuts (pendingInduction (C := C)) where
   runSim _ _ _ _ step _ h hbit _ hz := ⟨(runSim_inv step h hbit hz).1, (runSim_inv step h hbit hz).2.1⟩
   share _ _ _ _ _ _ _ h hbit hshare _ hz := ⟨(evalR_inv h hbit hshare hz).1, (evalR_inv h hbit hshare hz).2.1⟩
 
-/-- **Each read of `f` has a value of the staged signer.** -/
+/-- Each read of `f` has a value of the staged signer. -/
 theorem readFDefined : ReadFDefined C := (pendingInductionLift ⟨pendingInduction⟩).1
 
-/-- **The exposure invariant holds.** -/
+/-- The exposure invariant holds. -/
 theorem exposureInvariant : ExposureInvariant C := (pendingInductionLift ⟨pendingInduction⟩).2
 
 /-! ## The control `SignNeedsRelease` -/
 
-/-- **The invariant holds at the end of each reachable run.** -/
+/-- The invariant holds at the end of each reachable run. -/
 theorem inv_reachable (A : Tsig.Adversary HashSpec C) (trace : StagedTrace C) (h : Reachable A trace) :
     ∃ J : Joint C, J.state = trace.state ∧ Inv trace.publicKey .idle J.state.log J := by
   obtain ⟨bit, hbit⟩ := (reachable_iff_marked A trace).1 h
@@ -191,7 +188,7 @@ theorem inv_reachable (A : Tsig.Adversary HashSpec C) (trace : StagedTrace C) (h
     (fun t J hJ z hz => query_inv _ J t hJ.2 hJ.1 z hz) _ _ ⟨rfl, h₀⟩ z hz
   exact ⟨z.2, hstate.symm, hend.2⟩
 
-/-- **A `sign` needs a release.** -/
+/-- A `sign` needs a release. -/
 theorem signNeedsRelease : SignNeedsRelease C := by
   intro A trace h e hs
   obtain ⟨J, hstate, hJ⟩ := inv_reachable A trace h

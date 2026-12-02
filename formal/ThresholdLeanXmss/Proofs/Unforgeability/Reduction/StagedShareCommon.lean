@@ -8,12 +8,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.SeedLaneCouplingSig
 /-!
 # One share of the staged hop and the staged key
 
-- `innerRunSim` gives `Inner` and the invariant of the pending-query induction after a whole run of the simulator. The run under
-  the answers moves to the random oracle (`rightRun_support`), then to the marked run
-  (`runFrom_erases`). the staged invariants and the saved searches (`findsObligations`) give the facts of `Inner`.
-- `share_coupled` couples one share of the two sides with `SimulatorContract`. The entry of the pending-query induction
-  (`innerCuts.shareEntry`) gives the invariant under the next log.
-- `keygen_publicParam`: `P` of the staged public key is `P` of the key (`keyGen_fields`).
+`innerRunSim` gives `Inner` and the invariant of the pending-query induction after a whole run of
+the simulator. `share_coupled` couples one share of the two sides with `SimulatorContract`.
+`keygen_publicParam` says that `P` of the staged public key is `P` of the key (`keyGen_fields`).
 -/
 
 @[expose] public section
@@ -53,8 +50,8 @@ theorem marked_of_runW {α : Type} {marked : MarkedM C α} {plain : RM C α} (he
   obtain ⟨y, hy, rfl⟩ := hz
   exact ⟨y, hy, rfl, rfl⟩
 
-/-- **The facts of the staged invariants and the saved searches after a plain step.** With a read content at the end, `Inner` holds
-after each run of a computation that keeps the replay invariant, the key family and `FindsAll`. -/
+/-- With a read content at the end, `Inner` holds after each run of a computation that keeps the
+replay invariant, the key family and `FindsAll`. -/
 theorem inner_of_keeps {answers : Answers} {pk : PublicKeyA} {pending pending' : Pending C} {next next' : Log C}
     {α : Type} {m : RM C α}
     (hkeeps : ∀ initial, Triple (fun w => KeyReplay pk initial w ∧ ReplayFailed.FindsAll w) m
@@ -68,8 +65,10 @@ theorem inner_of_keeps {answers : Answers} {pk : PublicKeyA} {pending pending' :
   have hkey : z.2.signer.key = w.signer.key := hfamily'.1.trans hfamily.1.symm
   exact ⟨hagrees, hlog, hrep, hfinds, ⟨initial, hkey ▸ hkeygen, hfamily'⟩, hread⟩
 
-/-- **The step of the facts of the staged side over a whole run of the simulator** under the log in
-force, for each query in work. -/
+/-- The step of the facts of the staged side over a whole run of the simulator under the log in
+force, for each query in work. The run under the answers moves to the random oracle
+(`rightRun_support`), then to the marked run (`runFrom_erases`). The staged invariants and the
+saved searches (`findsObligations`) give the facts of `Inner`. -/
 theorem innerRunSim {answers : Answers} {pk : PublicKeyA} {pending : Pending C} {next : Log C} {α : Type}
     (step : StateT (SimulatorState C) (OracleComp SimulatorSpec) α) (w : StagedRun.World C)
     (hin : Inner answers pk pending next w) (hinv : (hopInduction C).Inv pk pending next (withBit false w)) :
@@ -115,9 +114,9 @@ theorem rightRun_evalR (answers : Answers) (w : StagedRun.World C) {i : C.Party}
   simp only [evalR, rightRun_bind, rightRun_get, pure_bind]
   split <;> simp_all [rightRun_map]
 
-/-- **One share on the two sides.** From `SharedAt`, one simulator state and one log, a share that the
-query in work can give returns the same share on the two sides, and `Inner` and the invariant of the pending-query induction
-hold under the next log. -/
+/-- From `SharedAt`, one simulator state and one log, a share that the query in work can give
+returns the same share on the two sides. `Inner` and the invariant of the pending-query induction
+hold under the next log, where the entry `innerCuts.shareEntry` gives the invariant. -/
 theorem share_coupled (hsim : SimulatorContract (hopInduction C)) {answers : Answers} {pk : PublicKeyA}
     {pending : Pending C} {s : LeftWorld C} {w : StagedRun.World C} (hshared : SharedAt answers pk s w)
     (hin : Inner answers pk pending w.r.log w) (hinv : (hopInduction C).Inv pk pending w.r.log (withBit false w))

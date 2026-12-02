@@ -65,7 +65,7 @@ theorem romRun_idealOver_row {α : Type} (body : PublicParam → OracleComp (Dis
   rw [idealOver_eq, rowSource_init]
   simp only [bind_assoc, pure_bind, romRun_liftM_bind, sampleIdealKey_eq]
 
-/-- **The two sources on a covering cache.** -/
+/-- The two sources on a covering cache. -/
 theorem idealOver_eager_row {c₀ : Cache} (hc₀ : Covers c₀) {α : Type}
     (body : PublicParam → OracleComp (DistinguisherSpec C) α) :
     Prod.fst <$> romRun (idealOver eagerSource body) c₀ =ᵈ Prod.fst <$> romRun (idealOver rowSource body) c₀ := by
@@ -85,8 +85,8 @@ theorem idealOver_eager_row {c₀ : Cache} (hc₀ : Covers c₀) {α : Type}
   exact EvalDistEq.bind_right _ fun starts => EvalDistEq.bind_right _ fun seeds => EvalDistEq.bind_right _ fun rows =>
     EvalDistEq.bind_right _ fun rest => (hstep starts seeds rows rest).symm
 
-/-- **The two sources of the key hop.** The ideal experiment of each body has one law over the
-source of the threshold-PRF experiment and over the row source. -/
+/-- The ideal experiment of each body has one law over the source of the threshold-PRF experiment
+and over the row source. -/
 theorem idealOver_lazy_row {α : Type} (body : PublicParam → OracleComp (DistinguisherSpec C) α) :
     runIn (randomOracleModel HashSpec) (idealOver lazySource body) =ᵈ
       runIn (randomOracleModel HashSpec) (idealOver rowSource body) := by
@@ -100,7 +100,7 @@ end ThresholdLeanXmss.Reduction.KeyHopProof
 
 namespace ThresholdLeanXmss.Reduction
 
-/-- **The key hop.** -/
+/-- The key hop. -/
 theorem keyHop (C : Committee) : KeyHop C :=
   ⟨fun _ p => (KeyHopProof.idealOver_lazy_row _).prEvent_eq p, fun _ _ => (KeyHopProof.idealOver_lazy_row _).prEvent_eq _⟩
 

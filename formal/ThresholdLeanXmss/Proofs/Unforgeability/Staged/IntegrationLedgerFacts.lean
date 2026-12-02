@@ -33,7 +33,7 @@ open DeterministicSigning (Resolves cache_le_of_run resolves_of_run)
 
 /-! ## The new inputs of a search -/
 
-/-- **A search of the first accepted trial adds only the inputs of tested trials.**
+/-- A search of the first accepted trial adds only the inputs of tested trials.
 
 Each added input is the input of a trial that the search selects, or of a trial whose test gives
 nothing in the final cache. -/
@@ -96,7 +96,7 @@ theorem trial_decode_none {c : QueryCache HashSpec} {p : PublicParameter} {e : X
   | none => rfl
   | some enc => rw [hdecode, Option.map_some] at hcode; cases hcode
 
-/-- **A search adds no encoding input but the inputs of its tested trials.**
+/-- A search adds no encoding input but the inputs of its tested trials.
 
 An added encoding input is a trial of the message at the leaf index of the search. The search
 selects it, or its digest does not decode. -/
@@ -138,7 +138,7 @@ theorem search_new (p : PublicParameter) (st : StateA) (e : Xmss.LeafIndex) (m :
 
 /-! ## The entry of one binding -/
 
-/-- **The entry of a search has the facts of a ledger.** -/
+/-- The entry of a search has the facts of a ledger. -/
 theorem searchedEntry_facts (v : View) (st : StateA) (e : Xmss.LeafIndex) (m : Xmss.Message)
     (hP : st.key.publicParam = ofParam v.secretKey.parameter) (pre : QueryCache HashSpec)
     (x : Option Found × QueryCache HashSpec)
@@ -212,7 +212,7 @@ theorem LedgerFacts.append {secretKey : SecretKey} {bs bs' : SigningCacheTrace}
     h'.cached entry hentry, h.valid entry hentry, h'.valid entry hentry,
     h.preserves entry hentry, h'.preserves entry hentry]
 
-/-- **A request of the instrumented signer writes no entry, or the entry of its search.** -/
+/-- A request of the instrumented signer writes no entry, or the entry of its search. -/
 theorem ledgerRequest_entry {v : View} {st : StateE} {q : RequestA} {c : QueryCache HashSpec}
     {x : ((Option AnswerA × StateE) × SigningCacheTrace) × QueryCache HashSpec}
     (hx : x ∈ support ((ledgerRequest v st q).run c)) :
@@ -236,7 +236,7 @@ theorem ledgerRequest_entry {v : View} {st : StateE} {q : RequestA} {c : QueryCa
     obtain ⟨y, -, rfl⟩ := hx
     exact Or.inl rfl
 
-/-- **A request of the instrumented signer keeps the facts of the ledger**, at a source state. -/
+/-- A request of the instrumented signer keeps the facts of the ledger, at a source state. -/
 theorem LedgerFacts.request {v : View} {pk : PublicKeyA} {initial st : StateE}
     {c : QueryCache HashSpec} {l : SLog} {bs : SigningCacheTrace}
     (hsource : SourceAt v pk initial st c l) (h : LedgerFacts v.secretKey bs) (q : RequestA)
@@ -252,7 +252,7 @@ theorem LedgerFacts.request {v : View} {pk : PublicKeyA} {initial st : StateE}
   · rw [hentry]
     exact h.append (searchedEntry_facts v st.toStateA e m hP c y hy)
 
-/-- **Each prefix of an instrumented run keeps the facts of the ledger**, with the invariant of
+/-- Each prefix of an instrumented run keeps the facts of the ledger, with the invariant of
 the ledger. -/
 theorem LedgerFacts.run {v : View} {pk : PublicKeyA} {initial : StateE}
     (hv : v ∈ support trajectoryProgrammedGlobalChainKeygen) {α : Type}
@@ -285,7 +285,7 @@ theorem LedgerFacts.run {v : View} {pk : PublicKeyA} {initial : StateE}
         obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hpair
         exact ih _ _ _ (h.request hv q x hx) (hf.request h.1 q x hx) z hz
 
-/-- **The ledger of each instrumented prepared run has the facts of a ledger**. -/
+/-- The ledger of each instrumented prepared run has the facts of a ledger. -/
 theorem ledgerSelectionFacts (j : StartLaw) : LedgerSelectionFacts j := by
   intro hj a z hz
   simp only [ledgerPreparedRun, mem_support_bind_iff, support_pure,

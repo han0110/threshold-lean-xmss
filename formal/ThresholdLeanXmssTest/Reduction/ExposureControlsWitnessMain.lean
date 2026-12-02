@@ -5,13 +5,10 @@ public import ThresholdLeanXmssTest.Reduction.ExposureControlsWitness
 /-!
 # The two-release witness of the two-leaf control
 
-From the actual staged initialization, the program `releaseAt` releases a share at leaf 0 and then at leaf 1 of
-one bottom tree, in the random-oracle model.
-
-- `start_ready`: the staged key generation under `good` and the simulator draw `simStart` give a ready world.
-- `twoRelease`: the request-level witness, both entries share-bearing.
-- `twoLeafZero_witness`, `twoLeafOne_witness`, `twoLeafAdversary_witness`: reachable traces of the three prefix
-  adversaries with both releases.
+There is a supported staged initialization from which two calls of `releaseAt`, one after the
+other, release a share at leaf 0 and at leaf 1 of the same bottom tree.
+The runs are in the random-oracle model, and each of the three prefix adversaries has a reachable
+trace with both releases.
 -/
 
 @[expose] public section
@@ -43,7 +40,8 @@ theorem termSeed_injective : Function.Injective termSeed := by
   unfold Function.Injective termSeed
   decide +kernel
 
-/-- The simulator state with the distinct seeds `termSeed`, a supported draw of `(simulator C₂).init`. -/
+/-- The simulator state with the distinct seeds `termSeed`, a supported draw of `(simulator
+C₂).init`. -/
 def simStart : SimulatorState C₂ := ⟨⟨fun T => Tsig.lanes4 (termSeed T), fun _ => Tsig.lanes4 0⟩, fun _ => none, [], []⟩
 
 theorem simStart_mem : simStart ∈ support (simulator C₂).init := by
@@ -52,8 +50,8 @@ theorem simStart_mem : simStart ∈ support (simulator C₂).init := by
   refine (mem_support_bind_iff _ _ _).2 ⟨fun _ => 0, mem_support_uniformSample _, ?_⟩
   exact (mem_support_pure_iff _ _).2 rfl
 
-/-- **The start.** The actual staged key generation under `good` and the draw `simStart` give a world that is
-ready at each leaf index. -/
+/-- The actual staged key generation under `good` and the simulator draw `simStart` give a world
+that is ready at each leaf index. -/
 theorem start_ready : ∃ (keys : PublicKeyA × LeanXmssStaged.StateA) (c₀ : HashSpec.QueryCache),
     (keys, c₀) ∈ support ((simulateQ HashSpec.romImpl schemeA.keyGen).run ∅) ∧
       ∀ e, Ready keys.1 e ⟨RState.init simStart, keys.2, [], c₀⟩ := by
@@ -104,10 +102,10 @@ theorem two_good : ∃ (keys : PublicKeyA × LeanXmssStaged.StateA) (c₀ : Hash
   exact ⟨keys, c₀, y₁, y₂, hrom, (hready 0).agrees, hy₁, hw₁.agrees, hy₂, hr₁, (o₂ 0 m₀ (by decide)).2 hr₁,
     (release_one _ _ _ hw₁ y₂ hy₂).1⟩
 
-/-- **The two-release witness, request level.** From the actual staged initialization, the first `releaseAt` of
-the two-leaf program releases a share at leaf 0. From a state that it reached, the second `releaseAt` releases a
-share at leaf 1 of the same bottom tree and keeps the first entry. Both runs are supported in the random-oracle
-model. -/
+/-- There is a supported staged initialization, a simulator start and a supported run of the first
+`releaseAt` that releases a share at leaf 0. A supported run of the second `releaseAt` from its last
+state releases a share at leaf 1 of the same bottom tree and keeps the first entry. The runs are in
+the random-oracle model. -/
 theorem twoRelease :
     ∃ (keys : PublicKeyA × LeanXmssStaged.StateA) (c₀ : HashSpec.QueryCache) (sim : SimulatorState C₂)
       (y₁ y₂ : Option (Vector (Option Digest) V) × StagedRun.World C₂),
@@ -146,8 +144,8 @@ def releasesThen (cont : OracleComp (AdversarySpec C₂) Tsig.Forgery) : Tsig.Ad
     let _ ← releaseAt i₀ j₀ J₀ 1 m₀
     cont⟩
 
-/-- The two releases, then a continuation that keeps each share-bearing entry, give a reachable trace with both
-entries. -/
+/-- The two releases, then a continuation that keeps each share-bearing entry, give a reachable
+trace with both entries. -/
 theorem witness_cont (cont : OracleComp (AdversarySpec C₂) Tsig.Forgery)
     (hcont : ∀ pk w z e, z ∈ support (runW (simulateQ (ownR (C := C₂) + operatorR (C := C₂) pk) cont) w) →
       ReleasedIn w.r.operatorLog i₀ e m₀ → ReleasedIn z.2.r.operatorLog i₀ e m₀) :
@@ -183,7 +181,7 @@ theorem corrupt_keeps (pk : PublicKeyA) (k : C₂.Party) (w : StagedRun.World C�
     · exact ExposureControls.answerR_corrupt_log pk k hy
   exact (ExposureControls.releasedIn_append _ _ _ _ _).2 (.inl (hol ▸ h))
 
-/-- **Prefix check 0 on a supported trace.** -/
+/-- The adversary of prefix check 0 has a reachable trace with both releases. -/
 theorem twoLeafZero_witness (forgery : Tsig.Forgery) :
     ∃ trace : StagedTrace C₂, Reachable (ExposureControls.twoLeafZero i₀ j₀ J₀ 0 1 m₀ m₀ forgery) trace ∧
       ReleasedIn trace.state.operatorLog i₀ 0 m₀ ∧ ReleasedIn trace.state.operatorLog i₀ 1 m₀ :=
@@ -192,7 +190,7 @@ theorem twoLeafZero_witness (forgery : Tsig.Forgery) :
     subst hz
     exact h
 
-/-- **Prefix check 1 on a supported trace.** -/
+/-- The adversary of prefix check 1 has a reachable trace with both releases. -/
 theorem twoLeafOne_witness (k : C₂.Party) (forgery : Tsig.Forgery) :
     ∃ trace : StagedTrace C₂, Reachable (ExposureControls.twoLeafOne i₀ j₀ k J₀ 0 1 m₀ m₀ forgery) trace ∧
       ReleasedIn trace.state.operatorLog i₀ 0 m₀ ∧ ReleasedIn trace.state.operatorLog i₀ 1 m₀ :=
@@ -203,7 +201,8 @@ theorem twoLeafOne_witness (k : C₂.Party) (forgery : Tsig.Forgery) :
     subst hz
     exact corrupt_keeps pk k w y hy e h
 
-/-- **Prefix check 2 and the frozen control on a supported trace.** -/
+/-- The adversary of prefix check 2 and of `TwoLeafControl` has a reachable trace with both
+releases. -/
 theorem twoLeafAdversary_witness (k : C₂.Party) (forgery : Tsig.Forgery) :
     ∃ trace : StagedTrace C₂, Reachable (twoLeafAdversary i₀ j₀ k J₀ 0 1 m₀ m₀ forgery) trace ∧
       ReleasedIn trace.state.operatorLog i₀ 0 m₀ ∧ ReleasedIn trace.state.operatorLog i₀ 1 m₀ :=

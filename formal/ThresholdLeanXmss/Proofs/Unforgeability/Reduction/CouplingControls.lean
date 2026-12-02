@@ -7,9 +7,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.CouplingRelation
 
 After the alternative opening, `operatorR` refuses and logs each query, and `ownR` goes on.
 
-- After the flag, one query makes no staged request and keeps the alternative opening (`FlagKeepsWin`).
-- The flag does not keep the forgery of the threshold adversary, the log of the operators, the coins,
-  the hash calls, the table of the simulator and the cache of the random oracle.
+- After the flag, one query makes no staged request and keeps the alternative opening.
+- The flag does not keep the forgery of the threshold adversary, the log of the operators, the
+  coins, the hash calls, the table of the simulator and the cache of the random oracle.
 
 Each control is a statement on the fixed programs, for one adversary or for each adversary.
 -/
@@ -34,17 +34,17 @@ variable {C : Committee}
 
 /-! ## What the flag keeps -/
 
-/-- After the alternative opening, a query to the operators is refused and logged, with no other step.
-This is `FlagKeepsWin C` for the queries to the operators. -/
+/-- After the alternative opening, a query to the operators is refused and logged, with no other
+step. This is `FlagKeepsWin C` for the queries to the operators. -/
 theorem operatorR_after_stop (pk : PublicKeyA) (request : Tsig.Request C) (st : RState C)
     (h : st.alternative.isSome = true) :
     (operatorR pk request).run st =
       pure (refused request, { st with operatorLog := st.operatorLog ++ [⟨request, refused request⟩] }) := by
   simp [operatorR, h]
 
-/-- **What the flag keeps, for one query.** After the alternative opening, one query of the adversary
-makes no request to the staged signer and does not change the alternative opening. The win at a
-reachable stop is `shadowWins`, with `alternativeWins` and `admissibleInvariant`. -/
+/-- After the alternative opening, one query of the adversary makes no request to the staged signer
+and does not change the alternative opening. The win at a reachable stop is `shadowWins`, with
+`alternativeWins` and `admissibleInvariant`. -/
 def FlagKeepsWin (C : Committee) : Prop :=
   ∀ (pk : PublicKeyA) (t : (AdversarySpec C).Domain) (st : RState C), st.alternative.isSome = true →
     IsQueryBoundP (((ownR (C := C) + operatorR (C := C) pk) t).run st)
@@ -66,7 +66,7 @@ def doubleSign (leafIndex : LeafIndex) (message : Message) (forgery : SufCma.For
     let _ ← (liftM (StagedSpec.query (.inr (.sign leafIndex message))) : OracleComp StagedSpec _)
     pure forgery⟩
 
-/-- **The control of the rule of use.** Two `sign` requests at one leaf index never win, for each
+/-- As a control of the rule of use, two `sign` requests at one leaf index never win, for each
 forgery and for each pair of answers. So a reduction with a second `sign` loses the staged game,
 and only `AdmissibleInvariant C` sees it. -/
 def DoubleSignLoses : Prop :=
@@ -103,8 +103,9 @@ def twoLeafAdversary (i j k : C.Party) (J : C.Quorum) (e₁ e₂ : LeafIndex) (m
     let _ ← askOperator (.corrupt k)
     pure forgery⟩
 
-/-- **The control of the sweep.** With `t = 2`, after one release at each of two leaf indices, the
-corruption of another operator makes one `sign` at each of the two. The second corruption makes none. -/
+/-- As a control of the sweep, take `t = 2` and one release at each of two leaf indices. Then the
+corruption of another operator makes one `sign` at each of the two. The second corruption makes
+none. -/
 def TwoLeafControl (C : Committee) : Prop :=
   C.t = 2 → ∀ (i j k : C.Party) (J : C.Quorum) (e₁ e₂ : LeafIndex) (m₁ m₂ : Message) (forgery : Tsig.Forgery),
     k ≠ i → e₁ ≠ e₂ →
@@ -119,7 +120,7 @@ def TwoLeafControl (C : Committee) : Prop :=
 
 /-! ## Control 4: no `sign` with no release -/
 
-/-- **A `sign` needs a release.** A kept `sign` at a leaf index has a successful `find` and an
+/-- A `sign` needs a release. A kept `sign` at a leaf index has a successful `find` and an
 operator in `released` there. So a round 1, a failed round 2 and a corruption alone leave `signs`
 empty, also if they expose the randomizer point. -/
 def SignNeedsRelease (C : Committee) : Prop :=

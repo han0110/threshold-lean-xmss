@@ -48,9 +48,9 @@ def signRound2 (keys : Keys C) (i : C.Party) (J : C.Quorum) (c : Digest) (e : UI
     else pure none
   return some values
 
-/-- The signature of every honest quorum.
+/-- The result of every honest quorum, which can be no signature.
 
-It is the leanXMSS signature of EthLib under `thresholdPrf`. -/
+It is the result of the single-signer signing under `thresholdPrf`. -/
 def honestSignature (dealer : Dealer C) (leafIndex : LeafIndex) (message : Message) : m (Option Signature) := do
   let some tree ← bottomTree hash dealer.publicParam dealer.seeds dealer.top (treeOf leafIndex) | return none
   let some (randomizer, chainValues) ← otsSign hash.lanes dealer.publicParam

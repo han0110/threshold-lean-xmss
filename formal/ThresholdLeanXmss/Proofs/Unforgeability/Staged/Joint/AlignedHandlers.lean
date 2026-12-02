@@ -36,7 +36,7 @@ theorem rightPublicKey_withSeeds_setCache (r : RightStart) (seeds : SeedTable) (
     rightPublicKey (r.withSeeds seeds) { s with causal := s.causal.setCache cache } =
       rightPublicKey r s := rfl
 
-/-- **The start contract holds.** -/
+/-- The start contract holds. -/
 theorem startCouples (r : RightStart) (seeds : SeedTable)
     (chain : GlobalChainValueIndex → Digest) : StartCouples r seeds chain := by
   refine relTriple_post_mono (initial_aligned r seeds chain) ?_
@@ -52,7 +52,7 @@ theorem startCouples (r : RightStart) (seeds : SeedTable)
 
 /-! ## The own hash call that names a seed -/
 
-/-- **The step contract of an own hash call at a base input holds.** -/
+/-- The step contract of an own hash call at a base input holds. -/
 theorem stepCouples_baseHash (r : RightStart) (seeds : SeedTable)
     (chain : GlobalChainValueIndex → Digest) (x : HashSig.HashInput)
     (hbase : (baseParts x).isSome) : StepCouples r seeds chain (.inl (.inr x)) := by
@@ -74,7 +74,7 @@ theorem stepCouples_baseHash (r : RightStart) (seeds : SeedTable)
   · intro i v hmem
     rcases hc2 with hc2 | hc2 <;> rw [hc2] at hmem <;> simp at hmem
 
-/-- **The step contract of an own hash call at a commitment input holds.** -/
+/-- The step contract of an own hash call at a commitment input holds. -/
 theorem stepCouples_commitmentHash (r : RightStart) (seeds : SeedTable)
     (chain : GlobalChainValueIndex → Digest) (x : HashSig.HashInput)
     (hcommitment : (commitmentParts x).isSome) : StepCouples r seeds chain (.inl (.inr x)) := by
@@ -106,7 +106,7 @@ theorem globalFirstLaneOracleExecution_coin (view : View)
   rw [globalFirstLaneOracleExecution.eq_1, map_eq_bind_pure_comp]
   rfl
 
-/-- **The step contract of a coin holds.** -/
+/-- The step contract of a coin holds. -/
 theorem stepCouples_coin (r : RightStart) (seeds : SeedTable)
     (chain : GlobalChainValueIndex → Digest) (n : ℕ) :
     StepCouples r seeds chain (.inl (.inl n)) := by
@@ -135,7 +135,7 @@ theorem stepCouples_coin (r : RightStart) (seeds : SeedTable)
 
 /-! ## The own hash call that names no seed -/
 
-/-- **The step contract of an own hash call at an input that names no seed holds.** -/
+/-- The step contract of an own hash call at an input that names no seed holds. -/
 theorem stepCouples_plainHash (r : RightStart) (seeds : SeedTable)
     (chain : GlobalChainValueIndex → Digest) (x : HashSig.HashInput)
     (hc : commitmentParts x = none) (hb : baseParts x = none) :

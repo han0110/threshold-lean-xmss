@@ -5,10 +5,11 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.SplitBase
 /-!
 # The birthday bound of the term seeds
 
-`seedCollision` proves `SeedCollision C`. The cause `collision` is fixed at the start and stays, so
-its probability is the probability that two of the `M` uniform term seeds are equal.
+`seedCollision` proves `SeedCollision C`. The cause `collision` is fixed at the start and stays.
 
-The helper lemmas are in the namespace `Charge`. A ported lemma keeps the name of its source.
+So its probability is the probability that two of the `M` uniform term seeds are equal.
+
+The helper lemmas are in the namespace `Charge`.
 -/
 
 @[expose] public section
@@ -57,7 +58,8 @@ theorem card_bitVec : (Fintype.card (BitVec 256) : ℝ≥0∞) = 2 ^ 256 := by
   simp
   norm_num
 
--- Source: `probEvent_bind_le_of_ite` of `ThresholdLeanXmssDkg/Proofs/Tprf.lean`, with no change.
+/-- If `f a` never gives `q` when `p a` fails, then `mx >>= f` gives `q` at most as often as `mx`
+gives `p`. -/
 theorem probEvent_bind_le_of_ite {α β : Type} (mx : ProbComp α) (f : α → ProbComp β) (p : α → Prop)
     (q : β → Prop) (h : ∀ a, ¬p a → Pr{let z ← f a}[q z] = 0) : Pr{let z ← mx >>= f}[q z] ≤ Pr{let z ← mx}[p z] := by
   classical
@@ -67,8 +69,8 @@ theorem probEvent_bind_le_of_ite {α β : Type} (mx : ProbComp α) (f : α → P
   · rw [ite_eq_left ha]; exact mul_le_of_le_one_right' (prEvent_le_one _)
   · rw [ite_eq_right ha, h a ha, mul_zero]
 
--- Source: `probEvent_update_le` of `ThresholdLeanXmssDkg/Proofs/Tprf.lean`, with the values in
--- `BitVec 256` in the place of `HashOutput`.
+/-- An event that holds for at most one value at the entry `d` of each table has probability at most
+`2^-256` under a uniform table. -/
 theorem probEvent_update_le {Ω : Type} [Fintype Ω] [DecidableEq Ω] [SampleableType (Ω → BitVec 256)]
     (E : (Ω → BitVec 256) → Prop) (d : Ω)
     (h : ∀ g x y, E (Function.update g d x) → E (Function.update g d y) → x = y) :
@@ -90,8 +92,6 @@ theorem probEvent_update_le {Ω : Type} [Fintype Ω] [DecidableEq Ω] [Sampleabl
       ≤ ((2 : ℝ≥0∞) ^ 256)⁻¹ * 1 := by gcongr; exact_mod_cast hcard
     _ = _ := mul_one _
 
--- Source: `probEvent_not_injective` of `ThresholdLeanXmssDkg/Proofs/Tprf.lean`, with the values
--- in `BitVec 256` in the place of `HashOutput`.
 /-- A uniform table has a collision with probability at most `C(|Ω|, 2) / 2 ^ 256`. -/
 theorem probEvent_not_injective {Ω : Type} [Fintype Ω] [DecidableEq Ω] [SampleableType (Ω → BitVec 256)] :
     Pr{let g ← $ᵗ (Ω → BitVec 256)}[¬Function.Injective g] ≤
@@ -193,7 +193,7 @@ theorem prob_seeds_not_injective :
 
 end Charge
 
-/-- **The birthday bound** for two terms with one seed. -/
+/-- The birthday bound for two terms with one seed. -/
 theorem seedCollision (C : Committee) : SeedCollision C := by
   intro α distinguisher
   rw [Charge.eagerWorld_run_eq]

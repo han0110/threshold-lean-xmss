@@ -7,9 +7,10 @@ public import EthLib.Cryptography.Proofs.Hash.Keccak.QueryBound
 /-!
 # The padded blocks of the threshold algorithms
 
-Each call of `H` on `k` lanes is charged at most `hashBlocks k`, and each call of the PRF of a term
-and of a mask at most one block. Then each algorithm of the threshold signing is charged a sum of
-blocks, with `M` the count of the terms, `n` the count of the operators, `L = 2^16` and `Z = 2^32`.
+Each call of `H` on `k` lanes is charged at most `hashBlocks k`. Each call of the PRF of a term and
+of a mask is charged at most one block. Then each algorithm of the threshold signing is charged a
+sum of blocks. `M` is the count of the terms, `n` the count of the operators, `L = 2^16` and
+`Z = 2^32`.
 
 | Algorithm | Blocks |
 | --- | --- |
@@ -23,7 +24,7 @@ blocks, with `M` the count of the terms, `n` the count of the operators, `L = 2^
 | `signRound2` | `Z + 2 + 58 (M + n)` |
 | `honestSignature` | `L (175 M + 202) + 118 M + 2 Z + 443` |
 
-The walk follows `Proofs/Unforgeability/Reduction/DistinguisherBudgetWalk.lean`, with the charged loops of EthLib
+The walk follows `DistinguisherBudgetWalk.lean`, with the charged loops of EthLib
 `Xmss/QueryBound.lean`. Each chain walk of a signature is charged three steps, not the sum `106`
 of the codeword.
 -/

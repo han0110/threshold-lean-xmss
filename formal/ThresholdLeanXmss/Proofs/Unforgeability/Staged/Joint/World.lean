@@ -11,7 +11,7 @@ The joint world is `World (GlobalChainValueIndex ⊕ SI)`.
 
 Its hidden table has the chain values on the left and the seeds on the right.
 
-Each present world embeds in it by a change of the index.
+The world of the first lane and the seed world embed in it by a change of the index.
 -/
 
 @[expose] public section
@@ -50,10 +50,8 @@ def ObservedAction.reindex (f : I → J) : ObservedAction I → ObservedAction J
   | .chain (.probe index target) => .chain (.probe (f index) target)
   | .chain (.reveal index value) => .chain (.reveal (f index) value)
 
-/-- **A present world is a projection of the joint world.**
-
-A moved program runs on a table as the program runs on the projected table, with each action moved.
--/
+/-- Reindexing along a map `f` of the indices runs the original program on `table ∘ f` and maps
+each observed action along `f`. -/
 theorem run_reindex {α : Type} (f : I → J) (table : J → Digest)
     (computation : OracleComp (World I) α) :
     (simulateQ (eagerTraceImpl table) (reindex f computation)).run =
@@ -132,7 +130,7 @@ theorem run_liftChain {α : Type} (chain : GlobalChainValueIndex → Digest) (se
         (simulateQ (eagerTraceImpl chain) computation).run :=
   run_reindex Sum.inl (jointTable chain seeds) computation
 
-/-- **The uniform joint table is a uniform chain table and a uniform seed table.** -/
+/-- The uniform joint table is a uniform chain table and a uniform seed table. -/
 def JointTableSplits : Prop :=
   RelTriple (RevealProbeOracleSimulation.eagerTableSample (Index := JointIndex))
     (do let chain ← independentGlobalChainValueTable
@@ -173,7 +171,7 @@ theorem jointTableSplits : JointTableSplits := by
 /-- The public start with the seeds of a table. -/
 def RightStart.withSeeds (r : RightStart) (seeds : SeedTable) : RightStart := { r with seeds }
 
-/-- **The law of the joint public start**, the public start of the first lane with no draw of seeds.
+/-- The law of the joint public start, the public start of the first lane with no draw of seeds.
 
 It is `rightStartLaw` with a zero seed field, which no program of the joint world reads. -/
 noncomputable def jointStartLaw : ProbComp RightStart := do
@@ -188,7 +186,7 @@ noncomputable def jointStartLaw : ProbComp RightStart := do
     CoupledGlobalChainKeygenView).toProgrammedView parameter, edgeHigh, fun _ => 0, topWords,
     commitmentWords⟩
 
-/-- **The public start of the first lane is the joint public start and independent seeds.** -/
+/-- The public start of the first lane is the joint public start and independent seeds. -/
 theorem rightStartLaw_eq_jointStartLaw :
     RelTriple rightStartLaw
       (do let r ← jointStartLaw
@@ -209,7 +207,7 @@ theorem rightStartLaw_eq_jointStartLaw :
   cases h
   exact relTriple_bind_bind_swap_eqRel
 
-/-- **The joint start projects to the start of the first lane.** -/
+/-- The joint start projects to the start of the first lane. -/
 theorem jointStart_projects_firstLane (hsplit : JointTableSplits) :
     RelTriple
       (do let r ← rightStartLaw
@@ -272,7 +270,7 @@ theorem jointStart_projects_firstLane (hsplit : JointTableSplits) :
 
 /-! ## The bound of the joint world -/
 
-/-- **The enforced trace of a program of the joint world has a hit with at most `fuel / 2^128`.** -/
+/-- The enforced trace of a program of the joint world has a hit with at most `fuel / 2^128`. -/
 theorem jointEnforcedHit_probability_le {α : Type} (fuel : ℕ)
     (computation : OracleComp JointWorld α) :
     Pr{let y ← FirstLaneOracleSimulation.eagerExperiment computation}[

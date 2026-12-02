@@ -5,8 +5,8 @@ public import ThresholdLeanXmssTest.Reduction.ExposureControlsWalk
 /-!
 # The corruption and the queries to the operators for the two-leaf control
 
-- `corrupt_walk` is an accepted corruption. Its sweep reads each exposed point of `points`, so each
-  leaf with a `Good` point gets a kept signature, with its `sign` request in the log.
+- `corrupt_walk` is an accepted corruption. Its sweep reads each exposed point of `points`.
+  So each leaf with a `Good` point gets a kept signature, with its `sign` request in the log.
 - `op_round1` and `op_round2` are the queries of the releases, with their entries in the log of the
   operators. Only a round 2 with a share counts for `ReleasedIn`.
 - `signedLeaves_perm` gives the `sign` requests of a reachable trace from the kept finds.
@@ -34,8 +34,8 @@ attribute [local irreducible] MonadAttach.support
 
 /-! ## The sweep of an accepted corruption -/
 
-/-- The state of `R` in a sweep from the state `st₀`: `fixedPart` stays, each kept signature has its
-`sign` request in the log, and each leaf in `E` has a kept signature. -/
+/-- The state of `R` in a sweep from the state `st₀`. `fixedPart` stays, each kept signature has its
+`sign` request in the log, and each leaf in `E` has a kept `sign` result, which can be `none`. -/
 def Sweep (st₀ : RState C) (E : LeafIndex → Prop) (w : StagedRun.World C) : Prop :=
   fixedPart w.r = fixedPart st₀ ∧ (∀ e, (w.r.signs e).isSome → e ∈ signedLeaves w.log) ∧
     ∀ e, E e → (w.r.signs e).isSome
@@ -89,7 +89,7 @@ theorem sweep_mono {st₀ : RState C} {E E' : LeafIndex → Prop} {w : StagedRun
     (hE : ∀ e, E' e → E e) : Sweep st₀ E' w :=
   ⟨h.1, h.2.1, fun e he => h.2.2 e (hE e he)⟩
 
-/-- **The sweep.** It reads each point of the list, so each `Good` point of the list adds its leaf. -/
+/-- The sweep reads each point of the list, so each `Good` point of the list adds its leaf. -/
 theorem sweep_forM (st₀ : RState C) (log : Log C) :
     ∀ (ps : List Point) (s : SimulatorState C) (E : LeafIndex → Prop),
       Triple (Sweep st₀ E) (simulateQ (simulatorOracle log) ((ps.forM sweepStep).run s))
@@ -121,9 +121,9 @@ theorem sweep_forM (st₀ : RState C) (log : Log C) :
           · exact .inl (.inr hg)
           · exact .inr ⟨x', hx', hg⟩
 
-/-- **An accepted corruption of `k`**, after at most `k` corrupt operators, with `t = 2`. It returns
-keys, the corrupt set becomes `{k}`, and each leaf with a `Good` point in `points` under the new log
-gets a kept signature. -/
+/-- Take `t = 2` and a state with `Sweep`. If the corrupt set is empty or `{k}`, a corruption of `k`
+returns its keys and leaves the corrupt set `{k}`. Each leaf with a `Good` point in `points` under
+the new log has a kept `sign` result, which can be `none`. -/
 theorem corrupt_walk (ht : C.t = 2) (pk : PublicKeyA) {k : C.Party} {w : StagedRun.World C}
     (hc : w.r.log.corrupt ⊆ {k}) {E : LeafIndex → Prop} (hw : Sweep w.r E w)
     {z : Option (Tsig.Keys C) × StagedRun.World C} (hz : z ∈ support (runW (answerR pk (.corrupt k)) w)) :
@@ -293,8 +293,8 @@ theorem mem_signedLeaves {log : StagedLog} {e : LeafIndex} (h : e ∈ signedLeav
   rcases hr : entry.1 with _ | _ | _ | ⟨e', m⟩ <;> rw [hr] at hs <;> simp [signedLeaf] at hs
   exact ⟨entry, hentry, m, hs ▸ hr⟩
 
-/-- The leaves of the `sign` requests on a reachable trace are two given leaves, if each kept find is
-at one of them and both have a `sign` request. -/
+/-- The leaves of the `sign` requests on a reachable trace are two given leaves, if each kept find
+is at one of them and both have a `sign` request. -/
 theorem signedLeaves_perm {A : Tsig.Adversary HashSpec C} {trace : StagedTrace C} (h : Reachable A trace)
     {e₁ e₂ : LeafIndex} (he : e₁ ≠ e₂) (hfi : FindsIn (fun e => e = e₁ ∨ e = e₂) trace.state)
     (h₁ : e₁ ∈ signedLeaves trace.stagedLog) (h₂ : e₂ ∈ signedLeaves trace.stagedLog) :

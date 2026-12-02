@@ -8,7 +8,7 @@ public import VCVio.EvalDist.Monad.UniformTable
 /-!
 # The five hops of the simulation claim and the single charge
 
-Each hop is a named `Prop` on the stopped experiment of `Stopped.lean`. No hop has a proof.
+Each hop is a named `Prop` on the stopped experiment of `Stopped.lean`.
 `simulationClaim_of_hops` proves that the hops and the charge give `SimulationClaim`.
 
 | Hop | Claim | Lemma |
@@ -43,7 +43,8 @@ variable {C : Committee}
 
 /-! ## The stop is attached to the real experiment and removed from the ideal experiment -/
 
-/-- The real experiment gives `true` at most as often as the real world before the stop, plus the stop. -/
+/-- The real experiment gives `true` at most as often as the real world before the stop, plus the
+stop. -/
 def RealStopped (C : Committee) : Prop :=
   ∀ distinguisher : OracleComp (DistinguisherSpec C) Bool,
     Pr{let b ← runIn (randomOracleModel HashSpec) (realExperiment true distinguisher)}[b = true] ≤
@@ -58,7 +59,8 @@ def IdealStopped (C : Committee) : Prop :=
 
 /-! ## The layout of the tagged hash inputs -/
 
-/-- The fact on the bytes of a point that hop 2 and hop 5 use. `layout` of `LayoutProof.lean` proves it. -/
+/-- The fact on the bytes of a point that hop 2 and hop 5 use. `layout` of `LayoutProof.lean` proves
+it. -/
 structure Layout : Prop where
   encode_injective : Function.Injective Point.encode
 
@@ -123,22 +125,22 @@ theorem slotOf_mask (seeds : C.Term → Seed) (key : Seed) (x : Point) (message 
 
 /-! ## The five hops -/
 
-/-- **Hop 1.** The random oracle is two lazy tables, one for the tagged inputs and one for the rest.
+/-- Hop 1. The random oracle is two lazy tables, one for the tagged inputs and one for the rest.
 A malformed tagged input is in the tagged table. -/
 def SplitHop (C : Committee) : Prop := (realWorld C).AgreesBeforeStop (splitWorld C).world
 
-/-- **Hop 2.** With distinct seeds, each term slot is one byte string, so the lazy values of the
-slots are a table that is sampled at the start. -/
+/-- Hop 2. With distinct seeds, each term slot is one byte string. So the lazy values of the slots
+are a table that is sampled at the start. -/
 def EagerHop (C : Committee) : Prop := (splitWorld C).world.AgreesBeforeStop (eagerWorld C false).world
 
-/-- **Hop 3.** The table of the term slots with `f` sampled first has the law of the uniform table. -/
+/-- Hop 3. The table of the term slots with `f` sampled first has the law of the uniform table. -/
 def FiberHop (C : Committee) : Prop := (eagerWorld C false).world.AgreesBeforeStop (eagerWorld C true).world
 
-/-- **Hop 4.** The lazy completion gives the law of the table with `F = f`, while each point that
+/-- Hop 4. The lazy completion gives the law of the table with `F = f`, while each point that
 is not exposed has a term slot with no value. -/
 def LazyHop (C : Committee) : Prop := (eagerWorld C true).world.AgreesBeforeStop (lazyWorld C).world
 
-/-- **Hop 5.** The term slots of the lazy world are the entries of the table of the simulator at
+/-- Hop 5. The term slots of the lazy world are the entries of the table of the simulator at
 their bytes. -/
 def BytesHop (C : Committee) : Prop := (lazyWorld C).world.AgreesBeforeStop (idealWorld C)
 
@@ -149,8 +151,9 @@ def FiberSum (C : Committee) : Prop :=
   ∀ (f : Point → Digest) (u : C.Term × Point → HashOutput) (x : Point),
     termSum (fun T => lowHalf (fiberSlots f u (T, x))) = f x
 
-/-- **`f` first.** A uniform `f` and then `fiberSlots` have the joint law of a uniform table with its
-sums. The change of variables keeps each high half and each low half but the one of the first term. -/
+/-- `f` first. A uniform `f` and then `fiberSlots` have the joint law of a uniform table with its
+sums. The change of variables keeps each high half and each low half but the one of the first
+term. -/
 def FiberLaw (C : Committee) : Prop :=
   ∀ p : (Point → Digest) × (C.Term × Point → HashOutput) → Prop,
     Pr{let f ← $ᵗ (Point → BitVec 128); let u ← $ᵗ (C.Term × Point → HashOutput)}[
@@ -194,8 +197,8 @@ theorem not_mem_of_mem_L {J : C.Quorum} {i : C.Party} {T : C.Term} (h : T ∈ Ts
   simp only [Tsig.L, Finset.mem_filter, Finset.mem_univ, true_and] at h
   exact (Finset.mem_sdiff.mp (Finset.mem_of_min h)).2
 
-/-- **The invariant of the cache.** At a point that is not completed, a term has no value in the
-cache if it holds each corrupt operator and each operator with a share at the point. -/
+/-- The invariant of the cache, at each point that is not completed. A term has no value in the
+cache there if it holds each corrupt operator and each operator with a share at the point. -/
 def LazyState.Slack (st : LazyState C) (log : Log C) : Prop :=
   ∀ x ∉ st.completed, ∀ T : C.Term, Hidden log.corrupt T → (∀ ec, log.queried x ec ⊆ T.1) → st.cache (T, x) = none
 
@@ -219,7 +222,7 @@ def shadowRun {α : Type} (distinguisher : OracleComp (DistinguisherSpec C) α) 
   runIn (randomOracleModel HashSpec)
     ((eagerWorld C false).world.stoppedFrom distinguisher (eagerState false master f u, Log.empty))
 
-/-- **The shadow execution.** The eager world runs with each value of the seed of one term, and each
+/-- The shadow execution. The eager world runs with each value of the seed of one term, and each
 other start value is fixed. Over all values of that seed, the first hits of the term have a weight
 of at most `q`. No guess has a fixed conditional probability here. -/
 def FirstHitShadow (C : Committee) : Prop :=
@@ -229,7 +232,6 @@ def FirstHitShadow (C : Committee) : Prop :=
       ∑ seed : BitVec 256, Pr{let r ← shadowRun distinguisher (master.withSeed T seed) f u}[r.2 = some (.hit T)] ≤
         (q : ℝ≥0∞)
 
--- Source: `probEvent_resample` of `ThresholdLeanXmssDkg/Proofs/Tprf.lean`, with no change.
 /-- The resampling of one value of a uniform function. If the event has a weight of at most `c` over
 all values at `d`, then it has a probability of at most `c / card R`. -/
 theorem probEvent_resample {D R β : Type} [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [SampleableType R]
@@ -251,14 +253,14 @@ theorem probEvent_resample {D R β : Type} [Fintype D] [DecidableEq D] [Fintype 
   rw [← Finset.mul_sum, div_eq_mul_inv, mul_comm]
   exact mul_le_mul_left (h g) _
 
-/-- **The first hit of one term** costs at most `q / 2^256`. -/
+/-- The first hit of one term costs at most `q / 2^256`. -/
 def FirstHit (C : Committee) : Prop :=
   ∀ (q : ℕ) {α : Type} (distinguisher : OracleComp (DistinguisherSpec C) α),
     IsQueryBoundP distinguisher (IsDistinguisherHash C) q →
     ∀ T : C.Term, Pr{let r ← (eagerWorld C false).world.run distinguisher}[r.2 = some (.hit T)] ≤
       (q : ℝ≥0∞) / 2 ^ 256
 
-/-- **The birthday bound** for two terms with one seed. -/
+/-- The birthday bound for two terms with one seed. -/
 def SeedCollision (C : Committee) : Prop :=
   ∀ {α : Type} (distinguisher : OracleComp (DistinguisherSpec C) α),
     Pr{let r ← (eagerWorld C false).world.run distinguisher}[r.2 = some .collision] ≤
@@ -318,8 +320,8 @@ theorem simulates_of_stopped (hreal : RealStopped C) (hideal : IdealStopped C) (
   rw [hgood]
   exact add_le_add (hideal distinguisher) hstop
 
-/-- **The hops and the single charge give the simulation claim.** The stop is charged one time, in the eager
-world, because each world has the same probability of the stop. -/
+/-- The hops and the single charge give the simulation claim. The stop is charged one time, in the
+eager world, because each world has the same probability of the stop. -/
 theorem simulationClaim_of_hops (hreal : RealStopped C) (h1 : SplitHop C) (h2 : EagerHop C) (h3 : FiberHop C)
     (h4 : LazyHop C) (h5 : BytesHop C) (hideal : IdealStopped C) (hhit : FirstHit C)
     (hcollision : SeedCollision C) : SimulationClaim C := fun q distinguisher hq =>

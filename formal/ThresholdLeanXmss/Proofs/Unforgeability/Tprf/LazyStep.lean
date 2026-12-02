@@ -70,7 +70,8 @@ theorem lazyValue_spec (x : Point) (st : LazyState C) (r : Digest × LazyState C
   obtain ⟨h1, h2⟩ := readTable_spec _ _ r' hr'
   exact ⟨by rw [← h1], h2⟩
 
-/-- Each run of `m` from a state with `P` ends in a state with `P`, in the relation `R` to the start. -/
+/-- Each run of `m` from a state with `P` ends in a state with `P`, in the relation `R` to the
+start. -/
 def Keeps {σ α : Type} (P : σ → Prop) (R : σ → σ → Prop) (m : StateT σ RomComp α) : Prop :=
   ∀ s, P s → ∀ r ∈ support (m.run s), P r.2 ∧ R s r.2
 
@@ -183,8 +184,9 @@ theorem LazyState.Full.mono {st st' : LazyState C} {x : Point} (h : st.Full x)
   rw [hf _ _ h.2]
   simp only [hrow]
 
-/-- **The completion of `x`.** It changes the cache only at `x`, it keeps each value, and it puts `x` in
-`completed`. With a term of `x` with no value, the row of `x` is full after it. -/
+/-- The completion of `x` changes the cache only at `x`, it keeps each value, and it puts `x` in
+`completed`. If `x` is not in `completed` and a term of `x` has no value, the row of `x` is full
+after it. -/
 theorem complete_spec (x : Point) (st : LazyState C) (r : Unit × LazyState C)
     (hr : r ∈ support ((lazyComplete x).run st)) :
     r.2.master = st.master ∧ r.2.table = st.table ∧ r.2.points = st.points ∧
@@ -248,7 +250,7 @@ theorem complete_spec (x : Point) (st : LazyState C) (r : Unit × LazyState C)
       rw [hmap, foldl_xor _ value, lowHalf_programmed _ rest, digest_xor_cancel]
 
 open Classical in
-/-- **The sweep of a corruption.** It completes each point of `l` that is exposed. -/
+/-- The sweep of a corruption completes each point of `l` that is exposed. -/
 theorem sweep_spec (log : Log C) : ∀ (l : List Point) (st : LazyState C) (r : Unit × LazyState C),
     r ∈ support ((l.forM fun x => if log.Exposed x then lazyComplete x else pure ()).run st) →
     r.2.master = st.master ∧ r.2.table = st.table ∧ r.2.points = st.points ∧
@@ -317,7 +319,8 @@ theorem slotOf_some {seeds : C.Term → Seed} {input : HashInput} {slot : C.Term
     exact h'.choose_spec
   · cases h
 
-/-- A tagged read of the lazy world reads the lazy table of the term slots or the table of the other inputs. -/
+/-- A tagged read of the lazy world reads the lazy table of the term slots or the table of the other
+inputs. -/
 theorem read_spec (input : HashInput) (st : LazyState C) (r : HashOutput × LazyState C)
     (hr : r ∈ support (StateT.run (σ := LazyState C) ((lazyWorld C).read input) st)) :
     (slotOf st.master.seeds input = none ∧ r.2 = { st with table := r.2.table }) ∨
@@ -343,7 +346,8 @@ theorem read_mask_spec (key : Seed) (x : Point) (message : Message) (J : C.Quoru
   · rw [slotOf_mask] at hslot
     cases hslot
 
-/-- A mask of a share keeps each relation that holds for a change of the table of the other inputs. -/
+/-- A mask of a share keeps each relation that holds for a change of the table of the other
+inputs. -/
 theorem keeps_mask {P : LazyState C → Prop} {R : LazyState C → LazyState C → Prop}
     (h : ∀ s s' : LazyState C, s' = { s with table := s'.table } → P s → P s' ∧ R s s')
     (key : Seed) (x : Point) (message : Message) (J : C.Quorum) :

@@ -38,7 +38,7 @@ local notation "N" => ((2 ^ digestBits : ℕ) : ℝ≥0∞)
 def selected (bs : SigningCacheTrace) : Option Randomness :=
   (bs.head?.bind SigningCacheEntry.signature).map (·.randomness)
 
-/-- **The selected randomizer of a new binding has the law of the binding of the model**, as an
+/-- The selected randomizer of a new binding has the law of the binding of the model, as an
 upper bound for each value. -/
 theorem request_selected_le {v : View} {st : StateE} {q : RequestA} {e : Xmss.LeafIndex}
     {m : Xmss.Message} {c : QueryCache HashSpec} (hnew : newBinding st q = some (e, m))
@@ -76,7 +76,7 @@ theorem request_selected_le {v : View} {st : StateE} {q : RequestA} {e : Xmss.Le
   · refine prEvent_congr_of_support _ _ _ fun z _ => ?_
     cases z.1.result <;> simp
 
-/-- **A guarded new binding selects a partnered input with probability at most `Φ / 2^128`.** -/
+/-- A guarded new binding selects a partnered input with probability at most `Φ / 2^128`. -/
 theorem request_collision_le {v : View} {pk : PublicKeyA} {initial st : StateE}
     {c : QueryCache HashSpec} {l : SLog} (hs : SourceAt v pk initial st c l) {q : RequestA}
     {e : Xmss.LeafIndex} {m : Xmss.Message} (hnew : newBinding st q = some (e, m))
@@ -163,7 +163,7 @@ theorem ghost_request_expect (z : Input × View) (s : GhostState) (q : RequestA)
           s.2.1 ++ [Event.request q x.1.1.1], s.2.2) := by
   rw [ghostImpl_request, OracleComp.tsum_prEvent_map_mul]
 
-/-- **A request with no new binding keeps the projected state.** -/
+/-- A request with no new binding keeps the projected state. -/
 theorem proj_request_none {j : StartLaw} (hj : Starts j) {z : Input × View} (hz : z ∈ support j)
     {s : GhostState} (hs : GhostInv z s) {q : RequestA} (hnew : newBinding s.1.1.1 q = none)
     (x : ((Option AnswerA × StateE) × SigningCacheTrace) × QueryCache HashSpec)
@@ -179,7 +179,7 @@ theorem proj_request_none {j : StartLaw} (hj : Starts j) {z : Input × View} (hz
   simp only [proj, hnil, List.append_nil, guarded_append _ _ _ _ _ hs.entries]
   rw [show x.2 = s.1.2 from hc]
 
-/-- **A new binding appends its guarded entry.** Its request writes a base and keeps every encoding
+/-- A new binding appends its guarded entry. Its request writes a base and keeps every encoding
 lookup at another leaf index. If the guard fails, the entry has no signature. -/
 theorem proj_request_new {j : StartLaw} (hj : Starts j) {z : Input × View} (hz : z ∈ support j)
     {s : GhostState} (hs : GhostInv z s) {q : RequestA} {e : Xmss.LeafIndex} {m : Xmss.Message}
@@ -270,7 +270,7 @@ theorem inv_ghost (t : AdversarySpec.Domain) (s : GhostState) (hs : GhostInv z s
         rw [(counts_entry (hinit'.trans hinit) (by rw [hreq', hleaf]; exact hother)).1]
         exact hinv
 
-/-- **The step of `f1` on the ghost run.** A guarded new binding costs at most its open
+/-- The step of `f1` holds on the ghost run. A guarded new binding costs at most its open
 potential, and an unguarded one costs nothing. -/
 theorem f1_ghost (t : AdversarySpec.Domain) (s : GhostState) (hs : GhostInv z s) :
     ∑' r, Pr{let x ← (ghostImpl z.2 t).run s}[x = r] * f1 z.2.secretKey (proj z r.2) ≤
@@ -370,7 +370,7 @@ theorem request_const (F : Ghost.State → ℝ≥0∞) (q : RequestA) (s : Ghost
       rw [hproj]
       exact hF _ _ (hinit'.trans hinit) (hfinal'.trans hfinal) (by rw [hreq', hleaf]; exact hother)
 
-/-- **The step of `f2` on the ghost run.** -/
+/-- The step of `f2` holds on the ghost run. -/
 theorem f2_ghost (t : AdversarySpec.Domain) (s : GhostState) (hs : GhostInv z s) :
     f2 z.2.secretKey (proj z s) + landing * liftCost z (cost1 z.2.secretKey) t s ≤
       ∑' r, Pr{let x ← (ghostImpl z.2 t).run s}[x = r] * f2 z.2.secretKey (proj z r.2) := by
@@ -381,7 +381,7 @@ theorem f2_ghost (t : AdversarySpec.Domain) (s : GhostState) (hs : GhostInv z s)
       request_const hj hz _ q s hs fun E c' hinit _ hother => ?_]
     exact (counts_entry hinit hother).2.2
 
-/-- **The step of `f3` on the ghost run.** -/
+/-- The step of `f3` holds on the ghost run. -/
 theorem f3_ghost (Q : ℕ) (hQ : Q ≤ 2 ^ 127) (t : AdversarySpec.Domain) (s : GhostState)
     (hs : GhostInv z s) (hinv : Ghost.Inv z.2.secretKey (proj z s)) :
     ∑' r, Pr{let x ← (ghostImpl z.2 t).run s}[x = r] * f3 z.2.secretKey Q (proj z r.2) ≤
@@ -395,7 +395,7 @@ theorem f3_ghost (Q : ℕ) (hQ : Q ≤ 2 ^ 127) (t : AdversarySpec.Domain) (s : 
       rw [(counts_entry hinit hother).1, (counts_entry hinit hother).2.1]
       rfl
 
-/-- **The step of `f4` on the ghost run.** A new entry keeps the late potential. -/
+/-- The step of `f4` holds on the ghost run. A new entry keeps the late potential. -/
 theorem f4_ghost (t : AdversarySpec.Domain) (s : GhostState) (hs : GhostInv z s) :
     ∑' r, Pr{let x ← (ghostImpl z.2 t).run s}[x = r] * f4 z.2.secretKey (proj z r.2) ≤
       f4 z.2.secretKey (proj z s) + liftCost z (cost4 z.2.secretKey) t s := by

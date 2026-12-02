@@ -24,7 +24,7 @@ open EthLib.Cryptography
 open LeanXmssStaged
 open EthLib.Cryptography.Xmss.Unforgeability
 
-/-- **(b) holds.** The start relation of the monitor holds with the top ends only. -/
+/-- The start relation of the monitor holds with the top ends only. -/
 theorem stagedStartRelation : StagedStartRelation := by
   intro left right hrel hleft hright
   have htable : left.table = right.1.2 := hrel.1.toStable.1.1
@@ -57,7 +57,7 @@ theorem topEnd_of_mem_topEndIndices {index : GlobalChainValueIndex}
   obtain ⟨pair, -, rfl⟩ := List.mem_map.mp h
   exact ⟨pair.2, rfl, rfl⟩
 
-/-- **The start relation of the monitor holds at each cache that has the cache of the view**, with
+/-- The start relation of the monitor holds at each cache that has the cache of the view, with
 the monitored state `startAt`. The record of the empty log covers this state. -/
 theorem startAt_relation (hstart : StagedStartRelation) (v : View) (w : StableRight)
     (c : QueryCache HashSpec) (hstable : ProgrammedGlobalChainKeygenBaseHighStableRelation v w)
@@ -125,7 +125,7 @@ theorem startAt_relation (hstart : StagedStartRelation) (v : View) (w : StableRi
   · left
     exact topEnd_of_mem_topEndIndices (mem_of_reveal_mem_globalIndicesRevealTrace hvalue)
 
-/-- **`Starts` holds for a start law with its two marginals and the source relation.**
+/-- `Starts` holds for a start law with its two marginals and the source relation.
 
 The monitored relation and the coverage of each result follow. -/
 theorem starts_of_source (j : StartLaw)

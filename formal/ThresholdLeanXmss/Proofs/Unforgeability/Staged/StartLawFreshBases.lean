@@ -82,7 +82,7 @@ def BaseOrUnif (key : IdealKey) : (OracleWorld + Bridge.TableReq).Domain → Pro
 
 noncomputable instance (key : IdealKey) : DecidablePred (BaseOrUnif key) := Classical.decPred _
 
-/-- **Hashed top bases at fresh requests** have the law of fresh tapes, without the top base
+/-- Hashed top bases at fresh requests have the law of fresh tapes, without the top base
 inputs. -/
 theorem evalDist_erase_baseImpl (key : IdealKey) {α : Type}
     (comp : OracleComp (OracleWorld + Bridge.TableReq) α) (used : Set Bridge.TopRndPos)
@@ -203,7 +203,7 @@ theorem topTree_queryBound (key : IdealKey) (topSecret : TopIndex → ChainIndex
     _ _ (rejectsTop_topBaseInput key) _ _ _)) fun _ => isQueryBoundP_pure _ _ _
 
 attribute [local irreducible] Concrete.topTreeNode in
-/-- **Key generation with requests** makes no uniform draw and no hash query at a top base input. -/
+/-- Key generation with requests makes no uniform draw and no hash query at a top base input. -/
 theorem keygenTable_queryBound (key : IdealKey) (secret : LeafIndex → ChainIndex → Digest)
     (topSecret : TopIndex → ChainIndex → Digest) :
     (Bridge.keygenTable (idealParameter key) secret topSecret).IsQueryBoundP
@@ -253,7 +253,7 @@ theorem evalDist_freshBase (P : PublicParameter) (secret : LeafIndex → ChainIn
   simp only [Bridge.tableRun_keygenTable]
   rfl
 
-/-- **The top bases are fresh and uniform.** -/
+/-- The top bases are fresh and uniform. -/
 theorem topBaseSeparation : TopBaseSeparation := fun key => by
   have h := evalDist_erase_baseImpl key (Bridge.keygenTable (idealParameter key) (idealSecret key)
     (idealTopSecret key)) ∅ (Bridge.freshRequests_keygenTable _ _ _)

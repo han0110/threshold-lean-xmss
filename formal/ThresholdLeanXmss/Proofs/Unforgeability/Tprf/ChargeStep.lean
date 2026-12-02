@@ -7,16 +7,6 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.ChargeCollision
 
 `FirstHitShadow` runs the eager world with each value `s` of the seed of one term `T`.
 `reseedState T master₀ s` puts the master key `master₀` with the seed `s` at `T` into a state.
-
-- `Candidate s t` says that the query `t` is a tagged hash call with the bytes of `s` at the place
-  of the key. One query is a candidate for at most one value (`candidate_unique`).
-- `stoppedStep_reseed`. A query that is no candidate for `s` and for `s'`, and that does not reveal
-  `T`, has one step for the two seeds, up to the seed in the state.
-- A share reads the term slot of `T` by its slot, so it does not read the bytes of the seed
-  (`evalShare_reseed`).
-
-The argument is the port of `fusedImpl_upd_eq` and `hitQuery_unique` of
-`ThresholdLeanXmssDkg/Proofs/SeedHit.lean` to the byte experiment.
 -/
 
 @[expose] public section
@@ -36,7 +26,8 @@ open Tsig (Point Hash prfInput maskInput)
 
 variable {C : Committee}
 
-/-- The eager world without `fiber`, as a reducible structure. It is `eagerWorld C false` by `rfl`. -/
+/-- The eager world without `fiber`, as a reducible structure. It is `eagerWorld C false` by
+`rfl`. -/
 abbrev eagerW (C : Committee) : TableWorld C where
   State := EagerState C
   init := (eagerWorld C false).init
@@ -52,7 +43,8 @@ abbrev eagerW (C : Committee) : TableWorld C where
 
 /-! ## Candidates and hits -/
 
-/-- A tagged hash call of the distinguisher with the bytes of the seed value `s` at the place of the key. -/
+/-- A tagged hash call of the distinguisher with the bytes of the seed value `s` at the place of the
+key. -/
 def Candidate (s : BitVec 256) : (DistinguisherSpec C).Domain → Prop
   | .inl (.inr input) => Tagged input ∧ keyBytes input = (Tsig.lanes4 s).bytes.toList
   | _ => False
@@ -82,7 +74,8 @@ theorem hitAt_withSeed_ne (master : MasterKey C) {T T' : C.Term} (hT : T' ≠ T)
     HitAt (master.withSeed T s).seeds corrupt T' t ↔ HitAt (master.withSeed T s').seeds corrupt T' t := by
   rcases t with ((_ | input) | _) <;> simp [HitAt, MasterKey.withSeed, Function.update_of_ne hT]
 
-/-- A tagged input that is no candidate for `s` and `s'` has one term slot for the two seed values. -/
+/-- A tagged input that is no candidate for `s` and `s'` has one term slot for the two seed
+values. -/
 theorem slotOf_withSeed (master : MasterKey C) (T : C.Term) {s s' : BitVec 256} {input : HashInput}
     (h : keyBytes input ≠ (Tsig.lanes4 s).bytes.toList) (h' : keyBytes input ≠ (Tsig.lanes4 s').bytes.toList) :
     slotOf (master.withSeed T s).seeds input = slotOf (master.withSeed T s').seeds input := by
@@ -163,8 +156,10 @@ theorem mapM_run_const {σ β γ : Type} (f : γ → StateT σ RomComp β) (g : 
 theorem keys_seed (M : MasterKey C) {i : C.Party} {T : C.Term} (h : i ∉ T.1) : (M.keys i).seed T = M.seeds T := by
   simp [MasterKey.keys, Committee.holders, h]
 
-/-- **A share does not read the bytes of a seed.** Two master keys with distinct seeds and one set of
-pair keys give one share from one table of slots. -/
+/-- A share reads the term slot of `T` by its slot, so it does not read the bytes of a seed.
+
+Two master keys with distinct seeds and one set of pair keys give one share from one table of
+slots. -/
 theorem evalShare_reseed (layout : Layout) (st : EagerState C) (M M' : MasterKey C)
     (hM : Function.Injective M.seeds) (hM' : Function.Injective M'.seeds) (hpair : M.pairKeys = M'.pairKeys)
     (i : C.Party) (J : C.Quorum) (x : Point) (ec : Message) :
@@ -223,7 +218,7 @@ theorem keys_withSeed (master₀ : MasterKey C) {T : C.Term} {i : C.Party} (hi :
     simp [Committee.holders, hi]
   · simp [Function.update_of_ne hT]
 
-/-- **One step of the eager world for two seed values.** -/
+/-- One step of the eager world for two seed values. -/
 theorem step_reseed (layout : Layout) (T : C.Term) (master₀ : MasterKey C) {s s' : BitVec 256}
     (hs : Function.Injective (master₀.withSeed T s).seeds) (hs' : Function.Injective (master₀.withSeed T s').seeds)
     (st : EagerState C × Log C) (t : (DistinguisherSpec C).Domain) (hc : ¬Candidate s t) (hc' : ¬Candidate s' t)
@@ -263,7 +258,9 @@ theorem step_reseed (layout : Layout) (T : C.Term) (master₀ : MasterKey C) {s 
   · simp [TableWorld.step, reseedState, Prod.map]
     rfl
 
-/-- **One stopped step for two seed values.** -/
+/-- One stopped step serves the two seed values `s` and `s'`, up to the seed in the state.
+
+The query is no candidate for `s` or for `s'`, and it does not reveal `T`. -/
 theorem stoppedStep_reseed (layout : Layout) (T : C.Term) (master₀ : MasterKey C) {s s' : BitVec 256}
     (hs : Function.Injective (master₀.withSeed T s).seeds) (hs' : Function.Injective (master₀.withSeed T s').seeds)
     (st : EagerState C × Log C) (t : (DistinguisherSpec C).Domain) (hc : ¬Candidate s t) (hc' : ¬Candidate s' t)

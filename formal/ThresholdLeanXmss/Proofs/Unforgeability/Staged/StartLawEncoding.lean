@@ -157,7 +157,7 @@ theorem viewOf_parameter (x : Input) :
   generalize replayRun x.2 (replayKeygen x.1.2.key x.2) = r
   rfl
 
-/-- **The warm cache of each start of the start law has no bottom encoding input.** -/
+/-- The warm cache of each start of the start law has no bottom encoding input. -/
 theorem encodingFreeStart_startLaw : EncodingFreeStart startLaw := by
   intro z hz u e hu
   unfold startLaw at hz

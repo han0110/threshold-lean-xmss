@@ -40,8 +40,8 @@ theorem chainEnds_eq {m : Type → Type} [Monad m] (hash : Hash C m) (publicPara
       LeanXmssStaged.chainEnds hash.lanes publicParam (Tsig.thresholdPrf hash seeds) layer e :=
   rfl
 
-/-- **The read of `f` at a selected chain point.** The row entry of position 1 is `y₁ ⊕ f₁`, and
-the read with the chain value `y₁` of `sign` gives `f₁`. Position 2 is the same. -/
+/-- At a selected chain point, the row entry of position 1 is `y₁ ⊕ f₁`, and the read of `f` with
+the chain value `y₁` of `sign` gives `f₁`. Position 2 is the same. -/
 theorem unmask_row (y₁ f₁ y₂ f₂ y₃ : Digest) :
     Tsig.unmask (Tsig.xor y₁ f₁, Tsig.xor y₂ f₂, y₃) ⟨1, by decide⟩ y₁ = f₁ ∧
       Tsig.unmask (Tsig.xor y₁ f₁, Tsig.xor y₂ f₂, y₃) ⟨2, by decide⟩ y₂ = f₂ := by
@@ -54,14 +54,14 @@ theorem unmask_zero (row : Digest × Digest × Digest) (y : Digest) : Tsig.unmas
 
 /-! ## Bad variants -/
 
-/-- **A `sign` at round 1 breaks `ExposureInvariant`.** A log with only a round 1 has no operator
+/-- A `sign` at round 1 breaks `ExposureInvariant`. A log with only a round 1 has no operator
 that can give the parts of a signature. -/
 theorem signersAt_round1 (i : C.Party) (J : C.Quorum) (leafIndex : LeafIndex) (message : Message)
     (answer : Option Digest) :
     Tsig.signersAt (C := C) [⟨.round1 i J leafIndex message, answer⟩] leafIndex message = ∅ := by
   simp [Tsig.signersAt, Tsig.signerOf]
 
-/-- **A failed round 2 does not count.** A round 2 with no answer gives no operator, also if it
+/-- A failed round 2 does not count. A round 2 with no answer gives no operator, also if it
 evaluated the randomizer share. So the reduction must not make a `sign` for it. -/
 theorem signersAt_failed_round2 (i : C.Party) (J : C.Quorum) (leafIndex : LeafIndex) (message : Message)
     (parts : C.Party → Digest) :
@@ -75,7 +75,7 @@ theorem signersAt_corrupt_round2 (i j : C.Party) (J : C.Quorum) (leafIndex : Lea
       leafIndex message = {i, j} := by
   simp [Tsig.signersAt, Tsig.signerOf]
 
-/-- **A second `sign` at the final check breaks `AdmissibleInvariant`**, also after a failed `sign`
+/-- A second `sign` at the final check breaks `AdmissibleInvariant`, also after a failed `sign`
 and also for the same message. -/
 theorem not_admissible_second_sign (leafIndex : LeafIndex) (message message' : Message)
     (answer answer' : Option AnswerA) :
@@ -89,7 +89,7 @@ theorem admissible_one_of_each (b : Fin (2 ^ LAYER_HEIGHT)) (leafIndex : LeafInd
       ⟨.sign leafIndex message, a₄⟩] := by
   simp [AdmissibleA, LeanXmssStaged.signedLeaf, List.filterMap_cons]
 
-/-- **A corruption answer with no `P` breaks `RealIdentity` and `IdealLeShadow`.** The adversary
+/-- A corruption answer with no `P` breaks `RealIdentity` and `IdealLeShadow`. The adversary
 compares the answer with the public key, and the two differ if `P` is not zero. -/
 theorem withParam_ne (keys : OperatorKeys C) {publicParam : PublicParam} (h : publicParam ≠ ⟨0, 0⟩) :
     keys.withParam ⟨0, 0⟩ ≠ keys.withParam publicParam := by
@@ -101,14 +101,14 @@ theorem withParam_publicParam (keys : OperatorKeys C) (publicParam : PublicParam
     (keys.withParam publicParam).publicParam = publicParam :=
   rfl
 
-/-- **The alternative opening is the forgery.** With an alternative opening, the reduction gives
+/-- The alternative opening is the forgery. With an alternative opening, the reduction gives
 it at message zero. -/
 theorem outputR_alternative (forgery : Tsig.Forgery) (st : RState C) (leafIndex : LeafIndex) (seed : Digest)
     (h : st.alternative = some (leafIndex, seed)) :
     outputR (forgery, st) = ⟨⟨0, 0, 0, 0⟩, .opening leafIndex seed⟩ := by
   simp [outputR, h]
 
-/-- **The alternative opening is fresh.** The one `opening` at its leaf index returned another seed,
+/-- The alternative opening is fresh. The one `opening` at its leaf index returned another seed,
 so no request returned the forgery, also when the bound message is not zero. -/
 theorem not_returned_alternative (leafIndex : LeafIndex) (message : Message) (seed other : Digest)
     (h : other ≠ seed) :
@@ -120,14 +120,14 @@ theorem not_returned_alternative (leafIndex : LeafIndex) (message : Message) (se
   simp only [Option.some.injEq, AnswerA.opening.injEq, true_and] at hanswer
   exact h hanswer.symm
 
-/-- **A wrong seed treated as a failure loses the win.** A reduction that gives the seed of
+/-- A wrong seed treated as a failure loses the win. A reduction that gives the seed of
 `opening` itself does not win, because the request returned it. -/
 theorem returned_genuine (leafIndex : LeafIndex) (message : Message) (seed : Digest) :
     SufCma.Returned schemeA [⟨.opening leafIndex message, some (.opening leafIndex seed)⟩]
       ⟨⟨0, 0, 0, 0⟩, .opening leafIndex seed⟩ :=
   ⟨_, List.mem_singleton_self _, rfl, rfl⟩
 
-/-- **A round 2 with no commitment check breaks `AlternativeWins`.** The staged game accepts an
+/-- A round 2 with no commitment check breaks `AlternativeWins`. The staged game accepts an
 opening only if its commitment is the commitment of the public key. So a combined seed that the
 operators did not check is no forgery. -/
 theorem verifyA_opening (H : Array UInt64 → Id Lanes4) (pk : PublicKeyA) (leafIndex : LeafIndex) (seed : Digest) :
@@ -143,7 +143,7 @@ theorem verifyA_found (H : Array UInt64 → Id Lanes4) (pk : PublicKeyA) (messag
     (codeword : Vector (Fin CHAIN_LENGTH) V) : verifyA H pk message (.found randomizer codeword) = false :=
   rfl
 
-/-- **A signature that `sign` returned is no win.** So the reduction must keep its one `sign` for a
+/-- A signature that `sign` returned is no win. So the reduction must keep its one `sign` for a
 leaf index where `t` operators can give the parts. -/
 theorem returned_sign (leafIndex : LeafIndex) (message : Message) (signature : Signature) :
     SufCma.Returned schemeA [⟨.sign leafIndex message, some (.signature signature)⟩]

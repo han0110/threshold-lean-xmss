@@ -6,13 +6,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.KeyHopLazy
 # The key hop, part 1: the row read on a fixed cache
 
 A read of `rowRead` at position 1 or 2 of a bottom chain makes the hash calls of the first chain
-steps. `Covers c₀` says that the cache `c₀` holds the answer of each such call. From each cache above
-`c₀` the read makes no new entry, and it is the pure function `pureRead c₀` of the row state
+steps. `Covers c₀` says that the cache `c₀` holds the answer of each such call. From each cache
+above `c₀` the read makes no new entry, and it is the pure function `pureRead c₀` of the row state
 (`romRun_rowRead`).
-
-- `rowMap` is then a map from `rowSource` to `eagerSource`, with the table `pureRead c₀ st`.
-- `prefill` of `Proofs/Unforgeability/Tprf/EagerPrefill.lean` gives such a cache with no change of the law
-  (`covers_overlay`).
 -/
 
 @[expose] public section
@@ -44,7 +40,7 @@ def stepAt (c₀ : Cache) (publicParam : PublicParam) (e : UInt32) (i : Fin V) (
 def Covers (c₀ : Cache) : Prop :=
   ∀ publicParam e i mu value, (c₀ (stepInput publicParam e i mu value)).isSome
 
-/-- **The row interface on a fixed cache.** `rowRead` with the answers of `c₀`. -/
+/-- `rowRead` with the answers of `c₀`, the row interface on a fixed cache. -/
 def pureRead (c₀ : Cache) (st : RowState) : Point → Digest
   | .randomizer layer e => st.key.seed layer e
   | .chain layer e i mu =>
@@ -85,8 +81,8 @@ theorem romRun_chainStep (hc₀ : Covers c₀) (hc : c₀ ≤ c) (publicParam : 
   simp only [stepInput] at h12
   simp [StateT.run_map, h12]
 
-/-- **The row read on a fixed cache.** From a cache above a covering cache, `rowRead` makes no new
-entry, and its value is `pureRead c₀`. -/
+/-- From a cache above a covering cache, `rowRead` makes no new entry, and its value is
+`pureRead c₀`. -/
 theorem romRun_rowRead (hc₀ : Covers c₀) (hc : c₀ ≤ c) (st : RowState) (x : Point) :
     romRun (rowRead st x) c = Pure.pure (pureRead c₀ st x, c) := by
   cases x with
@@ -104,7 +100,7 @@ theorem romRun_rowRead (hc₀ : Covers c₀) (hc : c₀ ≤ c) (st : RowState) (
 /-- The table of `f` that a row state gives on a fixed cache. -/
 def rowTable (c₀ : Cache) (st : RowState) : Table := fun x => some (pureRead c₀ st x)
 
-/-- **The row source on a covering cache is a table source.** -/
+/-- The row source on a covering cache is a table source, with the table `pureRead c₀ st`. -/
 def rowMap (hc₀ : Covers c₀) : SourceMap c₀ rowSource eagerSource where
   map := rowTable c₀
   read x := fun (st : RowState) (c : Cache) (hc : c₀ ≤ c) => by
@@ -138,7 +134,9 @@ theorem stepDecode_eq (input input' : HashInput) (s : StepIndex) (h : stepDecode
     (h' : stepDecode input' = some s) : input = input' :=
   (stepInputOf_of_decode h).symm.trans (stepInputOf_of_decode h')
 
-/-- The empty cache with uniform answers at each step of a bottom chain covers these steps. -/
+/-- The empty cache with uniform answers at each step of a bottom chain covers these steps.
+`prefill` of `Proofs/Unforgeability/Tprf/EagerPrefill.lean` gives such a cache with no change of
+the law. -/
 theorem covers_overlay (u : StepIndex → HashOutput) : Covers (overlay stepDecode ∅ u) := by
   intro publicParam e i mu value
   have hex : ∃ s, stepInputOf s = stepInput publicParam e i mu value := ⟨(publicParam, e, i, mu, value), rfl⟩

@@ -37,7 +37,7 @@ theorem rightSignIndices_withSeeds (r : RightStart) (seeds : SeedTable) :
 theorem rightSignature_withSeeds (r : RightStart) (seeds : SeedTable) :
     rightSignature (r.withSeeds seeds) = rightSignature r := rfl
 
-/-- **The answer to `sign` couples.**
+/-- The answer to `sign` couples.
 
 Equal draws give a refusal, a failed search or the same codeword on both sides. -/
 theorem jointSign_couples (r : RightStart) (seeds : SeedTable) (p : PublicParam)
@@ -113,7 +113,7 @@ theorem jointSign_couples (r : RightStart) (seeds : SeedTable) (p : PublicParam)
           (CappedChain.globalIndicesRevealResult_cache _ _ _).2.2, hprobes]
       · simp only [Prod.map_apply, id_eq, List.empty_eq, List.append_nil, List.map_append]
 
-/-- **The answer to `find` couples.** Both sides read the stored results.
+/-- The answer to `find` couples. Both sides read the stored results.
 
 So the replies are equal, the states stay and no side acts. -/
 theorem jointFind_couples (r : RightStart) (seeds : SeedTable) (p : PublicParam)

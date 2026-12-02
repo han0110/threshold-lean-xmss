@@ -32,10 +32,7 @@ open XmssSecurity.CappedChain (GlobalChainValueIndex)
 -- Unfolding the tree height would build the whole tree when a term is checked.
 attribute [local irreducible] LAYER_HEIGHT
 
-/-! ## A correct guess before its reveal is a hit, at each index type
-
-This part is `SeedLaneCouplingHit.lean` of the staged proof with `SI` replaced by a type `Index`.
--/
+/-! ## A correct guess before its reveal is a hit, at each index type -/
 
 section Hit
 
@@ -114,7 +111,7 @@ theorem runObserved_prefixAt (table : Index → XmssSecurity.Digest) (i : Index)
             · exact .inl rfl
             · exact ih hpre' _ (by simp [State.install, Function.update_of_ne (Ne.symm hji), hrev])
 
-/-- **A guess of the true value before its reveal is a hit of the eager experiment.** -/
+/-- A guess of the true value before its reveal is a hit of the eager experiment. -/
 theorem combinedHit_of_probeHitAt {table : Index → XmssSecurity.Digest}
     {trace : ActionTrace Index} (h : ProbeHitAt table trace) : CombinedHit table trace := by
   obtain ⟨pre, i, post, rfl, hpre⟩ := h
@@ -162,7 +159,7 @@ theorem run_liftSeed {α : Type} (computation : OracleComp (World SI) α) :
         (simulateQ (eagerTraceImpl t) computation).run :=
   run_reindex Sum.inr (jointTable chain t) computation
 
-/-- **The probe.** An own hash call at a base input, before the reveal of the seed of its index.
+/-- The probe, an own hash call at a base input before the reveal of the seed of its index.
 
 The joint world makes one guess of the seed, then reads the public cache. -/
 def jointProbe (b : BaseKey) (d : Digest) (h : SimHash) :
@@ -181,7 +178,7 @@ theorem jointProbe_run (b : BaseKey) (d : Digest) :
   simp [probeQuery, eagerTraceImpl, eagerImpl, traceFragment, WriterT.run_tell,
     ObservedAction.reindex, Prod.map]
 
-/-- **The probe with a wrong seed has the reply of the first lane.**
+/-- The probe with a wrong seed has the reply of the first lane.
 
 The caches stay aligned, and the trace of the joint world is the one guess. -/
 theorem jointProbe_step (b : BaseKey) (d : Digest) (hwrong : d ≠ k.seed b.2.1 b.2.2.1) :
@@ -195,7 +192,7 @@ theorem jointProbe_step (b : BaseKey) (d : Digest) (hwrong : d ≠ k.seed b.2.1 
   rw [jointProbe_run, hW, hR, Functor.map_map]
   exact relTriple_map_same W _ _ _ fun z => ⟨rfl, rfl, rfl⟩
 
-/-- **The probe with the true seed is the named bad event**, a hit of the joint experiment.
+/-- The probe with the true seed is the named bad event, a hit of the joint experiment.
 
 The hit is after each earlier trace with no reveal of the index and before each later trace. -/
 theorem jointProbe_hit (hseed : ∀ l e, k.seed l e = ofDigestLanes (t (seedIndex l e)))
@@ -208,7 +205,7 @@ theorem jointProbe_hit (hseed : ∀ l e, k.seed l e = ofDigestLanes (t (seedInde
   rw [hseed, seedBits_ofDigestLanes]
   rfl
 
-/-- **The own hash call with the true seed after its reveal**, the reverse order of the pair.
+/-- An own hash call with the true seed couples after the reveal of that seed.
 
 The joint world reads the private table and makes no action. -/
 theorem jointKnown_step (b : BaseKey) :
@@ -220,7 +217,7 @@ theorem jointKnown_step (b : BaseKey) :
   rw [run_liftSeed, hW, hR, Functor.map_map]
   exact relTriple_map_same W _ _ _ fun z => ⟨rfl, rfl, rfl⟩
 
-/-- **The disclosure.** The reveal of the joint world gives the seed of the first lane. -/
+/-- The reveal of the joint world gives the seed of the first lane. -/
 theorem jointReveal_run (i : SI) :
     (simulateQ (eagerTraceImpl (jointTable chain t))
       (revealQuery (Sum.inr i : JointIndex))).run =

@@ -12,7 +12,6 @@ public import VCVio.ProgramLogic.Relational.SimulateQ.UntilBad
 - With the flag forgotten, it is the experiment with no stop.
 - Before the flag, it is the stopped experiment, by identical until bad (VCVio
   `ProgramLogic/Relational/SimulateQ/UntilBad.lean`).
-- The random oracle on bytes is one more handler on the state, by `simulateQ_StateT_StateT_compose`.
 -/
 
 @[expose] public section
@@ -29,7 +28,10 @@ open EthLib.Cryptography.SufCma (randomOracleModel runIn)
 
 variable {C : Committee}
 
-/-! ## The random oracle as one more handler -/
+/-! ## The random oracle as one more handler
+
+The random oracle on bytes is one more handler on the state, by `simulateQ_StateT_StateT_compose`.
+-/
 
 /-- The cache of the random oracle on bytes. -/
 abbrev RomCache := HashSpec.QueryCache
@@ -74,7 +76,8 @@ theorem mem_support_romLift {ι σ : Type} {spec : OracleSpec ι} (red : QueryIm
   obtain ⟨w, hw, rfl⟩ := hz
   exact mem_support_of_mem_support_simulateQ_run romHandler _ _ hw
 
-/-- An experiment in the random-oracle model after a start, as a sum over the start and the cache. -/
+/-- An experiment in the random-oracle model after a start, as a sum over the start and the
+cache. -/
 theorem prEvent_runIn_bind {σ β : Type} (init : RomComp σ) (k : σ → RomComp β) (p : β → Prop) :
     Pr{let b ← runIn (randomOracleModel HashSpec) (init >>= k)}[p b] =
       ∑' x, Pr{let z ← (simulateQ romHandler init).run ∅}[z = x] *
@@ -196,8 +199,8 @@ theorem World.prEvent_unstopped (world : World C) {α : Type} (oa : OracleComp (
   rw [← prEvent_romLift world.flaggedImpl oa _ c Prod.fst p, ← world.flagged_forget oa (s, world.startStop s)]
   simp only [Functor.map_map]
 
-/-- The two runs from one start state and one cache. The stopped run before the stop is the run with
-no stop before the flag, and the stop is the flag. -/
+/-- From one start state and one cache, the stopped run before the stop is the run with no stop
+before the flag. The stop is the flag. -/
 theorem World.stopped_eq_flagged (world : World C) {α : Type} (oa : OracleComp (DistinguisherSpec C) α)
     (s : world.State) (c : RomCache) (p : α → Prop) :
     Pr{let r ← (simulateQ romHandler (world.stoppedFrom oa s)).run' c}[p r.1 ∧ r.2 = none] =
@@ -215,8 +218,8 @@ theorem World.stopped_eq_flagged (world : World C) {α : Type} (oa : OracleComp 
     exact ProgramLogic.Relational.prEvent_simulateQ_run_bad_eq _ _ flagBad
       world.stopped_flagged_agree world.stopped_mono world.flagged_mono oa _
 
-/-- **Attach the stop.** An event of the experiment with no stop has at most the probability of the
-event before the stop plus the stop. -/
+/-- An event of the experiment with no stop has at most the probability of the event before the
+stop plus the stop. -/
 theorem World.unstopped_le (world : World C) {α : Type} (oa : OracleComp (DistinguisherSpec C) α) (p : α → Prop) :
     Pr{let b ← world.unstopped oa}[p b] ≤
       Pr{let r ← world.run oa}[p r.1 ∧ r.2 = none] + Pr{let r ← world.run oa}[r.2.isSome] := by
@@ -231,8 +234,8 @@ theorem World.unstopped_le (world : World C) {α : Type} (oa : OracleComp (Disti
   · exact Or.inr hb
   · exact Or.inl ⟨hz, hb⟩
 
-/-- **Remove the stop.** An event before the stop has at most the probability of the event in the
-experiment with no stop. -/
+/-- An event before the stop has at most the probability of the event in the experiment with no
+stop. -/
 theorem World.good_le_unstopped (world : World C) {α : Type} (oa : OracleComp (DistinguisherSpec C) α)
     (p : α → Prop) :
     Pr{let r ← world.run oa}[p r.1 ∧ r.2 = none] ≤ Pr{let b ← world.unstopped oa}[p b] := by
@@ -288,12 +291,12 @@ theorem idealExperiment_eq_unstopped (distinguisher : OracleComp (DistinguisherS
   simp only [World.unstopped, idealExperiment, idealWorld, bind_assoc, pure_bind, StateT.run'_eq]
   rfl
 
-/-- **The stop, the real side.** -/
+/-- The real experiment is at most the real world before the stop, plus the stop. -/
 theorem realStopped (C : Committee) : RealStopped C := fun distinguisher => by
   rw [realExperiment_eq_unstopped]
   exact (realWorld C).unstopped_le distinguisher (· = true)
 
-/-- **The stop, the ideal side.** -/
+/-- The ideal world before the stop is at most the ideal experiment. -/
 theorem idealStopped (C : Committee) : IdealStopped C := fun distinguisher => by
   rw [idealExperiment_eq_unstopped]
   exact (idealWorld C).good_le_unstopped distinguisher (· = true)

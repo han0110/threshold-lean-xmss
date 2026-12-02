@@ -38,7 +38,7 @@ theorem reveal_inr_not_mem_map_inl (trace : ActionTrace GlobalChainValueIndex) (
 
 /-! ## The own hash call -/
 
-/-- **An own hash call couples on the caches.** From aligned caches, the joint trace has a hit.
+/-- An own hash call couples on the caches. From aligned caches, the joint trace has a hit.
 
 Else the parts of the good case hold, one on each line of the post. -/
 def OwnHashCouples (r : RightStart) (seeds : SeedTable) (chain : GlobalChainValueIndex → Digest)
@@ -91,7 +91,7 @@ theorem jointNamed_support_state (table : JointIndex → Digest) (x : HashSig.Ha
     · exact onSeedHash_support_state table s _ c hc
   · exact onSeedHash_support_state table s _ c hc
 
-/-- **An own hash call that names the true seed of an index with no reveal is a joint hit.** -/
+/-- An own hash call that names the true seed of an index with no reveal is a joint hit. -/
 theorem jointOwnHash_support_hit (r : RightStart) (seeds : SeedTable)
     (chain : GlobalChainValueIndex → Digest) (x : HashSig.HashInput) (i : SI) (s : JointState)
     (pre : ActionTrace JointIndex) (hnames : NamesTrueSeed seeds x i)
@@ -126,7 +126,7 @@ theorem jointOwnHash_support_hit (r : RightStart) (seeds : SeedTable)
 theorem jointImpl_ownHash (r : RightStart) (x : HashSig.HashInput) (s : JointState) :
     (jointImpl r (.inl (.inr x))).run s = jointOwnHash r x s := rfl
 
-/-- **The step contract of an own hash call, from its step theorem on the caches.** -/
+/-- The step contract of an own hash call, from its step theorem on the caches. -/
 theorem stepCouples_of_ownHashCouples {r : RightStart} {seeds : SeedTable}
     {chain : GlobalChainValueIndex → Digest} {x : HashSig.HashInput}
     (h : OwnHashCouples r seeds chain x) : StepCouples r seeds chain (.inl (.inr x)) := by
@@ -179,7 +179,7 @@ def Discloses (seeds : SeedTable) (q : RequestA) (reply : Option AnswerA) (i : S
     reply = some (.opening e (HashSig.ofDigestLanes (seeds i)))) ∨
   ∃ b data, q = .tree b ∧ i = seedIndex .top (ofTopIndex b) ∧ reply = some (.tree data)
 
-/-- **The answer to a request couples on aligned caches.** The joint trace has a hit.
+/-- The answer to a request couples on aligned caches. The joint trace has a hit.
 
 Else the replies are equal and the caches stay aligned, with one of two outcomes. -/
 def AnswerCouples (r : RightStart) (seeds : SeedTable) (chain : GlobalChainValueIndex → Digest)
@@ -206,7 +206,7 @@ def AnswerCouples (r : RightStart) (seeds : SeedTable) (chain : GlobalChainValue
               c.2 = a.2.map (LeanXmssStaged.ObservedAction.reindex Sum.inl) ++
                 [.chain (.reveal (Sum.inr i) (seeds i))])))
 
-/-- **A request with its log entry keeps the step**, from the facts of its answer. -/
+/-- A request with its log entry keeps the step, from the facts of its answer. -/
 theorem StepKept.of_request {r : RightStart} {seeds : SeedTable} {left : RightState}
     {right : JointState} {middle : ActionTrace GlobalChainValueIndex}
     {joint : ActionTrace JointIndex} (haligned : Aligned r seeds left right middle joint)
@@ -295,7 +295,7 @@ theorem jointImpl_request (r : RightStart) (table : JointIndex → Digest) (q : 
         (simulateQ (eagerTraceImpl table) (jointAnswer r right q)).run := by
   rw [jointImpl.eq_2, StateT.run, simulateQ_map, WriterT.run_map]
 
-/-- **The step contract of a request, from the step theorem of its answer on the caches.** -/
+/-- The step contract of a request, from the step theorem of its answer on the caches. -/
 theorem stepCouples_of_answerCouples {r : RightStart} {seeds : SeedTable}
     {chain : GlobalChainValueIndex → Digest} {q : RequestA}
     (h : AnswerCouples r seeds chain q) : StepCouples r seeds chain (.inr q) := by

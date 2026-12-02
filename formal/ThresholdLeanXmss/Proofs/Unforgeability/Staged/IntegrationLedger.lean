@@ -66,8 +66,8 @@ def PreSigningQueriesRepresented (secretKey : SecretKey) (signingTrace : Signing
       actions = before ++ [.query entry.request.leafIndex targetOutput] ++ middle ++
         [.sign entry.request.leafIndex signedOutput] ++ after
 
-/-- **The encoding clause of the relation.** It links the ledger `bs` and the cache `c` of the
-source to the actions of the encoding monitor on the right side. -/
+/-- The encoding clause of the relation reads the ledger `bs` and the cache `c` of the source.
+It links them to the actions of the encoding monitor on the right side. -/
 structure EncodingLinked (secretKey : SecretKey) (bs : SigningCacheTrace)
     (c : QueryCache HashSpec) (actions : EncodingActionTrace) : Prop where
   -- A fresh selection has its sign action.
@@ -103,7 +103,7 @@ noncomputable def leftFinishLedger (pk : PublicKeyA) (y : SufCma.Forgery Xmss.Me
   (fun x => (((y, s.1.2.1), x.1), (s.1, x.2))) <$>
     (simulateQ HashSpec.romImpl (SufCma.checkForgery schemeEager pk (y, s.1.2.1))).run s.2
 
-/-- **The relation of the two states at a trace, with the ledger.**
+/-- The relation of the two states at a trace, with the ledger.
 
 It is `RightRel` on the state with no ledger, the invariant of the ledger and the encoding clause.
 The ledger invariant excludes an entry at an unbound leaf index. -/
@@ -114,7 +114,7 @@ def RightRelLedger (v : View) (table : GlobalChainValueIndex → Digest) (pk : P
   LedgerInvariant v pk initial left.1.1 left.2 left.1.2.1 left.1.2.2 ∧
   EncodingLinked v.secretKey left.1.2.2 left.2 trace.encodingActions
 
-/-- **The first state of the right-hand program has the relation with the ledger.** -/
+/-- The first state of the right-hand program has the relation with the ledger. -/
 def RightStartRelLedger (j : StartLaw) : Prop :=
   Starts j → EncodingFreeStart j → ∀ z ∈ support j,
     ∀ (r : RightStart) (table : GlobalChainValueIndex → Digest), StartMatches z r table →
@@ -124,7 +124,7 @@ def RightStartRelLedger (j : StartLaw) : Prop :=
       RightRelLedger z.2 table z.1.1.1 z.1.1.2 r (countStart z) y.1 y.2 ∧
       FirstLaneOracleSimulation.hazardCount y.2 = 0
 
-/-- **One step of the adversary couples, with the ledger**, with equal answers or a hit. -/
+/-- One step of the adversary couples, with the ledger, with equal answers or a hit. -/
 def RightStepCouplingLedger : Prop :=
   ∀ (v : View) (table : GlobalChainValueIndex → Digest) (pk : PublicKeyA) (initial : StateE)
     (r : RightStart) (used : ℕ) (input : AdversarySpec.Domain)
@@ -157,8 +157,8 @@ def RightTerminalCouplingLedger (countLimit hitLimit : ℕ) : Prop :=
         FirstLaneOracleSimulation.CombinedHit table
           (FirstLaneOracleSimulation.enforceHazardTrace hitLimit (trace ++ z.2)))
 
-/-- **The check of the forgery couples with the ledger, for each count limit below the hit
-limit.** -/
+/-- The check of the forgery couples with the ledger, for each count limit below the hit
+limit. -/
 def RightTerminalOrderedLedger : Prop :=
   ∀ countLimit hitLimit : ℕ, countLimit ≤ hitLimit → RightTerminalCouplingLedger countLimit hitLimit
 
@@ -180,7 +180,7 @@ def uncachedWin (z : (Outcome × View) × SigningCacheTrace) : Prop :=
       ReturnedEncodingCollision z.1.1 z.1.2 s) ∧
     ¬ ∃ t ∈ z.2, t.CachedSelectionCollision z.1.2.secretKey z.1.1.2
 
-/-- **An uncached returned-encoding collision is a hit of the encoding monitor**, with the
+/-- An uncached returned-encoding collision is a hit of the encoding monitor, with the
 encoding clause. The statement has no probability. -/
 def UncachedHit : Prop :=
   ∀ (z : (Outcome × View) × SigningCacheTrace) (actions : EncodingActionTrace),
@@ -188,7 +188,7 @@ def UncachedHit : Prop :=
     EncodingLinked z.1.2.secretKey z.2 z.1.1.2 actions → uncachedWin z →
     CappedEncodingMonitor.runObserved EncodingMonitor.State.empty actions = true
 
-/-- **The encoding clause turns an uncached returned-encoding collision into a hit.**
+/-- The encoding clause turns an uncached returned-encoding collision into a hit.
 
 The entry of the returned signature has a fresh selection, so it has its sign action. The forged
 input has a query action before that sign action or after it. A search adds no other valid input.

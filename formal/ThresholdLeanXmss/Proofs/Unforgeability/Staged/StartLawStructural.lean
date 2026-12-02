@@ -29,7 +29,7 @@ open EthLib.Cryptography.Xmss.Unforgeability
 
 /-! ## The structural target -/
 
-/-- **The structural target fixes each input at no address of the model.** -/
+/-- The structural target fixes each input at no address of the model. -/
 theorem keygenStructuralTargetInput_of_unaddressed (secretKey : SecretKey)
     (cache : QueryCache HashSpec) (u : HashInput)
     (hu : ¬ KeygenAddressedHashInput secretKey.parameter u) :
@@ -78,7 +78,7 @@ theorem not_collision_viewOf (x : Input)
   generalize replayRun x.2 (replayKeygen x.1.2.key x.2) = r at hentries ⊢
   exact not_collision_viewOfRun x.1.2.key x.2 r hentries
 
-/-- **The canonical start law is clean for the structural target.** -/
+/-- The canonical start law is clean for the structural target. -/
 theorem cleanStructuralWarmStart_startLaw : CleanStructuralWarmStart startLaw := by
   intro z hz
   unfold startLaw at hz

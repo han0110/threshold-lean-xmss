@@ -7,14 +7,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.LazyValue
 # The key hop: two sources through the ideal experiment
 
 `KeyHop C` compares the ideal experiment over two sources of `f`. The code of the experiment is the
-same for each source, so a relation of two reads is a relation of two experiments.
-
-- `RunsAs c₀ φ m₁ m₂` says that `m₂` from `φ s` has the law of `m₁` from `s`, with `φ` on the end
-  state, in the random-oracle model from each cache above `c₀`. A read of the row source makes hash
-  calls, and from such a cache these calls make no new entry.
-- `SourceMap.run` takes a map of two sources through the ideal experiment.
-- `SourceFill.run` takes a fill of a source through the ideal experiment, as `Fills` of
-  `Proofs/Unforgeability/Tprf/LazyValue.lean` does for a world of the threshold-PRF experiment.
+same for each source, so a relation of two reads is a relation of two experiments. `SourceMap.run`
+takes a map of two sources, and `SourceFill.run` a fill of a source, through the experiment.
 -/
 
 @[expose] public section
@@ -63,7 +57,9 @@ variable (c₀ : Cache)
 def RunsAsAt {β β' : Type} (ψ : β → β') (x : RomComp β) (y : RomComp β') : Prop :=
   ∀ c, c₀ ≤ c → romRun y c =ᵈ (fun z => (ψ z.1, z.2)) <$> romRun x c
 
-/-- `m₂` from `φ s` runs as `m₁` from `s`, with `φ` on the end state. -/
+/-- `m₂` from `φ s` has the law of `m₁` from `s`, with `φ` on the end state, in the random-oracle
+model from each cache above `c₀`. A read of the row source makes hash calls, and from such a cache
+these calls make no new entry. -/
 def RunsAs {σ τ α : Type} (φ : σ → τ) (m₁ : StateT σ RomComp α) (m₂ : StateT τ RomComp α) : Prop :=
   ∀ s, RunsAsAt c₀ (Prod.map id φ) (m₁.run s) (m₂.run (φ s))
 
@@ -154,7 +150,8 @@ section Map
 
 variable {c₀ : Cache}
 
-/-- A map of the states of two sources that takes each read to a read, from each cache above `c₀`. -/
+/-- A map of the states of two sources that takes each read to a read, from each cache
+above `c₀`. -/
 structure SourceMap (c₀ : Cache) (S₁ S₂ : TableSource) where
   map : S₁.State → S₂.State
   read : ∀ x, RunsAs c₀ map (S₁.read x) (S₂.read x)
@@ -197,7 +194,7 @@ theorem SourceMap.step (st : Log C × S₁.State × SimulatorState C) (t : (Dist
   · simp only [idealStepOver, SourceMap.triple]
     exact (Φ.read x s).bind fun _ => RunsAsAt.pure _ _
 
-/-- **A map of two sources through the ideal experiment.** -/
+/-- A map of two sources through the ideal experiment. -/
 theorem SourceMap.run {α : Type} (oa : OracleComp (DistinguisherSpec C) α) (st : Log C × S₁.State × SimulatorState C) :
     RunsAsAt c₀ id ((simulateQ (overOracle S₁) oa).run' st) ((simulateQ (overOracle S₂) oa).run' (Φ.triple st)) := by
   have h := RunsAs.simulateQ (c₀ := c₀) (φ := Φ.triple) (impl₁ := overOracle S₁) (impl₂ := overOracle S₂)
@@ -256,8 +253,9 @@ theorem SourceFill.step (st : Log C × S.State × SimulatorState C) (t : (Distin
   · simp only [idealStepOver, SourceFill.triple]
     exact (Ψ.read x s).bind fun _ => FillsAt.pure _ _
 
-/-- **A fill of a source through the ideal experiment.** The run from the filled state has the
-law of the run. -/
+/-- A fill of a source goes through the ideal experiment. The run from the filled state has the
+law of the run. `Fills` of `Proofs/Unforgeability/Tprf/LazyValue.lean` is the same for a world of
+the threshold-PRF experiment. -/
 theorem SourceFill.run {α : Type} (oa : OracleComp (DistinguisherSpec C) α) (st : Log C × S.State × SimulatorState C)
     (c : Cache) :
     ($ᵗ G >>= fun g => romRun ((simulateQ (overOracle S) oa).run' (Ψ.triple g st)) c) =ᵈ

@@ -7,17 +7,9 @@ public import ThresholdLeanXmss.Proofs.Bytes.QuorumSign
 # The reduction `R`
 
 `R A` is an adversary against the staged signer `schemeA`. It runs the threshold adversary `A` one
-time, and it answers as the ideal threshold-PRF experiment answers `D A`.
-
-- The simulator `simulator C` runs as code, with one state for the whole run.
-- A read of `f` at an exposed point is a request to the staged signer.
-  - The randomizer point of a bottom key is the seed of `opening`.
-  - A selected chain point is a chain value of `sign`, with the saved row of `cpk` at position 1 or 2.
-- Each request to the staged signer is kept, also a failed one. So a run has at most one `tree` for
-  each bottom tree, and one `opening`, one `find` and one `sign` for each leaf index.
-- No request to the operators is a `sign` by itself. `sign` comes only from a read of `f`.
-- The first combined seed that opens the commitment and is not the seed of `opening` stops the
-  operators. The output is then this seed as an `opening` forgery at its leaf index.
+time, and it answers as the ideal threshold-PRF experiment answers `D A`. The simulator
+`simulator C` runs as code, with one state for the whole run. A read of `f` at an exposed point is
+a request to the staged signer.
 -/
 
 @[expose] public section
@@ -65,7 +57,8 @@ structure RState (C : Committee) where
   signs : LeafIndex → Option (Option Signature)
   /-- The first other seed that opens the commitment of its leaf index. -/
   alternative : Option (LeafIndex × Digest)
-  /-- The log of the queries to the operators with their answers, as `Tsig.operatorOracle` keeps it. -/
+  /-- The log of the queries to the operators with their answers, as `Tsig.operatorOracle` keeps
+  it. -/
   operatorLog : QueryLog (OperatorSpec C)
 
 /-- The state at the start. -/
@@ -75,7 +68,10 @@ def RState.init (sim : SimulatorState C) : RState C :=
 /-- The monad of the reduction. -/
 abbrev RM (C : Committee) := StateT (RState C) (OracleComp StagedSpec)
 
-/-! ## The requests to the staged signer, each kept -/
+/-! ## The requests to the staged signer, each kept
+
+A failed request is kept too. So a run has at most one `tree` for each bottom tree, and one
+`opening`, one `find` and one `sign` for each leaf index. -/
 
 /-- One request to the staged signer. -/
 def requestA (request : RequestA) : RM C (Option AnswerA) :=
@@ -94,7 +90,8 @@ def askOpening (leafIndex : LeafIndex) : RM C (Option Digest) := do
       modify fun st => { st with openings := Function.update st.openings leafIndex (some seed) }
       pure seed
 
-/-- The randomizer and the codeword of `find` at a leaf index with a bound message, asked one time. -/
+/-- The randomizer and the codeword of `find` at a leaf index with a bound message, asked one
+time. -/
 def askFind (leafIndex : LeafIndex) : RM C (Option (Randomizer × Vector (Fin CHAIN_LENGTH) V)) := do
   let st ← get
   match st.finds leafIndex, st.bound leafIndex with
@@ -147,14 +144,12 @@ def treeR (pk : PublicKeyA) (b : Fin (2 ^ LAYER_HEIGHT)) : RM C (Option (BottomT
 
 /-! ## The reads of `f` -/
 
-/-- `f(x)` at an exposed point, from the staged signer.
-
-- The randomizer point of bottom key `e` is the seed of `opening`.
-- A chain point of bottom key `e` at the position that the codeword of `find` selects is the chain
-  value of `sign`, unmasked with the saved row at position 1 or 2.
-- Each other point is never exposed, and it has the value zero here. -/
+/-- `f(x)` at an exposed point, from the staged signer. -/
 def readF : Point → RM C Digest
+  -- The randomizer point of bottom key `e` is the seed of `opening`.
   | .randomizer .bottom e => do return (← askOpening e).getD ⟨0, 0⟩
+  -- A chain point of bottom key `e` at the position that the codeword of `find` selects is the
+  -- chain value of `sign`. It is unmasked with the saved row at position 1 or 2.
   | .chain .bottom e l mu => do
       let st ← get
       match st.finds e, st.trees (Tsig.treeOf e) with
@@ -166,6 +161,7 @@ def readF : Point → RM C Digest
             | none => pure ⟨0, 0⟩
           else pure ⟨0, 0⟩
       | _, _ => pure ⟨0, 0⟩
+  -- Each other point is never exposed, and it has the value zero here.
   | _ => pure ⟨0, 0⟩
 
 open Classical in
@@ -193,7 +189,8 @@ def commitmentR (publicParam : PublicParam) (leafIndex : LeafIndex) (seed : Dige
   LeanXmssStaged.commitment (fun input => (liftM (StagedSpec.query (.inl (.inr (Hash.Keccak.lanesBytes input)))) :
     OracleComp StagedSpec _) >>= fun output => pure (HashSig.ofOutputLanes output)) publicParam leafIndex seed
 
-/-- The operators of the reduction on a query. -/
+/-- The operators of the reduction on a query. No query is a `sign` by itself, and `sign` comes
+only from a read of `f`. -/
 def answerR (pk : PublicKeyA) : (request : Tsig.Request C) → RM C (OperatorSpec C request)
   | .corrupt i => do
       match (← get).log.step true (.corrupt i) with
@@ -236,7 +233,8 @@ def refused : (request : Tsig.Request C) → OperatorSpec C request
   | .round1 .. => none
   | .round2 .. => none
 
-/-- The operators of the reduction, with the log of the game. After the alternative opening they
+/-- The operators of the reduction, with the log of the game. The alternative opening is the first
+combined seed that opens the commitment and is not the seed of `opening`. After it the operators
 refuse each query, with no request and no hash call. -/
 def operatorR (pk : PublicKeyA) : QueryImpl (OperatorSpec C) (RM C) :=
   fun request => do
@@ -272,7 +270,7 @@ def outputR (x : Tsig.Forgery × RState C) : SufCma.Forgery Message AnswerA :=
   | some (leafIndex, seed) => ⟨⟨0, 0, 0, 0⟩, .opening leafIndex seed⟩
   | none => ⟨x.1.message, .signature x.1.signature⟩
 
-/-- **The reduction `R A`**, an adversary against the staged signer `schemeA`. -/
+/-- The reduction `R A`, an adversary against the staged signer `schemeA`. -/
 def R (A : Tsig.Adversary HashSpec C) : SufCma.Adversary HashSpec RequestA Message PublicKeyA AnswerA :=
   ⟨fun pk => outputR <$> runR A pk⟩
 

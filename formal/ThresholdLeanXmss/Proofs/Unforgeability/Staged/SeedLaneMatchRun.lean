@@ -40,7 +40,7 @@ theorem le_of_mem_support_randomOracle {β : Type} (oa : OracleComp XmssSecurity
     cache ≤ z.2 :=
   QueryImpl.le_snd_of_mem_support_run_simulateQ_withCaching _ oa hz
 
-/-- **Entries computed in order keep a relation that later calls cannot break.** -/
+/-- Entries computed in order keep a relation that later calls cannot break. -/
 theorem mem_support_ofFnInOrder_rel {β : Type} : ∀ (k : ℕ) (f : Fin k → OracleComp
     XmssSecurity.HashSpec β)
     (R : Fin k → β → XmssSecurity.HashSpec.QueryCache → Prop),
@@ -79,8 +79,8 @@ theorem mem_support_commitment (publicParam : PublicParam) (e : UInt32) (s : Dig
   rw [hcache]
   exact QueryCache.cacheQuery_self _ _ _
 
-/-- **Key generation has `P` of the key, keeps the key, and caches each commitment input with the
-answer whose first half is the public commitment.** -/
+/-- Key generation has `P` of the key, keeps the key, and caches each commitment input with the
+answer whose first half is the public commitment. -/
 theorem mem_support_keyGenFromIdeal (key : IdealKey) (cache : XmssSecurity.HashSpec.QueryCache)
     (z : (PublicKeyA × StateA) × XmssSecurity.HashSpec.QueryCache)
     (hz : z ∈ support ((simulateQ XmssSecurity.HashSpec.randomOracle

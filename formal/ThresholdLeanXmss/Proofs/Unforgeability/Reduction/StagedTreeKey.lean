@@ -10,8 +10,8 @@ public import ThresholdLeanXmss.Proofs.Bytes.TreeRefinement
 
 Under the fixed oracle of a slice, the build of `D` is the build over a fixed hash `keyHash`. Its
 lanes are the answers, and its PRF is `rowRead` of the shared key, so it is the hash of the
-fixed-key calculation. `bottomTree_run` of the byte refinement then gives the tree of the staged signer
-(`keyTree`).
+fixed-key calculation. `bottomTree_run` of the byte refinement then gives the tree of the staged
+signer (`keyTree`).
 -/
 
 @[expose] public section
@@ -62,7 +62,7 @@ theorem keyHash_F (answers : Answers) (g : PadSlice) (table : DeferredState) (x 
   rw [keyHash, ← MapMonad.F_map_monad _ (fun _ => rfl) (fun x f => simulateQ_bind _ x f), F_hashD]
   rfl
 
-/-- **The PRF of the fixed hash is the PRF of the shared key.** -/
+/-- The PRF of the fixed hash is the PRF of the shared key. -/
 theorem keyHash_prf (answers : Answers) (g : PadSlice) (table : DeferredState) (pk : PublicKeyA)
     (hP : pk.publicKey.publicParam = table.key.publicParam) :
     Tsig.dealerPrf (keyHash answers g table) (dealerOf (C := C) pk) =
@@ -132,7 +132,7 @@ theorem padRows_bottomKey (g : PadSlice) (b k : Fin (2 ^ LAYER_HEIGHT)) (i : Fin
     omega
   simp only [padRows, h]
 
-/-- **The masked entries of a row of the build are the pads of the slice.** -/
+/-- The masked entries of a row of the build are the pads of the slice. -/
 theorem keyHash_chainRow (answers : Answers) (g : PadSlice) (table : DeferredState) (b k : Fin (2 ^ LAYER_HEIGHT))
     (i : Fin V) :
     ((Tsig.chainRow (keyHash (C := C) answers g table) table.key.publicParam (valueSeeds C) (Tsig.bottomKey b k) i).run).1 =
@@ -207,7 +207,7 @@ theorem reply_ok (answers : Answers) (key : IdealKey) (b : Fin (2 ^ LAYER_HEIGHT
   congr 3
   exact HashSig.ofFnInOrder_run _ _
 
-/-- **The build under the fixed hash is the tree of the staged signer**, with the pads of the slice,
+/-- The build under the fixed hash is the tree of the staged signer, with the pads of the slice,
 also when the top signature fails. -/
 theorem keyTree (answers : Answers) (pk : PublicKeyA) (b : Fin (2 ^ LAYER_HEIGHT)) (g : PadSlice)
     (table : DeferredState) (w : StagedRun.World C) (initial : StateA) (htk : table.key = w.signer.key)

@@ -6,7 +6,7 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.Statements
 # The run of the reduction is the staged game
 
 `ShadowIsGame C` holds. The signature of the staged signer at the end of `stagedShadow A` is not a
-part of `win`, and a computation with an unused result changes no chance.
+part of `win`. A computation with an unused result changes no chance.
 -/
 
 @[expose] public section
@@ -76,7 +76,7 @@ theorem runIn_map {ι : Type} {hs : OracleSpec ι} (model : SufCma.Model hs) {α
   unfold runIn
   simp only [simulateQ_map, StateT.run'_eq, StateT.run_map, map_bind, Functor.map_map]
 
-/-- **The run is the staged game.** -/
+/-- The run is the staged game. -/
 theorem shadowIsGame : ShadowIsGame C := by
   intro A
   have hmap : Pr{let trace ← runIn (randomOracleModel HashSpec) (stagedShadow A)}[trace.win = true] =

@@ -5,9 +5,12 @@ public import ThresholdLeanXmss.Proofs.Correctness.Failure
 /-!
 # Proofs: the signing correctness of threshold leanXMSS
 
-Each search runs right after `KeyGen` on trial inputs that no earlier query hashed.
+An honest run fails at most as often as two experiments together, one for each randomizer search.
 
-EthLib `prEvent_findCodeword_none` bounds the miss of each search by `(1 - |C| / 2^128)^(2^32)`.
+Each experiment is `KeyGen` and then one search. Its bound needs a cache that avoids each trial
+input of that search at the leaf index, for each public parameter.
+
+`prEvent_findCodeword_none` bounds the miss of each search by `(1 - |C| / 2^128)^(2^32)`.
 
 `Failure.lean` turns the two misses into the failure bound `signingFailureBound`.
 -/
@@ -29,7 +32,7 @@ variable {C : Committee}
 /- A concrete height or trial count would let Lean unfold a whole tree or search. -/
 attribute [local irreducible] LAYER_HEIGHT MAX_RANDOMIZER_TRIALS
 
-/-- The hash `H` of the random-oracle hash is the query of EthLib. -/
+/-- The lane hash of the random-oracle hash is the hash query of the single-signer game. -/
 theorem romHash_lanes : (romHash C).lanes = Unforgeability.queryH := rfl
 
 /-! ## The run before a search hashes no trial input -/
@@ -129,7 +132,7 @@ end Avoid
 /-- The probability that all `2^32` trials of one search miss the code. -/
 abbrev searchFailure : ℝ≥0∞ := (((2 ^ 128 - CODE_SIZE : ℕ) : ℝ≥0∞) / 2 ^ 128) ^ MAX_RANDOMIZER_TRIALS
 
-/-- **A one-time signature under `thresholdPrf` rarely misses a codeword.**
+/-- A one-time signature under `thresholdPrf` rarely misses a codeword.
 
 From a cache with no trial input of the key, the miss has probability at most `searchFailure`.
 
@@ -159,7 +162,7 @@ theorem prEvent_otsSign_none (publicParam : PublicParam) (seeds : C.Term → See
     rw [Array.size_append]
     rfl
 
-/-- **The bottom search after `KeyGen` fails with probability at most `searchFailure`.** -/
+/-- The bottom search after `KeyGen` fails with probability at most `searchFailure`. -/
 theorem prEvent_bottomSearch_none (leafIndex : LeafIndex) (message : Message) (cache : HashSpec.QueryCache)
     (hcache : CacheAvoids (IsBottomTrialQuery leafIndex) cache) :
     Pr{let o ← (simulateQ HashSpec.romImpl (dealerKeyGen (romHash C) >>= fun dealer =>
@@ -168,7 +171,7 @@ theorem prEvent_bottomSearch_none (leafIndex : LeafIndex) (message : Message) (c
     (fun _ hz => cache_eq_none_of_mem_support_run_romImpl (dealerKeyGen_avoids _ _ _) hcache hz)
     fun dealer _ hc => prEvent_otsSign_none dealer.publicParam dealer.seeds .bottom leafIndex message.toArray _ hc
 
-/-- **The top search after `KeyGen` fails with probability at most `searchFailure`.** -/
+/-- The top search after `KeyGen` fails with probability at most `searchFailure`. -/
 theorem prEvent_topSearch_none (leafIndex : LeafIndex) (cache : HashSpec.QueryCache)
     (hcache : CacheAvoids (IsTopTrialQuery leafIndex) cache) :
     Pr{let t ← (simulateQ HashSpec.romImpl (dealerKeyGen (romHash C) >>= fun dealer =>
@@ -187,7 +190,7 @@ theorem prEvent_topSearch_none (leafIndex : LeafIndex) (cache : HashSpec.QueryCa
 
 /-! ## The signing correctness -/
 
-/-- **An honest run fails rarely.**
+/-- An honest run fails rarely.
 
 The model is the random-oracle model, from each cache with no trial input of the two searches.
 
@@ -203,7 +206,7 @@ theorem failsRarely (J : C.Quorum) (leafIndex : LeafIndex) (message : Message) (
 
 end Tsig
 
-/-- **The signing correctness of threshold leanXMSS.** -/
+/-- Signing correctness holds for threshold leanXMSS on each committee. -/
 theorem signingCorrectness (C : Committee) : SigningCorrectness C :=
   ⟨Tsig.signsCorrectly C, fun J leafIndex message cache htop hbottom =>
     Tsig.failsRarely J leafIndex message cache htop hbottom⟩

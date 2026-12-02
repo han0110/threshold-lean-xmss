@@ -83,7 +83,7 @@ def gtick : AdversarySpec.Domain → ℕ → ℕ
   | .inl (.inr _), k => k + 1
   | _, k => k
 
-/-- **The oracles of the ghost run.** A call of `countImpl`, with its event and its count. -/
+/-- The oracles of the ghost run make a call of `countImpl`, with its event and its count. -/
 noncomputable def ghostImpl (v : View) : QueryImpl AdversarySpec (StateT GhostState ProbComp) :=
   fun t => StateT.mk fun s =>
     (fun x => (x.1, (x.2, s.2.1 ++ eventOf t x.1, gtick t s.2.2))) <$> (countImpl v t).run s.1
@@ -111,7 +111,7 @@ theorem ghostImpl_request (v : View) (q : RequestA) (s : GhostState) :
         s.2.1 ++ [Event.request q x.1.1.1], s.2.2))) <$> (ledgerRequest v s.1.1.1 q).run s.1.2 := by
   simp [ghostImpl, countImpl, ledgerImpl, StateT.run_map, Functor.map_map, eventOf, gtick]
 
-/-- **The ghost run is the instrumented run of the adversary with a trace.** -/
+/-- The ghost run is the instrumented run of the adversary with a trace. -/
 theorem ghostRun_eq (v : View) {α : Type} (oa : OracleComp AdversarySpec α) (s : LedgerState)
     (c : QueryCache HashSpec) (trace : List Event) (k : ℕ) :
     (fun y => (((y.1.1.1, trace ++ y.1.1.2), y.1.2), y.2)) <$>
@@ -139,7 +139,7 @@ theorem cache_eq_of_resolves {δ : Type} {oa : OracleComp HashSpec δ} {warm c :
     x.2 = c := by
   rw [run_eq_of_resolves (h.mono hle) x hx]
 
-/-- **A request with no new binding keeps the cache**, at a source state above the warm cache. -/
+/-- A request with no new binding keeps the cache, at a source state above the warm cache. -/
 theorem request_cache_eq {v : View} {pk : PublicKeyA} {initial st : StateE}
     {warm c : QueryCache HashSpec} {l : SLog} (hstart : SourceAt v pk initial initial warm [])
     (hs : SourceAt v pk initial st c l) (hwarm : warm ≤ c)
@@ -187,8 +187,8 @@ theorem request_cache_eq {v : View} {pk : PublicKeyA} {initial st : StateE}
   obtain ⟨w, hw⟩ := hres
   exact cache_eq_of_resolves hw hwarm x hx
 
-/-- **The support of a new binding.** The cache after the request is the cache after its search,
-and the entry has the result of the search. -/
+/-- In the support of a new binding, the cache after the request is the cache after its search.
+The entry has the result of the search. -/
 theorem request_new_support {v : View} {pk : PublicKeyA} {initial st : StateE}
     {warm c : QueryCache HashSpec} {l : SLog} (hstart : SourceAt v pk initial initial warm [])
     (hs : SourceAt v pk initial st c l) (hwarm : warm ≤ c)
@@ -338,7 +338,7 @@ theorem SourceAt.param {v : View} {pk : PublicKeyA} {initial st : StateE}
 def BindsMatch (st : StateE) (trace : List Event) : Prop :=
   ∀ e, (st.bound e).isSome ↔ ∃ event ∈ trace, bindsLeaf e event = true
 
-/-- **The invariant of the ghost run.** The ledger invariant, the warm cache below the cache, the
+/-- The invariant of the ghost run. The ledger invariant, the warm cache below the cache, the
 origin of the bases, the opened leaf indices, and the binding events of the trace. -/
 def GhostInv (z : Input × View) (s : GhostState) : Prop :=
   LedgerInvariant z.2 z.1.1.1 z.1.1.2 s.1.1.1 s.1.2 s.1.1.2.1 s.1.1.2.2 ∧ z.1.2 ≤ s.1.2 ∧
@@ -402,7 +402,7 @@ theorem Starts.view {j : StartLaw} (hj : Starts j) {z : Input × View} (hz : z �
   rw [← OracleComp.support_eq_of_evalDistEq hj.2.1, support_map]
   exact ⟨z, hz, rfl⟩
 
-/-- **The first state of the ghost run has the invariant.** -/
+/-- The first state of the ghost run has the invariant. -/
 theorem ghostInv_start {j : StartLaw} (hj : Starts j) {z : Input × View} (hz : z ∈ support j) :
     GhostInv z (ghostStart z) := by
   have hs := (hj.2.2 _ hz).1
@@ -420,7 +420,7 @@ theorem ghostInv_start {j : StartLaw} (hj : Starts j) {z : Input × View} (hz : 
     simp [hbound e] at hb
   · simp [hbound e]
 
-/-- **Each step of the ghost run keeps the invariant.** -/
+/-- Each step of the ghost run keeps the invariant. -/
 theorem ghostInv_step {j : StartLaw} (hj : Starts j) {z : Input × View} (hz : z ∈ support j)
     (t : AdversarySpec.Domain) (s : GhostState) (hs : GhostInv z s)
     (r : AdversarySpec.Range t × GhostState) (hr : r ∈ support ((ghostImpl z.2 t).run s)) :

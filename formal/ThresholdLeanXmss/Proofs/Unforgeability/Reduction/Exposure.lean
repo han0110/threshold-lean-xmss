@@ -6,15 +6,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.ReplaySteps
 /-!
 # The invariant of the pending-query induction and the reads of `f`
 
-`Inv pk pending next J` is the invariant of the pending-query induction. It is the replay invariant of
-the staged invariants on the world `dropBit J`, and `Core` on the state of `R` with the log in force `next` and the query
-in work `pending`.
-
-- `Inv.content` gives `ReadInvariant`. The fields `signerBound` and `signReady` come from the replay
-  invariant, so they stay true after a later request (with an eviction).
-- `read_inv` is the step of `Inv` at a read of `f`.
-- `runSim_inv` and `evalR_inv` are the steps of `Inv` over the run of the simulator under `next`.
-  `entry_eval` is the entry at the cut inside `runSim next` of a share.
+`Inv pk pending next J` is the invariant of the pending-query induction. This file gives its step
+at a read of `f`, over a run of the simulator under the log in force, and over a share.
 -/
 
 @[expose] public section
@@ -45,7 +38,8 @@ abbrev signers (extra : LeafIndex → Message → Finset C.Party) (st : RState C
     Finset C.Party :=
   Tsig.signersAt st.operatorLog e m ∪ extra e m
 
-/-- The part of `ReadInvariant` on the state of `R`, with the operators `extra` of the query in work. -/
+/-- The part of `ReadInvariant` on the state of `R`, with the operators `extra` of the query in
+work. -/
 structure Core (extra : LeafIndex → Message → Finset C.Party) (next : Log C) (st : RState C) : Prop where
   cap : next.corrupt.card ≤ C.t - 1
   corrupt : ∀ i ∈ next.corrupt, ∀ e m, i ∈ signers extra st e m
@@ -60,7 +54,9 @@ structure Core (extra : LeafIndex → Message → Finset C.Party) (next : Log C)
   /-- A kept `sign` has an operator in `released`. -/
   signReleased : ∀ e, (st.signs e).isSome → (st.released e).Nonempty
 
-/-- **The invariant of the pending-query induction.** -/
+/-- The invariant of the pending-query induction. It is the replay invariant on the world
+`dropBit J`, and `Core` on the state of `R` with the log in force `next` and the query in work
+`pending`. -/
 def Inv (pk : PublicKeyA) (pending : Pending C) (next : Log C) (J : Joint C) : Prop :=
   ReplayInv pk (dropBit J) ∧ Core pending.signers next J.state
 
@@ -122,7 +118,7 @@ theorem Core.congr {extra : LeafIndex → Message → Finset C.Party} {next : Lo
 
 /-! ## A signature of the staged signer after a successful search -/
 
-/-- **`sign` succeeds** on a world with the replay facts, at a leaf index with a successful `find`
+/-- `sign` succeeds on a world with the replay facts, at a leaf index with a successful `find`
 and a successful tree. -/
 theorem sign_succeeds {w : StagedRun.World C} (hw : Replay w) {e : LeafIndex} {found : Randomizer × Vector (Fin CHAIN_LENGTH) V}
     {x : Tsig.BottomTree × Digest} (hf : w.r.finds e = some (some found)) (ht : w.r.trees (Tsig.treeOf e) = some (some x)) :
@@ -142,7 +138,8 @@ theorem sign_succeeds {w : StagedRun.World C} (hw : Replay w) {e : LeafIndex} {f
     sign_of_find hw.param (keptResolve_mono hw.keyCache hle) (hsearch.mono hle) (hbuild.mono hle) htop hsigned
   exact ⟨σ, by rw [show result = .ok σ from hok]; rfl⟩
 
-/-- **The content.** The invariant gives `ReadInvariant`. -/
+/-- The invariant gives `ReadInvariant`. The fields `signerBound` and `signReady` come from the
+replay invariant, so they stay true after a later request, also with an eviction. -/
 theorem Inv.content {pk : PublicKeyA} {pending : Pending C} {next : Log C} {J : Joint C}
     (h : Inv pk pending next J) : ReadInvariant pending next J where
   cap := h.2.cap
@@ -201,7 +198,7 @@ theorem askSign_result {w : StagedRun.World C} {e : LeafIndex}
     obtain rfl := eq_of_mem_support_runW_pure hz
     exact ⟨σ, rfl, rfl⟩
 
-/-- **A read under `ReadInvariant` takes no arm with no value.** It changes only the kept signatures,
+/-- A read under `ReadInvariant` takes no arm with no value. It changes only the kept signatures,
 and a new one is at the chain point that it reads. -/
 theorem readF_safe {pending : Pending C} {next : Log C} {J : Joint C} (h : ReadInvariant pending next J)
     (hbit : J.usedReadDefault = false) {x : Point} (hx : next.Exposed x) {z : Digest × Joint C}
@@ -237,7 +234,7 @@ theorem readF_safe {pending : Pending C} {next : Log C} {J : Joint C} (h : ReadI
     · rw [Function.update_of_ne he] at he'
       exact .inl he'
 
-/-- **The step of the invariant at a read of `f`.** -/
+/-- The step of the invariant at a read of `f`. -/
 theorem read_inv {pk : PublicKeyA} {pending : Pending C} {next : Log C} {J : Joint C} (hJ : Inv pk pending next J)
     (hbit : J.usedReadDefault = false) {x : Point} (hx : next.Exposed x) {z : Digest × Joint C}
     (hz : z ∈ support (runFrom (readFMarked x) J)) :
@@ -270,7 +267,7 @@ theorem coin_world (n : ℕ) (log : Log C) {w : StagedRun.World C} {z : _ × Sta
   simp only at hc'
   rw [hz2, hc']
 
-/-- **The step of the invariant over a run of the simulator under `next`.** -/
+/-- The step of the invariant over a run of the simulator under `next`. -/
 theorem runSim_inv {pk : PublicKeyA} {pending : Pending C} {next : Log C} {α : Type}
     (step : StateT (SimulatorState C) (OracleComp SimulatorSpec) α) {J : Joint C} (hJ : Inv pk pending next J)
     (hbit : J.usedReadDefault = false) {z : α × Joint C} (hz : z ∈ support (runFrom (runSimMarked next step) J)) :
@@ -311,7 +308,7 @@ def ShareOk (pending : Pending C) (st : RState C) (i : C.Party) (x : Point) (ec 
   ∃ e, st.bound e = some ec ∧ (x = .randomizer .bottom e ∨
     ∃ l mu, x = .chain .bottom e l mu ∧ Selected st e l mu ∧ i ∈ pending.signers e ec ∧ i ∈ st.released e)
 
-/-- **The entry at the cut inside `runSim next` of a share.** -/
+/-- The entry at the cut inside `runSim next` of a share. -/
 theorem entry_eval {extra : LeafIndex → Message → Finset C.Party} {log next : Log C} {st : RState C}
     (h : Core extra log st) {i : C.Party} {Q : C.Quorum} {x : Point} {ec : Message}
     (hshare : ∃ e, st.bound e = some ec ∧ (x = .randomizer .bottom e ∨
@@ -367,7 +364,7 @@ theorem entry_eval {extra : LeafIndex → Message → Finset C.Party} {log next 
       · exact h.chainReleased e l mu ec' j (by rw [hxe]; exact hj)
     · exact h.chainReleased e l mu ec' j hj
 
-/-- **The step of the invariant over a share of the simulator.** -/
+/-- The step of the invariant over a share of the simulator. -/
 theorem evalR_inv {pk : PublicKeyA} {pending : Pending C} {J : Joint C} (hJ : Inv pk pending J.state.log J)
     (hbit : J.usedReadDefault = false) {i : C.Party} {Q : C.Quorum} {x : Point} {ec : Message}
     (hshare : ShareOk pending J.state i x ec) {z : Option Digest × Joint C}

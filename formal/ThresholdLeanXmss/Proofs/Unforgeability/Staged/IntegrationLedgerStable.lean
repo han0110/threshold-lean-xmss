@@ -66,7 +66,7 @@ noncomputable def rightStartAfter (parameter : PublicParameter) : ProbComp Right
 theorem rightStartLaw_eq :
     rightStartLaw = Concrete.samplePublicParameter >>= rightStartAfter := rfl
 
-/-- **The stable side.** The public start reads the material of the sampler with base and high.
+/-- The stable side. The public start reads the material of the sampler with base and high.
 The second output is the base. It is an external table, apart from `r.view.table`. -/
 noncomputable def stableRightStart : ProbComp (RightStart × (GlobalChainValueIndex → Digest)) := do
   let parameter ← Concrete.samplePublicParameter
@@ -80,7 +80,7 @@ noncomputable def stableRightStart : ProbComp (RightStart × (GlobalChainValueIn
 
 /-! ## The independent right marginal -/
 
-/-- **The base of the stable side is independent of its public start.** -/
+/-- The base of the stable side is independent of its public start. -/
 theorem evalDist_stableRightStart :
     stableRightStart =ᵈ (do
       let r ← rightStartLaw
@@ -174,7 +174,7 @@ theorem RightStart.side_congr {l r : RightStart} (hkey : l.key = r.key)
   unfold RightStart.side
   rw [hkey, hcommitments, htop, hinput]
 
-/-- **Two coupled runs of key generation with shared words give the relation of the marks.**
+/-- Two coupled runs of key generation with shared words give the relation of the marks.
 
 The stable relation is the one of `relTriple_coupledGlobalChainKeygen_withBaseHigh_fullCacheStable`.
 The bottom roots are equal by `KeygenRunRelation.treeNode_eq`. -/
@@ -247,7 +247,7 @@ theorem markedStableRelation_of_runs (parameter : PublicParameter)
     exact KeygenRunRelation.rightReplayEndpoints hrightWarm hrunRel
   · exact RightStart.side_congr rfl rfl rfl hroot
 
-/-- **The public start couples with the stable side**, with the relation of the marks. -/
+/-- The public start couples with the stable side, with the relation of the marks. -/
 theorem relTriple_rightStartLaw_stable :
     RelTriple rightStartLaw stableRightStart MarkedStableRelation := by
   rw [rightStartLaw_eq]
@@ -279,11 +279,11 @@ theorem relTriple_rightStartLaw_stable :
 
 /-! ## The marked stable law and the joint start -/
 
-/-- **The marked stable law holds.** -/
+/-- The marked stable law holds. -/
 theorem markedStableLaw_holds : markedStableLaw :=
   relTriple_of_evalDistEq_right evalDist_stableRightStart relTriple_rightStartLaw_stable
 
-/-- **The joint start of the canonical start law from the marked start alone.** -/
+/-- The marked start alone gives the joint start of the canonical start law. -/
 theorem jointStart_startLaw_of_markedStart
     (h : MarkedStart ((simulateQ HashSpec.romImpl WarmKeys).run ∅) viewOf) :
     JointStart startLaw :=

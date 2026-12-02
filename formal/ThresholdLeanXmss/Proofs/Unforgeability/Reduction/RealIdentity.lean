@@ -6,14 +6,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.RealIdentityStep
 # The real identity
 
 `realIdentity` proves `RealIdentity C`. The win probability of an adversary in the signing game in
-the random-oracle model is the probability that `D A` gives `true` in the real experiment of
-the threshold-PRF experiment.
-
-- The adaptive run of `D` in the real experiment is the run of the game, by `couple_answer` for
-  each query (`couple_run`).
-- The dealer of `D` and the dealer of the game have one top tree, and `checkD` is
-  `Tsig.checkForgery` on the original dealer.
-- The two games draw `P` and the master key in another order.
+the random-oracle model is the probability that `D A` gives `true` in the real threshold-PRF
+experiment. The two games draw `P` and the master key in another order.
 -/
 
 @[expose] public section
@@ -77,6 +71,8 @@ theorem couple_query (sD : SignerState C) (hD : sD.dealer = dealerD publicParam 
     exact couple_map _ _ (couple_answer master publicParam top corrupt bound trees request) (fun _ _ h => h)
       fun _ => rfl
 
+/-- The adaptive run of `D` in the real experiment is the run of the game, by `couple_answer` for
+each query. -/
 theorem couple_run {α : Type} (oa : OracleComp ((unifSpec + HashSpec) + OperatorSpec C) α) (sD : SignerState C)
     (hD : sD.dealer = dealerD publicParam top) :
     Couple (LogInv sD.corrupt sD.bound) (fun _ => True) (fun r => ((r.1.1, toG master publicParam top r.1.2), r.2))
@@ -119,7 +115,7 @@ theorem realMap_honestSignature (leafIndex : LeafIndex) (message : Message) :
   exact (honestSignature_congr (hashM_lanes master) (F_hashM master) _ _ _ _ _ _).trans
     (MapMonad.honestSignature_map_monad liftLog liftLog_pure liftLog_bind _ _ _ _).symm
 
-/-- **The terminal check.** `checkD` is `Tsig.checkForgery` on the original dealer. -/
+/-- In the terminal check, `checkD` is `Tsig.checkForgery` on the original dealer. -/
 theorem realMap_checkD (forgery : Tsig.Forgery) (log : QueryLog (OperatorSpec C)) :
     realMap master (checkD ⟨dealerD publicParam top, forgery, log⟩) =
       liftLog (Tsig.checkForgery (schemeRom C) ⟨⟨top.root, publicParam⟩, top⟩
@@ -144,7 +140,7 @@ def gameAfter (A : Tsig.Adversary HashSpec C) (master : MasterKey C) (P : BitVec
   Tsig.checkForgery (schemeRom C) ⟨⟨top.root, Tsig.lanes2 P⟩, top⟩
     ⟨dealerG master (Tsig.lanes2 P) top, ∅, fun _ => none, fun _ => none⟩ (x.1.1, x.2)
 
-/-- **The start of the game.** The game draws `P`, then the master key, then runs `gameAfter`. -/
+/-- The start of the game draws `P`, then the master key, then runs `gameAfter`. -/
 theorem game_eq (A : Tsig.Adversary HashSpec C) :
     Tsig.game (schemeRom C) A = (liftM ($ᵗ BitVec 128 : ProbComp _) : Rom _) >>= fun P =>
       (liftM (sampleMasterKey (C := C)) : Rom _) >>= fun master => gameAfter A master P := by
@@ -152,7 +148,7 @@ theorem game_eq (A : Tsig.Adversary HashSpec C) :
     liftM_pure, bind_assoc, pure_bind]
   rfl
 
-/-- **The run of `D` for one master key.** It draws `P` and runs `gameAfter`. -/
+/-- The run of `D` for one master key draws `P` and runs `gameAfter`. -/
 theorem realMap_D (A : Tsig.Adversary HashSpec C) :
     (realMap master (D A)).run' Log.empty =
       (liftM ($ᵗ BitVec 128 : ProbComp _) : Rom _) >>= fun P => gameAfter A master P := by
@@ -187,7 +183,7 @@ theorem runIn_liftM_bind {β γ : Type} (c : ProbComp β) (f : β → Rom γ) :
   simp only [SufCma.runIn_randomOracleModel, simulateQ_bind, StateT.run'_eq, StateT.run_bind,
     OracleSpec.simulateQ_romImpl_liftM_run, bind_map_left, map_bind]
 
-/-- **The real identity.** -/
+/-- The real identity. -/
 theorem realIdentity : RealIdentity C := by
   intro A
   have hswap := EvalDistEq.bind_bind_swap ($ᵗ BitVec 128 : ProbComp _) (sampleMasterKey (C := C))

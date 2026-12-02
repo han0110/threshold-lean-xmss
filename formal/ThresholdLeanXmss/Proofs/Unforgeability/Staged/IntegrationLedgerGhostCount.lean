@@ -36,7 +36,7 @@ local notation "N" => ((2 ^ digestBits : ℕ) : ℝ≥0∞)
 
 /-! ## The ghost run without its ghost parts -/
 
-/-- **Without its trace and its count, the ghost run is the count run.** -/
+/-- Without its trace and its count, the ghost run is the count run. -/
 theorem ghostRun_count (v : View) {α : Type} (oa : OracleComp AdversarySpec α) (s : GhostState) :
     (fun r => (r.1, r.2.1)) <$> (simulateQ (ghostImpl v) oa).run s =
       (simulateQ (countImpl v) oa).run s.1 := by
@@ -65,7 +65,7 @@ theorem gtick_eq (t : AdversarySpec.Domain) (k : ℕ) :
     gtick t k = if SufCma.IsAdversaryHash HashSpec RequestA AnswerA t then k + 1 else k := by
   rcases t with (n | x) | q <;> simp [gtick, SignatureAlg.IsHashQuery]
 
-/-- **The budget of own hash calls is never exceeded** on the ghost run. -/
+/-- The budget of own hash calls is never exceeded on the ghost run. -/
 theorem ghost_overBudget_eq_zero (z : Input × View) (Q : ℕ) {α : Type}
     (oa : OracleComp AdversarySpec α) :
     ∀ (n : ℕ) (s : GhostState),
@@ -122,8 +122,10 @@ theorem ghostInv_both_start :
     GhostInv z (ghostStart z) ∧ Ghost.Inv z.2.secretKey (proj z (ghostStart z)) :=
   ⟨ghostInv_start hj hz, inv_initial z.2.secretKey hc0⟩
 
-/-- **Before the binding, on the ghost run.** It is `preBad_le_of_overBudget` of
-`Scan/PerKey.lean`, with the steps of `Proofs/Unforgeability/Staged/IntegrationLedgerGhostStep.lean`. -/
+/-- The bound of the bad event before the binding holds on the ghost run.
+
+It is `preBad_le_of_overBudget` of `Scan/PerKey.lean`, with the steps of
+`Proofs/Unforgeability/Staged/IntegrationLedgerGhostStep.lean`. -/
 theorem ghost_preBad_le (Q : ℕ) (hQ : Q ≤ 2 ^ 127) {α : Type} (oa : OracleComp AdversarySpec α)
     (hover : expectedSimulatedCost (ghostImpl z.2) (liftCost z (overBudget Q)) oa
       (ghostStart z) = 0) :
@@ -183,9 +185,9 @@ theorem ghost_preBad_le (Q : ℕ) (hQ : Q ≤ 2 ^ 127) {α : Type} (oa : OracleC
       _ ≤ _ := h23.trans (mul_le_mul' le_rfl h3)
   exact hpre.trans hcost
 
-/-- **One start, on the ghost run.** It is `collision_le_of_charged` of `Scan/PerKey.lean`. The
-guarded ledger has at most one binding entry per leaf index. A first entry is partnered before its
-binding or repeated later. -/
+/-- The collision bound of one start holds on the ghost run. It is `collision_le_of_charged` of
+`Scan/PerKey.lean`. The guarded ledger has at most one binding entry per leaf index. A first entry
+is partnered before its binding or repeated later. -/
 theorem ghost_collision_le (Q : ℕ) (hQ : Q < 2 ^ 127) {α β : Type}
     (oa : OracleComp AdversarySpec α) (cont : α × GhostState → OracleComp OracleWorld β)
     (hover : expectedSimulatedCost (ghostImpl z.2) (liftCost z (overBudget Q)) oa
@@ -296,7 +298,7 @@ noncomputable def ghostCheckRun (z : Input × View) (a : AdvD) :
     (fun w => (r, w)) <$> (simulateQ romImpl
       (SufCma.checkForgery schemeEager z.1.1.1 (r.1, r.2.1.1.2.1))).run r.2.1.2
 
-/-- **The bad event of the guarded ledger.** The guarded ledger has at most one binding entry per
+/-- The bad event of the guarded ledger. The guarded ledger has at most one binding entry per
 leaf index, and a first entry is partnered before its binding or repeated later. -/
 def GuardedBad (x : Instrumented) : Prop :=
   (guarded x.1.1.1.1.2.key x.1.1.1.1.1 x.2.2 x.2.1).leafIndices.Nodup ∧
@@ -304,7 +306,7 @@ def GuardedBad (x : Instrumented) : Prop :=
       PostBad x.1.2.secretKey.parameter (guarded x.1.1.1.1.2.key x.1.1.1.1.1 x.2.2 x.2.1)
         x.1.1.2)
 
-/-- **A guarded cached selection is the bad event of the guarded ledger**, on each instrumented
+/-- A guarded cached selection is the bad event of the guarded ledger, on each instrumented
 run. It is `cachedSelection_event_le` at the entry that passed its guard. -/
 theorem guardedBad_of_guardedSelection {j : StartLaw} (hj : Starts j) (a : AdvD)
     {x : Instrumented} (hx : x ∈ support (instrumentedRun j a)) (h : GuardedSelection x) :
@@ -362,7 +364,7 @@ def ofGhost (z : Input × View)
     Instrumented :=
   ((((z.1.1, (y.1.1, y.1.2.1.1.2.1), y.2.1), y.2.2), z.2), y.1.2.1.1.2.2, y.1.2.2.1)
 
-/-- **The instrumented run is the ghost run with its check**, for each start of the law. -/
+/-- The instrumented run is the ghost run with its check, for each start of the law. -/
 theorem prEvent_instrumentedRun (j : StartLaw) (a : AdvD) (E : Instrumented → Prop) :
     Pr{let x ← instrumentedRun j a}[E x] =
       ∑' z, Pr{let w ← j}[w = z] * Pr{let y ← ghostCheckRun z a}[E (ofGhost z y)] := by
@@ -377,7 +379,7 @@ theorem prEvent_instrumentedRun (j : StartLaw) (a : AdvD) (E : Instrumented → 
   rw [prEvent_map, bind_pure_comp, prEvent_map]
   rfl
 
-/-- **One start of the guarded selection count.** -/
+/-- The guarded selection count holds at one start. -/
 theorem guardedBad_start_le {j : StartLaw} (hj : Starts j) (hfree : EncodingFreeStart j)
     {z : Input × View} (hz : z ∈ support j) (q : ℕ) (a : AdvD)
     (hadv : ∀ pk, IsQueryBoundP (a.main pk) (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) q)
@@ -421,7 +423,7 @@ theorem guardedBad_start_le {j : StartLaw} (hj : Starts j) (hfree : EncodingFree
   rw [ENNReal.le_div_iff_mul_le (Or.inl N_ne_zero) (Or.inl N_ne_top), mul_comm]
   exact hle
 
-/-- **The charge of the guarded cached selection.** -/
+/-- The charge of the guarded cached selection holds. -/
 theorem guardedSelectionCount (j : StartLaw) : GuardedSelectionCount j := by
   intro hj hfree q a hadv hq
   calc _ ≤ Pr{let x ← instrumentedRun j a}[GuardedBad x] :=

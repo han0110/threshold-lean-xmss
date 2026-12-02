@@ -6,12 +6,12 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.Reordering
 /-!
 # The log facts of the staged run of `R A`
 
-`LogInv` holds on each world between two answers of `R`. It gives four statements of
+`LogInv` holds on each world between two answers of `R`. It gives three statements of
 `Statements.lean` with no replay of the hash.
 
-- `signLogged`. Each logged `sign` has the bound message, and its answer is the kept one.
-- `signLeaf`. Only a `sign` gives a signature, with the leaf index of the request.
-- `admissibleInvariant`. No leaf index has two `sign` requests.
+- `signLogged` says that each logged `sign` has the bound message, and its answer is the kept one.
+- `signLeaf` says that only a `sign` gives a signature, with the leaf index of the request.
+- `admissibleInvariant` says that no leaf index has two `sign` requests.
 -/
 
 @[expose] public section
@@ -147,7 +147,7 @@ theorem signerStep_sign (st : StateA) (e : LeafIndex) (m : Message) (answer : Op
       · rw [hr] at hs
         cases hs
 
-/-- **The facts of one answer of the staged signer** that need no replay of the hash. -/
+/-- The facts of one answer of the staged signer that need no replay of the hash. -/
 theorem signerStep (st : StateA) (request : RequestA) (answer : Option AnswerA) (next : StateA)
     (h : (answer, next) ∈ support (answerA Unforgeability.H st request)) :
     SignerStep st request answer next := by
@@ -167,8 +167,8 @@ theorem sign_facts (st : StateA) (request : RequestA) (cache : HashSpec.QueryCac
 
 /-! ## Key generation -/
 
--- The proof follows `LeanXmssStaged.mem_support_keyGenFromIdeal`. A destructuring of the plain support of
--- `keyGenFromIdeal` makes the kernel unfold the `2 ^ 32` commitments.
+-- The proof follows `LeanXmssStaged.mem_support_keyGenFromIdeal`. A destructuring of the plain
+-- support of `keyGenFromIdeal` makes the kernel unfold the `2 ^ 32` commitments.
 theorem keyGenFromIdeal_run_state (key : IdealKey) (cache : HashSpec.QueryCache)
     (z : (PublicKeyA × StateA) × HashSpec.QueryCache)
     (hz : z ∈ support ((simulateQ XmssSecurity.HashSpec.randomOracle
@@ -190,7 +190,7 @@ theorem schemeA_keyGen : schemeA.keyGen =
     (liftM LeanXmssStaged.sampleIdealKey : OracleComp (unifSpec + HashSpec) IdealKey) >>= fun key =>
       liftM (keyGenFromIdeal Unforgeability.H key) := rfl
 
-/-- **The facts of key generation.** -/
+/-- The facts of key generation. -/
 theorem keyGen_facts (z : (PublicKeyA × StateA) × HashSpec.QueryCache)
     (h : z ∈ support ((simulateQ HashSpec.romImpl schemeA.keyGen).run ∅)) :
     ∃ key, KeyGenFacts key z ∧ z.1.2.bound = (fun _ => none) ∧ z.1.2.secretKey.cache = [] ∧
@@ -217,7 +217,8 @@ theorem admissibleA_append_of_signedLeaf_none (log : StagedLog) (entry : (_ : Re
     (h : signedLeaf entry.1 = none) : AdmissibleA (log ++ [entry]) ↔ AdmissibleA log := by
   simp [AdmissibleA, List.filterMap_append, h]
 
-/-- The binding of the staged signer after one answer, for a request with the bound message of `R`. -/
+/-- The binding of the staged signer after one answer, for a request with the bound message of
+`R`. -/
 theorem signer_of_step {w : World C} (hsigner : ∀ e, w.signer.bound e = none ∨ w.signer.bound e = w.r.bound e)
     (request : RequestA) (hbound : ∀ e m, leafMessage request = some (e, m) → w.r.bound e = some m)
     {signer : StateA} (hsb : signer.bound = w.signer.bound ∨ ∃ e m, leafMessage request = some (e, m) ∧
@@ -457,7 +458,7 @@ theorem logInv_tree (pk : PublicKeyA) (b : Fin (2 ^ LAYER_HEIGHT)) :
       obtain rfl := eq_of_mem_support_runW_pure hy
       exact tail none (fun _ _ h => by cases h) hz
 
-/-- **The log invariant meets the obligations.** -/
+/-- The log invariant meets the obligations. -/
 theorem logObligations (pk : PublicKeyA) : Obligations (C := C) pk (LogInv pk) where
   frame w w' hw hframe := by
     obtain ⟨hs, hl, -, hb, hsg, -, -, ht, -⟩ := hframe
@@ -507,7 +508,7 @@ theorem logObligations (pk : PublicKeyA) : Obligations (C := C) pk (LogInv pk) w
   alternative w e combined seed hw _ _ _ :=
     ⟨hw.bound, hw.signs, hw.admissible, hw.leaf, hw.signer, hw.trees⟩
 
-/-- **The log invariant holds at the end of each reachable run.** -/
+/-- The log invariant holds at the end of each reachable run. -/
 theorem logInv_reachable (A : Tsig.Adversary HashSpec C) (trace : StagedTrace C) (h : Reachable A trace) :
     ∃ w, LogInv trace.publicKey w ∧ trace.state = w.r ∧ trace.stagedLog = w.log := by
   obtain ⟨w, hw, hstate, hlog, -⟩ := reachable_induction A (fun pk w => LogInv pk w)
@@ -522,7 +523,7 @@ theorem logInv_reachable (A : Tsig.Adversary HashSpec C) (trace : StagedTrace C)
 
 /-! ## The statements -/
 
-/-- **`SignLogged`.** -/
+/-- `SignLogged`. -/
 theorem signLogged : SignLogged C := by
   intro A trace h entry hentry e m hsign
   obtain ⟨w, hw, hstate, hlog⟩ := logInv_reachable A trace h
@@ -530,14 +531,14 @@ theorem signLogged : SignLogged C := by
   rw [hstate]
   exact ⟨hw.bound entry hentry e m (by rw [hsign]; rfl), hw.signs entry hentry e m hsign⟩
 
-/-- **`SignLeaf`.** -/
+/-- `SignLeaf`. -/
 theorem signLeaf : SignLeaf C := by
   intro A trace h entry hentry signature hanswer
   obtain ⟨w, hw, -, hlog⟩ := logInv_reachable A trace h
   rw [hlog] at hentry
   exact hw.leaf entry hentry signature hanswer
 
-/-- **`AdmissibleInvariant`.** -/
+/-- `AdmissibleInvariant`. -/
 theorem admissibleInvariant : AdmissibleInvariant C := by
   intro A trace h
   obtain ⟨w, hw, -, hlog⟩ := logInv_reachable A trace h

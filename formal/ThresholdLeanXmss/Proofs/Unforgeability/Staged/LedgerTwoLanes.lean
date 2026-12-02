@@ -25,8 +25,8 @@ open EthLib.Cryptography
 open LeanXmssStaged
 open EthLib.Cryptography.Xmss.Unforgeability
 
-/-- **Each signature win of the instrumented prepared run is in one of the two lanes, with the
-ledger of the run**, at its two decodes. The ledger has `ledgerPrefix` at the final cache. -/
+/-- Each signature win of the instrumented prepared run is in one of the two lanes, with the
+ledger of the run, at its two decodes. The ledger has `ledgerPrefix` at the final cache. -/
 theorem twoLanes_ledgerPreparedRun {j : StartLaw} (hj : Starts j)
     (a : SufCma.Adversary HashSpec RequestA Xmss.Message PublicKeyA AnswerA)
     (z : (Outcome × View) × SigningCacheTrace)

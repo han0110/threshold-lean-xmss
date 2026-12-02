@@ -8,11 +8,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 
 A computation of the reduction runs on a world with four parts. They are the state of `R`, the
 state of the staged signer, the log of the staged game and the cache of the random oracle.
-
-- `runW m w` is the run of `m` from the world `w`, in the random-oracle model.
-- `Triple pre m post` says that each run of `m` from a world in `pre` ends in `post`.
-- `reachable_induction` says that a predicate on the world holds at the end of each reachable run,
-  if it holds at the start and each answer of `R` keeps it.
+`reachable_induction` carries a predicate on the world to the end of each reachable run.
 -/
 
 @[expose] public section
@@ -232,8 +228,8 @@ theorem runR_eq (A : Tsig.Adversary HashSpec C) (pk : PublicKeyA) (r : RState C)
     runR A pk = (runRM A pk).run r := by
   simp [runR, runRM, StateT.run_bind, StateT.run_modify]
 
-/-- **The carrier.** A predicate on the world that holds after key generation and that each answer
-of `R` keeps holds at the end of each reachable run. The verification and the signature of the
+/-- A predicate on the world that holds after key generation and that each answer of `R` keeps
+holds at the end of each reachable run. The verification and the signature of the
 staged signer after the game run from the cache at the end. -/
 theorem reachable_induction (A : Tsig.Adversary HashSpec C) (inv : PublicKeyA → World C → Prop)
     (hstart : ∀ keys cache sim, (keys, cache) ∈ support ((simulateQ HashSpec.romImpl schemeA.keyGen).run ∅) →

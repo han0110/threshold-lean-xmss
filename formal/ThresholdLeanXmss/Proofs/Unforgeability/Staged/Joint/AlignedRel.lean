@@ -30,7 +30,7 @@ open EthLib.Cryptography.Xmss.Unforgeability hiding Forgery
 
 /-! ## The relation -/
 
-/-- **The state of the middle program and the state of the joint program are aligned.**
+/-- The state of the middle program and the state of the joint program are aligned.
 
 The relation has one field for each part. -/
 structure Aligned (r : RightStart) (seeds : SeedTable) (left : RightState) (right : JointState)
@@ -67,7 +67,7 @@ def DisclosedIn (events : List Event) (i : SI) : Prop :=
   ∃ b : Fin (2 ^ Xmss.Constants.LAYER_HEIGHT),
     i = seedIndex .top (UInt32.ofNat b.val) ∧ TreeGiven events b
 
-/-- **The good branch of one step.** The new states are aligned.
+/-- The good branch of one step. The new states are aligned.
 
 A new seed of the joint state comes from a disclosure of the step. -/
 structure StepKept (r : RightStart) (seeds : SeedTable) (right : JointState)

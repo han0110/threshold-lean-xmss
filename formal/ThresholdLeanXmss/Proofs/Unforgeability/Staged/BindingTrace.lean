@@ -71,11 +71,10 @@ def leafOfTreeKey (key : TopIndex) (k : Fin topLifetime) : LeafIndex :=
 
 -- `opening` returns the base, so the adversary can compute every trial digest after it.
 -- `find` and `sign` replay the kept result, with no oracle call and no change of state.
--- The charge of the queries between the binding and `sign` is not proved here.
 
 /-! ## The binding is the one-step signer -/
 
-/-- **The binding selects a cached hit `y` with probability at most `W y / 2^128`.**
+/-- The binding selects a cached hit `y` with probability at most `W y / 2^128`.
 
 It is the bound of the one-step signer, `Ghost.sign_select_le`, at the binding request. -/
 theorem bindLeaf_select_le (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message)

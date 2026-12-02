@@ -37,7 +37,7 @@ open EthLib.Cryptography.Xmss.Unforgeability
 
 /-! ## The left run on one state -/
 
-/-- **The run of `countImpl` is the run of the instrumented signer.** -/
+/-- The run of `countImpl` is the run of the instrumented signer. -/
 theorem countImpl_run (v : View) {α : Type} (oa : OracleComp AdversarySpec α) (s : LedgerState)
     (c : QueryCache HashSpec) :
     (simulateQ (countImpl v) oa).run (s, c) =

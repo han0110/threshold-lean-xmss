@@ -6,13 +6,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.KeyHopRead
 # The key hop, part 2: the law of the table of the row source
 
 On a fixed cache `c₀` and a fixed `P`, the table `pureRead c₀ ⟨key, rows, rest⟩` of a uniform key,
-uniform rows and a uniform rest is a uniform table (`rowTable_law`).
-
-- A chain start is two halves, and each half is the value at position 0 of one chain.
-- At position 1 or 2 of a bottom chain, the value is the row entry plus a chain step. The step reads
-  only the start and `c₀`, so the sum with it is a bijection of the row entry (`adjust_adjust`).
-- The values of `rest` at these points go beside the table (`oldOf`), so the change of coordinates
-  is a bijection (`coords_bijective`), as `fiberLaw` of `Proofs/Unforgeability/Tprf/Fiber.lean` keeps the old low half.
+uniform rows and a uniform rest is a uniform table (`rowTable_law`). The proof is a change of
+coordinates that is a bijection (`coords_bijective`).
 -/
 
 @[expose] public section
@@ -138,7 +133,8 @@ def restOf (old : Coords) (g : Point → BitVec 128) : Point → BitVec 128
       else g (.chain layer e i mu)
   | .randomizer layer e => old.2.1 (LeanXmssStaged.Layer.isTop layer, e.toFin)
 
-/-- The chain starts of a table. -/
+/-- The chain starts of a table. A chain start is two halves, and each half is the value at
+position 0 of one chain. -/
 def startsOf (g : Point → BitVec 128) : StartTable := fun s =>
   hashOutputEquivDigestPair.symm (g (.chain (layerOf s.1) (UInt32.ofFin s.2.1) (oddIdx s.2.2) ⟨0, by decide⟩),
     g (.chain (layerOf s.1) (UInt32.ofFin s.2.1) (evenIdx s.2.2) ⟨0, by decide⟩))
@@ -149,7 +145,8 @@ def seedsOf (g : Point → BitVec 128) : SeedTable := fun s => g (.randomizer (l
 /-- The values of a table at positions 1 and 2 of the bottom chains. -/
 def rowRest (g : Point → BitVec 128) : RowTable := fun s => g (.chain .bottom (UInt32.ofFin s.1) s.2.1 (posOf s.2.2))
 
-/-- The coordinates of a table at the points of `restOf`. -/
+/-- The coordinates of a table at the points of `restOf`. These values of `rest` go beside the
+table, as `fiberLaw` of `Proofs/Unforgeability/Tprf/Fiber.lean` keeps the old low half. -/
 def oldOf (g : Point → BitVec 128) : Coords := (startsOf g, seedsOf g, rowRest g)
 
 theorem restOf_oldOf (g : Point → BitVec 128) : restOf (oldOf g) g = g := by
@@ -210,6 +207,8 @@ theorem xor_xor_cancel_right (a b : Digest) : Tsig.xor (Tsig.xor a b) b = a := b
   cases b
   simp [Tsig.xor]
 
+/-- At position 1 or 2 of a bottom chain, the value is the row entry plus a chain step. The step
+reads only the start and `c₀`, so the sum with it is a bijection of the row entry. -/
 theorem adjust_adjust (c₀ : Cache) (key : IdealKey) (rows : RowTable) : adjust c₀ key (adjust c₀ key rows) = rows := by
   funext s
   have h : Tsig.lanes2 (lanes2Equiv.symm (Tsig.xor (Tsig.lanes2 (rows s)) (rowStep c₀ key (UInt32.ofFin s.1) s.2.1 s.2.2))) =
@@ -242,7 +241,7 @@ theorem gOf_eq (c₀ : Cache) (publicParam : BitVec 128) (a : Coords) (rest : Po
 
 /-! ## The law -/
 
-/-- **The change of coordinates.** -/
+/-- The change of coordinates is a bijection. -/
 theorem coords_bijective (c₀ : Cache) (publicParam : BitVec 128) :
     Function.Bijective (Function.uncurry fun (a : Coords) (rest : Point → BitVec 128) =>
       (gOf c₀ publicParam a rest, oldOf rest)) := by
@@ -256,8 +255,8 @@ theorem coords_bijective (c₀ : Cache) (publicParam : BitVec 128) :
     simp only [Function.uncurry_apply_pair, gOf_eq, adjust_adjust, oldOf_restOf, restOf_restOf]
     exact Prod.ext (restOf_oldOf g) rfl
 
-/-- **The law of the coordinates.** On a fixed cache and a fixed `P`, the table of uniform chain
-starts, seeds, rows and rest is uniform. -/
+/-- On a fixed cache and a fixed `P`, the table of uniform chain starts, seeds, rows and rest is
+uniform. -/
 theorem coords_law (c₀ : Cache) (publicParam : BitVec 128) {β : Type} (K : (Point → BitVec 128) → ProbComp β) :
     ($ᵗ StartTable >>= fun starts => $ᵗ SeedTable >>= fun seeds => $ᵗ RowTable >>= fun rows =>
         $ᵗ (Point → BitVec 128) >>= fun rest => K (gOf c₀ publicParam (starts, seeds, rows) rest)) =ᵈ
@@ -274,8 +273,8 @@ theorem coords_law (c₀ : Cache) (publicParam : BitVec 128) {β : Type} (K : (P
         simp only [bind_assoc, pure_bind]
     _ =ᵈ ($ᵗ (Point → BitVec 128) >>= K) := EvalDistEq.bind_right _ fun g => evalDistEq_bind_const _ _
 
-/-- **Part 2, the law of the row table.** On a fixed cache and a fixed `P`, the table `pureRead` of a
-uniform key, uniform rows and a uniform rest is the uniform table of `eagerSource`. -/
+/-- On a fixed cache and a fixed `P`, the table `pureRead` of a uniform key, uniform rows and a
+uniform rest is the uniform table of `eagerSource`. -/
 theorem rowTable_law (c₀ : Cache) (publicParam : BitVec 128) {β : Type} (K : Table → ProbComp β) :
     ($ᵗ StartTable >>= fun starts => $ᵗ SeedTable >>= fun seeds => $ᵗ RowTable >>= fun rows =>
         $ᵗ (Point → BitVec 128) >>= fun rest => K (rowTable c₀ ⟨mkKey publicParam starts seeds, rows, rest⟩)) =ᵈ

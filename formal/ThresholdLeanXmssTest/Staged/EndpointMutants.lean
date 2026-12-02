@@ -32,7 +32,7 @@ open DeterministicSigning (Resolves)
 
 /-! ## One public reply -/
 
-/-- **A handler that passes `SourceStepAt` has the reply and the next state of the eager signer**,
+/-- A handler that passes `SourceStepAt` has the reply and the next state of the eager signer,
 at each source state and at equal caches.
 
 So a handler that changes a public reply, as a codeword of `find`, does not pass. -/
@@ -63,7 +63,7 @@ noncomputable def signRelabelled (st : StateE) (q : RequestA) :
     OracleComp OracleWorld (Option AnswerA × StateE) :=
   (fun r => (relabelOpening r.1, r.2)) <$> schemeEager.sign st q
 
-/-- **A relabelled `opening` does not replay `answerA`**, at each state that answers it. -/
+/-- A relabelled `opening` does not replay `answerA`, at each state that answers it. -/
 theorem not_resolves_signRelabelled (st : StateE) (c : QueryCache HashSpec) (e : Xmss.LeafIndex)
     (m : Xmss.Message) (hr : st.refuses e m = false)
     (x : (Option AnswerA × StateE) × QueryCache HashSpec)
@@ -79,7 +79,7 @@ theorem not_resolves_signRelabelled (st : StateE) (c : QueryCache HashSpec) (e :
   simp only [relabelOpening, Option.some.injEq, AnswerA.opening.injEq, and_true] at heq
   exact absurd heq (by simp)
 
-/-- **The signer with relabelled openings breaks `SourceStepAt`** at each source state that answers
+/-- The signer with relabelled openings breaks `SourceStepAt` at each source state that answers
 an opening. -/
 theorem not_sourceStepAt_signRelabelled (v : View) (pk : PublicKeyA) (initial st : StateE)
     (c : QueryCache HashSpec) (l : SLog) (hs : SourceAt v pk initial st c l) (e : Xmss.LeafIndex)
@@ -90,7 +90,7 @@ theorem not_sourceStepAt_signRelabelled (v : View) (pk : PublicKeyA) (initial st
     ((simulateQ HashSpec.romImpl (signRelabelled st (.opening e m))).run c)
   exact not_resolves_signRelabelled st c e m hr x hx (hstep v pk initial st c l hs x hx).1
 
-/-- **No start law of `Starts` has a signer with relabelled openings that passes `SourceStepOf`.**
+/-- No start law of `Starts` has a signer with relabelled openings that passes `SourceStepOf`.
 
 A start law has a result, and each leaf index is unbound at key generation. -/
 theorem not_exists_starts_sourceStepOf_signRelabelled :
@@ -137,7 +137,7 @@ theorem ordinaryReply_sign_ne_tree (v : View) (before after : StateE) (e : Xmss.
   · cases h
   · cases hf : after.found e <;> simp [hf] at h
 
-/-- **The signer that packs each signature into a `tree` answer breaks `OrdinaryStepAtOf`.**
+/-- The signer that packs each signature into a `tree` answer breaks `OrdinaryStepAtOf`.
 
 The premise `hsucceeds` is pointwise: the eager signer gives a signature at this start. -/
 theorem not_ordinaryStepAtOf_signPacked (pack : Xmss.Signature → TreeData) (v : View)
@@ -168,7 +168,7 @@ noncomputable def signPermuted
     | some (.found randomizer codeword) => some (.found randomizer (permute codeword))
     | reply => reply, r.2)) <$> schemeEager.sign st q
 
-/-- **The signer that permutes the codeword of a `find` breaks `OrdinaryStepAtOf`.**
+/-- The signer that permutes the codeword of a `find` breaks `OrdinaryStepAtOf`.
 
 The premises `hbound`, `hfound` and `hmoves` are pointwise: the request succeeds at this start, and
 the map moves its codeword. -/
@@ -193,7 +193,7 @@ theorem not_ordinaryStepAtOf_signPermuted
 
 /-! ## A garbage signature -/
 
-/-- **A winning signature with no bottom encoding call in the cache breaks `WinPost`.**
+/-- A winning signature with no bottom encoding call in the cache breaks `WinPost`.
 
 So a verifier that accepts each signature fails the postcondition on a run with no hash call. -/
 theorem not_winPost_of_no_encoding_call (r : Outcome) (v : View) (c : QueryCache HashSpec)
@@ -217,7 +217,7 @@ theorem StepStart.cache_le {v : View} {w : StableRight} {pk : PublicKeyA} {initi
     (h : StepStart v w pk initial st c l s) : v.cache ≤ c :=
   h.1.2.1
 
-/-- **`TreeStep` applies to a first `tree` at the start.** Its premises are those of `Starts`. -/
+/-- `TreeStep` applies to a first `tree` at the start. Its premises are those of `Starts`. -/
 theorem treeStep_at_start (htree : TreeStep) (j : StartLaw) (hj : Starts j) (z : Input × View)
     (hz : z ∈ support j) (w : StableRight)
     (hw : ProgrammedGlobalChainKeygenBaseHighStableRelation z.2 w)

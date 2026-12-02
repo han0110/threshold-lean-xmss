@@ -8,7 +8,8 @@ public import ThresholdLeanXmss.Proofs.Bytes.TreeRefinement
 # The honest signature verifies
 
 With a fixed hash, `honestSignature` verifies under the root of the top tree of the dealer. The steps
-are those of `verifyWith_keyGenWith_signWith` of EthLib `Xmss/Correctness.lean`, under `dealerPrf`.
+are those of `verifyWith_keyGenWith_signWith` in `Proofs/Xmss/Correctness.lean` of EthLib, under
+`dealerPrf`.
 The top layer needs no step, since `bottomTree` checks the top signature against the top root.
 -/
 
@@ -43,7 +44,7 @@ theorem bottomTree_check {seeds : C.Term → Seed} {publicParam : PublicParam} {
       exact ⟨rfl, not_not.mp hcheck⟩
   · exact absurd h (by simp)
 
-/-- **The honest signature verifies.** With a fixed hash, each signature of `honestSignature`
+/-- The honest signature verifies. With a fixed hash, each signature of `honestSignature`
 verifies under `pk = (root of the top tree, P)`. -/
 theorem verify_honestSignature (dealer : Dealer C) {leafIndex : LeafIndex} {message : Message} {σ : Signature}
     (h : (honestSignature hash dealer leafIndex message).run = some σ) :

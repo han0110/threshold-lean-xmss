@@ -34,7 +34,8 @@ variable {C : Committee}
 
 attribute [local irreducible] MonadAttach.support LAYER_HEIGHT
 
-/-- The left side of a `tree b` is `bottomMonitored b`, then the read of the top randomizer point. -/
+/-- The left side of a `tree b` is `bottomMonitored b`, then the read of the top randomizer
+point. -/
 theorem leftRun_answerTree (answers : Answers) (publicParam : PublicParam) (b : Fin (2 ^ LAYER_HEIGHT))
     (s : LeftWorld C) :
     leftRun answers (answerPlain publicParam (.tree b)) s =
@@ -55,7 +56,7 @@ theorem leftRun_answerTree (answers : Answers) (publicParam : PublicParam) (b : 
     erw [leftRun_liftM, leftRun_liftM]
     simp only [map_eq_bind_pure_comp, Function.comp_def, bind_assoc, pure_bind]
 
-/-- **The body of a `tree b`** with no stop. The two trees are coupled by `BottomContract`, and the
+/-- In the body of a `tree b` with no stop, the two trees are coupled by `BottomContract`, and the
 left read of the top randomizer point is the saved top seed of the right side. -/
 theorem tree_body (hbottom : BottomContract (hopInduction C)) {answers : Answers} {pk : PublicKeyA}
     {b : Fin (2 ^ LAYER_HEIGHT)} {s : LeftWorld C} {w : StagedRun.World C}
@@ -81,7 +82,7 @@ theorem tree_body (hbottom : BottomContract (hopInduction C)) {answers : Answers
     show some (tree, x.2.table.key.seed .top (UInt32.ofNat b.val)) = y.1
     rw [hyt, hrel'.shared.1.key, ← hrel'.shared.1.topSeed b tree seed (by rw [hslot, hyt])]
 
-/-- **The tree query on `SharedAt` and `Synced`**, with the stop test and the log of the operators. -/
+/-- The tree query on `SharedAt` and `Synced`, with the stop test and the log of the operators. -/
 theorem tree_core (hbottom : BottomContract (hopInduction C)) (answers : Answers) (pk : PublicKeyA)
     (b : Fin (2 ^ LAYER_HEIGHT)) (s : LeftWorld C) (w : StagedRun.World C)
     (hrel : Rel (hopInduction C) answers pk s w) :
@@ -107,7 +108,7 @@ theorem tree_core (hbottom : BottomContract (hopInduction C)) (answers : Answers
     rw [← hay.1]
     exact relTriple_pure_pure ⟨rfl, append_shared_synced hay.2.1 hay.2.2 (.tree b) a.1⟩
 
-/-- **The tree query of the staged hop**, from the fixed-key calculation and the step of the staged
+/-- The tree query of the staged hop, from the fixed-key calculation and the step of the staged
 facts. -/
 theorem treeQuery
     (hfixed : ∀ (a : Answers) (k : IdealKey) (pk : PublicKeyA) (i : StateA),

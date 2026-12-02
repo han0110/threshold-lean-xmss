@@ -128,7 +128,7 @@ theorem signRound2_run (keys : Keys C) (i : C.Party) (J : C.Quorum) (c : Digest)
   refine congrArg (fun f => some (Vector.ofFn f)) (funext fun l => ?_)
   split <;> rfl
 
-/-- **The end check passes on the honest parts.** The honest parts of round 2 unmask to chain
+/-- The end check passes on the honest parts. The honest parts of round 2 unmask to chain
 values that walk to the ends in the row of `cpk`. -/
 theorem ends_honest (dealer : Dealer C) (J : C.Quorum) (leafIndex : LeafIndex) (message : Message)
     (row : Vector (Digest × Digest × Digest) V)
@@ -155,7 +155,7 @@ theorem signRound2_congr (keys : Keys C) (i : C.Party) (J : C.Quorum) (c : Diges
   unfold signRound2
   rw [h]
 
-/-- **The quorum run through the operators passes its end check and is `quorumSign`.** -/
+/-- The quorum run through the operators passes its end check and is `quorumSign`. -/
 theorem quorumRun_answer (dealer : Dealer C) (J : C.Quorum) (leafIndex : LeafIndex) (message : Message) :
     (quorumRun hash (answer hash) dealer.publicParam (initialState dealer) J leafIndex message).run =
       .ok (quorumSign hash dealer J leafIndex message) := by
@@ -294,7 +294,7 @@ theorem ok_of_signsCorrectly {operators : Hash C Id → SignerState C → (reque
   rw [hrun] at this
   exact this
 
-/-- **`SignsCorrectly` for the operators of threshold leanXMSS.** -/
+/-- `SignsCorrectly` holds for the operators of threshold leanXMSS. -/
 theorem signsCorrectly (C : Committee) : SignsCorrectly (C := C) fun hash => answer hash := by
   intro hash dealer J leafIndex message
   rw [quorumRun_answer, quorumSign_eq]

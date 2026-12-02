@@ -5,15 +5,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.ReplaySteps
 /-!
 # The replay of each saved `find`, also of a failed search
 
-`FindsAll w` says that each saved result of `find`, also `none`, is the whole result of the search of
-the bound message, fixed by the cache, with the staged signer bound to that message.
-
-- `opened`: a successful `opening` binds the staged signer to the bound message of `R`.
-- `finds`: each saved `find` is an executed search.
-
-Each answer of `R` keeps `FindsAll`. The step of `askFind` needs a successful saved opening at its
-leaf index, as round 2 of `R` gives (`askOpening_kept`), and as the obligation `find` of `keeps_handler`
-has it. `ReplayFailedRun.lean` gives the reachable form.
+`FindsAll w` says that each saved result of `find`, also `none`, is the whole result of the search
+of the bound message. Each answer of `R` keeps `FindsAll`, and `ReplayFailedRun.lean` gives the
+reachable form.
 -/
 
 @[expose] public section
@@ -35,9 +29,12 @@ variable {C : Committee}
 -- A hypothesis `z ∈ support prog` used as a term makes Lean unfold the whole program otherwise.
 attribute [local irreducible] MonadAttach.support
 
-/-- **The replay of each saved `find`.** -/
+/-- The replay of each saved `find`. Each saved result, also `none`, is the whole result of the
+search of the bound message, fixed by the cache, with the staged signer bound to that message. -/
 structure FindsAll (w : StagedRun.World C) : Prop where
+  /-- A successful `opening` binds the staged signer to the bound message of `R`. -/
   opened : ∀ e seed, w.r.openings e = some (some seed) → ∃ m, w.r.bound e = some m ∧ w.signer.bound e = some m
+  /-- Each saved `find` is an executed search. -/
   finds : ∀ e o, w.r.finds e = some o → ∃ m, w.r.bound e = some m ∧ w.signer.bound e = some m ∧
     Resolves w.cache (search Unforgeability.H w.signer e m) o
 
@@ -152,7 +149,9 @@ theorem findsAll_opening (e : LeafIndex) :
   · simp only [Function.update_of_ne he] at h
     exact h₁.opened e' seed h
 
-/-- **`find` after a successful opening saves the whole result of the search.** -/
+/-- `find` after a successful opening saves the whole result of the search. Round 2 of `R` gives
+the successful saved opening (`askOpening_kept`), and the obligation `find` of `keeps_handler` has
+it. -/
 theorem findsAll_find (e : LeafIndex) :
     Triple (fun w : StagedRun.World C => Replay w ∧ FindsAll w ∧ ∃ seed, w.r.openings e = some (some seed))
       (askFind e : RM C _) fun _ => FindsAll := by

@@ -11,7 +11,7 @@ The record has the top ends, and the top suffix of each successful `tree` and `s
 It also has the bottom ends of each successful `tree`, and the bottom suffix of each successful
 `sign`.
 This file states the start, a failed `tree` and the top origin against it.
-`Proofs/Unforgeability/Staged/EndpointSteps.lean` states a successful `tree` and `sign` on the log of an actual run.
+The file `EndpointSteps.lean` states a successful `tree` and `sign` on the log of an actual run.
 -/
 
 @[expose] public section
@@ -50,7 +50,7 @@ def TreeEnd (key : TopIndex) (index : GlobalChainValueIndex) : Prop :=
 -- The cache must resolve the returned bottom signatures.
 -- `SourceStep`, `OrdinaryReply` and `SignReplyMatches` of the endpoint contract state these
 -- conditions.
-/-- **The chain values that the staged signer gave out**, with every later value of their chains.
+/-- The chain values that the staged signer gave out, with every later value of their chains.
 
 - The top ends of the public key.
 - At a successful `tree`, the top suffix and the ends of the bottom keys.
@@ -79,11 +79,11 @@ noncomputable def treeReleaseIndices (secretKey : SecretKey) (key : TopIndex) :
 
 /-! ## The start, a successful `tree` and a failed `tree` -/
 
-/-- **(b) The start relation of the monitor with the top ends only.**
+/-- The start relation of the monitor with the top ends only.
 
 The ends are values of the left table of the coupled key generation.
 This relation does not read the public key, and its cache is the cache of the model key generation.
-`Starts` of `Proofs/Unforgeability/Staged/SourceContract.lean` states the start at the cache of the source. -/
+`Starts` of the sibling file `SourceContract.lean` states the start at the cache of the source. -/
 def StagedStartRelation : Prop :=
   ∀ (left : ProgrammedGlobalChainKeygenView)
     (right : (ProgrammedGlobalChainKeygenView × (GlobalChainValueIndex → Digest)) ×
@@ -116,7 +116,7 @@ noncomputable def TopHiddenBadEventOccurs (cache : QueryCache HashSpec) (secretK
           forgedEncoding forged.chainValue (secretKey.topChainStart key)
           forged.authPath (Concrete.honestTopPath cache secretKey key) hvalid event
 
-/-- **(a) A top chain event charges a value below the end that the record does not have.** -/
+/-- A top chain event charges a value below the end that the record does not have. -/
 def TopOriginExclusion : Prop :=
   ∀ (cache recordCache : QueryCache HashSpec) (secretKey : SecretKey) (log : StagedLog)
     (key : TopIndex) (root : Digest) (forged : LayerSignature) (forgedEncoding : Encoding)
@@ -163,7 +163,7 @@ theorem not_released_top (cache : QueryCache HashSpec) (secretKey : SecretKey) (
   · cases hkey
   · exact hsuffix _ hsuffix'
 
-/-- **(a) holds.** -/
+/-- `TopOriginExclusion` holds. -/
 theorem topOriginExclusion : TopOriginExclusion := by
   intro cache recordCache secretKey log key root forged forgedEncoding chain hevent
   unfold TopHiddenBadEventOccurs at hevent

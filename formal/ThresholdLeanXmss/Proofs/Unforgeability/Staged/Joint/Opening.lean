@@ -90,7 +90,7 @@ theorem not_strayInput_of_genuine (key : IdealKey) (publicParam : PublicParam) (
     simpa [Hash.Keccak.Lanes2.toArray] using hseed.symm
 
 open Classical in
-/-- **The search of a key calls no commitment input, and a base input only with its seed.** -/
+/-- The search of a key calls no commitment input, and a base input only with its seed. -/
 theorem noStray_searchOfKey (key : IdealKey) (e : LeafIndex) (message : Message) :
     IsQueryBoundP (searchOfKey Unforgeability.H key e message :
       OracleComp XmssSecurity.HashSpec _) (StrayInput key) 0 :=
@@ -104,7 +104,7 @@ theorem noStray_searchOfKey (key : IdealKey) (e : LeafIndex) (message : Message)
 
 /-! ## The draws of a request -/
 
-/-- **The draws of a request couple.** The first lane draws with the seeded start on `merged`.
+/-- The draws of a request couple. The first lane draws with the seeded start on `merged`.
 
 The joint program draws with its own start on the public cache and the private table. -/
 theorem jointBindingDraws_couples (r : RightStart) (seeds : SeedTable) (p : PublicParam)
@@ -223,7 +223,7 @@ theorem jointPublic_step (k : IdealKey) (p : PublicParam) (w : Option Words) (h 
   rw [run_liftSeed, hW, hR, Functor.map_map]
   exact relTriple_map_same W _ _ _ fun z => ⟨rfl, rfl, rfl⟩
 
-/-- **A base probe couples, or the joint world has a hit.**
+/-- A base probe couples, or the joint world has a hit.
 
 The joint program guesses the seed once before its reveal, and reads the private table after it. -/
 theorem jointOwnHash_base_couples (r : RightStart) (seeds : SeedTable) (p : PublicParam)
@@ -339,7 +339,7 @@ theorem jointGuessHash_run (h : SimHash) (chain : GlobalChainValueIndex → Xmss
   simp [probeQuery, eagerTraceImpl, eagerImpl, traceFragment, WriterT.run_tell,
     ObservedAction.reindex, Prod.map]
 
-/-- **A commitment-shaped probe couples, or the joint world has a hit.**
+/-- A commitment-shaped probe couples, or the joint world has a hit.
 
 It is the base probe with the planted word of the commitment in place of the private table. -/
 theorem jointOwnHash_commitment_couples (r : RightStart) (seeds : SeedTable)

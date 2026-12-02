@@ -77,7 +77,7 @@ theorem signWithTrials_eq_signFrom [LawfulMonad m] (st : StateA) (leafIndex : Le
   · simp only [signFrom, bind_assoc, pure_bind]
     rfl
 
-/-- **The lazy handler is `answerA`**, an equality of computations on each state and request. -/
+/-- The lazy handler is `answerA`, an equality of computations on each state and request. -/
 theorem answerLazy_eq_answerA [LawfulMonad m] (st : StateA) (request : RequestA) :
     answerLazy H st request = answerA H st request := by
   cases request with
@@ -193,7 +193,7 @@ def gameRun {σ α β : Type}
   SufCma.runIn (SufCma.randomOracleModel XmssSecurity.HashSpec)
     (scheme.keyGen >>= fun keys => runWithSigner scheme (main keys.1) keys.2 >>= post keys.1)
 
-/-- **The lazy and the eager games have one law, for each adaptive adversary.**
+/-- The lazy and the eager games have one law, for each adaptive adversary.
 
 The adversary returns any output, so it can return each reply and the count of its own calls.
 The check `post` runs after it on the same random oracle, so it reads freshness and the rule of use.
@@ -214,7 +214,7 @@ theorem game_eq_gameRun {σ : Type}
       gameRun scheme adversary.main fun pk y => SufCma.checkForgery scheme pk y := by
   simp only [gameRun, SufCma.game, SufCma.gameAfterKeys, runWithSigner, bind_map_left]
 
-/-- **With one law of the games, the two schemes have one advantage against each adversary.** -/
+/-- With one law of the games, the two schemes have one advantage against each adversary. -/
 theorem advantage_eq_of_lazyEagerGamesAgree (h : LazyEagerGamesAgree)
     (adversary : SufCma.Adversary XmssSecurity.HashSpec RequestA Message PublicKeyA AnswerA) :
     SufCma.advantage schemeEager (SufCma.randomOracleModel XmssSecurity.HashSpec) adversary =

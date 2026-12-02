@@ -7,13 +7,13 @@ public import EthLib.Cryptography.Proofs.Xmss.MapMonad
 # The threshold algorithms commute with maps of monads
 
 Take a map `φ` of monads that keeps `pure` and `bind`. It sends each algorithm of
-`ThresholdLeanXmss/Sign.lean` and `ThresholdLeanXmss/Proofs/Correctness/Statement.lean` over a hash to the algorithm over the
-image of the hash, `mapHash φ hash`. The dealer also needs `φ` to keep the lift of coins.
+`ThresholdLeanXmss/Sign.lean` and `ThresholdLeanXmss/Proofs/Correctness/Statement.lean` over a
+hash to the algorithm over the image of the hash, `mapHash φ hash`. Each other input with an effect,
+for example the answer function of the operators, is mapped too. The dealer also needs a map
+that keeps the lift of coins, and the bottom tree and signing need two lawful monads. A simulation
+of the oracle queries of a computation is such a map, so `SchemeMapped.lean` uses it.
 
-Simulating the oracle queries of a computation is such a map. So the scheme over one oracle, once
-simulated, is the scheme over another (`SchemeMapped.lean`).
-
-The model is EthLib `Xmss/MapMonad.lean`. From the codeword search on, both monads are lawful.
+The model is EthLib `Xmss/MapMonad.lean`.
 -/
 
 @[expose] public section
@@ -129,8 +129,8 @@ theorem commitment_map_monad (publicParam : PublicParam) (e : UInt32) (ρ : Dige
   simp only [Tsig.commitment, map_bind, map_pure]
   rfl
 
-/-- A cached bottom tree and the next state, over the image of the hash. The proof needs the two
-lawful monads. -/
+/-- Building the optional bottom tree commutes with the map. The proof needs the two lawful
+monads. -/
 theorem bottomTree_map_monad [LawfulMonad m] [LawfulMonad m'] (publicParam : PublicParam)
     (seeds : C.Term → Seed) (top : TopTree) (b : Fin (2 ^ LAYER_HEIGHT)) :
     φ (Tsig.bottomTree hash publicParam seeds top b) =
@@ -157,6 +157,7 @@ theorem dealerKeyGen_map_monad [MonadLiftT ProbComp m] [MonadLiftT ProbComp m']
 
 /-! ## Signing -/
 
+-- From the codeword search on, both monads are lawful.
 section Lawful
 
 variable [LawfulMonad m] [LawfulMonad m']

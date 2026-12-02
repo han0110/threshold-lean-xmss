@@ -71,7 +71,7 @@ theorem topProbe_mem (g : Forgery) (x : Encoding) (i : ChainIndex) (d : Digit) :
   simp only [globalForgeryTopProbeTrace, List.mem_flatten, List.mem_ofFn]
   exact ⟨_, ⟨i, rfl⟩, List.mem_ofFn.mpr ⟨d, rfl⟩⟩
 
-/-- **A probe of the table value at a coordinate outside the record is a hit.**
+/-- A probe of the table value at a coordinate outside the record is a hit.
 
 The monitored relation and the coverage hold at the state `n`, and `probes` has only probes. -/
 theorem runObserved_of_hidden_probe (v : View) (w : StableRight) (c : QueryCache HashSpec)
@@ -108,7 +108,7 @@ theorem signatureProbes_length (g : Forgery) (x : Encoding) :
     List.length_flatten, List.map_ofFn, Function.comp_def, List.sum_ofFn, Finset.sum_const,
     Finset.card_univ, Fintype.card_fin, smul_eq_mul, forgeryProbeCount]
 
-/-- **The finish relation turns a hidden bottom or top value of a winning forgery into a hit.**
+/-- The finish relation turns a hidden bottom or top value of a winning forgery into a hit.
 
 The value of the forgery is the value of the table at a coordinate outside the record. -/
 theorem finishMatches_hidden_hit (r : Outcome) (v : View) (w : StableRight)
@@ -160,7 +160,7 @@ def HiddenWin (z : Outcome × View) : Prop :=
 
 /-! ## The projections of the trace -/
 
-/-- **An own hash call of the right-hand program is the monitored call of `OwnHashStep`.**
+/-- An own hash call of the right-hand program is the monitored call of `OwnHashStep`.
 
 The projection drops the actions of the encoding monitor. -/
 def OwnHashProjects : Prop :=
@@ -173,7 +173,7 @@ def OwnHashProjects : Prop :=
         ((globalCausalAttackerHashQueryFromHigh (globalChainValueHighTableOfEdges r.edgeHigh)
           r.view.secretKey input).run state)).run
 
-/-- **The binding of the right-hand program has the draws of `bindingDraws` on its own cache.**
+/-- The binding of the right-hand program has the draws of `bindingDraws` on its own cache.
 
 Its trace has no chain action and no hazard, and it changes only the cache of the state. -/
 def BindingProjects : Prop :=

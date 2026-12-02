@@ -27,7 +27,7 @@ open EthLib.Cryptography.SufCma (randomOracleModel runIn)
 open LeanXmssStaged (RequestA AnswerA PublicKeyA StateA schemeA)
 open ThresholdLeanXmss.Tprf
 
-/-- **The control of the rule of use.** -/
+/-- Two `sign` requests at one leaf index never win, so the advantage is zero. -/
 theorem doubleSignLoses : DoubleSignLoses := by
   intro leafIndex message forgery
   unfold SufCma.advantage SufCma.runIn
@@ -86,7 +86,8 @@ theorem ownR_tagged_run (input : HashSig.HashInput) (h : Tagged input) (st : RSt
     simulatorOracle_liftM, StateT.run_monadLift, monadLift_self, bind_assoc, StateT.run_modify, StateT.run_pure]
   rfl
 
-/-- **What the flag keeps.** -/
+/-- After the alternative opening, a query of the adversary makes no request to the staged signer,
+and it keeps the alternative opening. -/
 theorem flagKeepsWin : FlagKeepsWin C := by
   intro pk t st hst
   have hcoin : ∀ {β : Type} (pc : ProbComp β), IsQueryBoundP (liftM pc : OracleComp StagedSpec β) IsReq 0 :=

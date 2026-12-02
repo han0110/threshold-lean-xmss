@@ -107,7 +107,7 @@ theorem run_romImpl_liftM_hash {β : Type} (oa : OracleComp HashSpec β) (c : Qu
       (simulateQ randomOracle oa).run c :=
   run_romImpl_liftM oa c
 
-/-- **The selection law of the actual binding step.**
+/-- The selection law of the actual binding step holds.
 
 At a fresh base, the randomizer that the search selects has the law of the binding of the model.
 The law is of `Option Randomness`, so it also holds for a failed search. The two outgoing caches

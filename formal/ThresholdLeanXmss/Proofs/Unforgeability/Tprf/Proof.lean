@@ -22,7 +22,7 @@ set_option autoImplicit false
 
 namespace ThresholdLeanXmss.Tprf
 
-/-- **The simulation claim.** The fixed simulator with one context simulates the real experiment. -/
+/-- The fixed simulator with one context simulates the real experiment. -/
 theorem simulationClaim (C : Committee) : SimulationClaim C :=
   simulationClaim_of_hops (realStopped C) (splitHop C) (eagerHop C) (fiberHop C) (lazyHop C) (bytesHop C) (idealStopped C)
     (Charge.firstHit C) (seedCollision C)

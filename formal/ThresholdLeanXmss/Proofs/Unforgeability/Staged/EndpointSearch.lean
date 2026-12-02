@@ -125,8 +125,8 @@ theorem findFirst_onlyQueries {S : HashInput → Prop} {κ β : Type} (trial : N
       | some x => exact .pure _
       | none => exact findFirst_onlyQueries trial test htest fuel (c + 1)
 
-/-- **The search of a binding queries only comparable inputs and inputs that the view does not
-have.** -/
+/-- The search of a binding queries only comparable inputs and inputs that the view does not
+have. -/
 theorem search_onlyQueries (e : Xmss.LeafIndex) (m : Xmss.Message) (v : View) (st : StateA)
     (hview : v ∈ support trajectoryProgrammedGlobalChainKeygen)
     (hparam : toDigest st.key.publicParam = v.secretKey.parameter) :

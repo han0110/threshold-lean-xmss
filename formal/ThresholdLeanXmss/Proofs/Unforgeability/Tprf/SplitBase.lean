@@ -29,8 +29,7 @@ variable {C : Committee}
 
 /-! ## Maps of states -/
 
--- Source: `StateMap` and its lemmas of `ThresholdLeanXmssDkg/Proofs/Tprf.lean`, for each monad.
-/-- `m₂` runs as `m₁` through the map `φ` of the state. -/
+/-- `m₂` runs as `m₁` through the map `φ` of the state, in each monad `m`. -/
 def StateMap {m : Type → Type} [Monad m] {σ₁ σ₂ α : Type} (φ : σ₁ → σ₂) (m₁ : StateT σ₁ m α)
     (m₂ : StateT σ₂ m α) : Prop :=
   ∀ s, m₂.run (φ s) = Prod.map id φ <$> m₁.run s
@@ -59,7 +58,6 @@ theorem StateMap.mapM {α β : Type} {f₁ : α → StateT σ₁ m β} {f₂ : �
     simp only [List.mapM_cons]
     exact (h a).bind fun b => (StateMap.mapM h l).bind fun bs => StateMap.pure _
 
--- Source: `simulateQ_run_map` of `ThresholdLeanXmssDkg/Proofs/Tprf.lean`, for each monad.
 /-- A run of an implementation through a map of its state. -/
 theorem StateMap.simulateQ {ι : Type} {spec : OracleSpec ι} {α : Type} {impl₁ : QueryImpl spec (StateT σ₁ m)}
     {impl₂ : QueryImpl spec (StateT σ₂ m)} (h : ∀ t, StateMap φ (impl₁ t) (impl₂ t)) (oa : OracleComp spec α) :
@@ -88,6 +86,24 @@ theorem StateMap.eval {hash₁ : Hash C (StateT σ₁ m)} {hash₂ : Hash C (Sta
 
 end StateMap
 
+/-- An invariant of each step holds after a simulation. -/
+theorem support_simulateQ_inv {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'} {σ α : Type}
+    (impl : QueryImpl spec (StateT σ (OracleComp spec'))) (Inv : σ → Prop)
+    (h : ∀ t s, Inv s → ∀ z ∈ support ((impl t).run s), Inv z.2) (oa : OracleComp spec α) (s : σ) (hs : Inv s) :
+    ∀ z ∈ support ((simulateQ impl oa).run s), Inv z.2 := by
+  induction oa using OracleComp.inductionOn generalizing s with
+  | pure a =>
+    intro z hz
+    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
+    subst hz
+    exact hs
+  | query_bind t k ih =>
+    intro z hz
+    simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query, id_map,
+      StateT.run_bind, mem_support_bind_iff] at hz
+    obtain ⟨w, hw, hz⟩ := hz
+    exact ih w.1 w.2 (h t s hs w hw) z hz
+
 /-! ## The world and the cache in one state -/
 
 /-- The cache of the random oracle on bytes. -/
@@ -111,7 +127,6 @@ theorem flat_bind {σ α β : Type} (mx : StateT σ RomComp α) (f : α → Stat
 theorem flat_map {σ α β : Type} (g : α → β) (mx : StateT σ RomComp α) : flat (g <$> mx) = g <$> flat mx := by
   simp only [map_eq_bind_pure_comp, flat_bind, Function.comp_def, flat_pure]
 
--- Source: `simulateQ_fused` of `ThresholdLeanXmssDkg/Proofs/Tprf.lean`, with `flat`.
 /-- A simulation of a world, then of the random oracle, is one simulation of the flat steps. -/
 theorem simulateQ_flat {ι : Type} {spec : OracleSpec ι} {σ α : Type} (impl : QueryImpl spec (StateT σ RomComp))
     (oa : OracleComp spec α) (s : σ) (c : Cache) :
@@ -184,11 +199,12 @@ theorem TableWorld.hash_flatMap (world₁ world₂ : TableWorld C) {φ : world�
   ⟨fun seed x => stateMap_flat_map _ (stateMap_flat_map _ (hread _ (Layout.prf_tagged seed x))),
     fun key x message J => stateMap_flat_map _ (stateMap_flat_map _ (hread _ (Layout.mask_tagged key x message J)))⟩
 
-/-- The flat state of a world with its log, from a map of the flat state of the world. The log stays. -/
+/-- The flat state of a world with its log, from a map of the flat state of the world. The log
+stays. -/
 def tableFlatMap {σ₁ σ₂ : Type} (φ : σ₁ × Cache → σ₂ × Cache) (p : (σ₁ × Log C) × Cache) : (σ₂ × Log C) × Cache :=
   (((φ (p.1.1, p.2)).1, p.1.2), (φ (p.1.1, p.2)).2)
 
-/-- **The steps of two worlds with a private table through a map of the flat state.** The map
+/-- The steps of two worlds with a private table through a map of the flat state. The map
 keeps the master key, and it commutes with the tagged reads, with the hash calls with no tag, with
 `value` and with `expose`. -/
 theorem TableWorld.step_flatMap (world₁ world₂ : TableWorld C) (φ : world₁.State × Cache → world₂.State × Cache)
@@ -294,7 +310,7 @@ theorem World.run_eq_flat (world : World C) {α : Type} (distinguisher : OracleC
   refine bind_congr fun z => ?_
   rw [World.stoppedFrom_eq, simulateQ_map, StateT.run_map, simulateQ_flat, Functor.map_map, Functor.map_map]
 
-/-- **A stopped run from one start through a map of the flat state.** -/
+/-- A stopped run from one start through a map of the flat state. -/
 theorem World.stoppedFrom_flatMap (world₁ world₂ : World C) (φ : world₁.State × Cache → world₂.State × Cache)
     (hseeds : ∀ p, world₂.seeds (φ p).1 = world₁.seeds p.1)
     (hcorrupt : ∀ p, world₂.corrupt (φ p).1 = world₁.corrupt p.1)
@@ -310,7 +326,7 @@ theorem World.stoppedFrom_flatMap (world₁ world₂ : World C) (φ : world₁.S
   simp only [Functor.map_map]
   rfl
 
-/-- **One stopped run through a map of the flat state.** -/
+/-- One stopped run through a map of the flat state. -/
 theorem World.run_eq_of_flatMap (world₁ world₂ : World C) (φ : world₁.State × Cache → world₂.State × Cache)
     (hseeds : ∀ p, world₂.seeds (φ p).1 = world₁.seeds p.1)
     (hcorrupt : ∀ p, world₂.corrupt (φ p).1 = world₁.corrupt p.1)
@@ -326,7 +342,7 @@ theorem World.run_eq_of_flatMap (world₁ world₂ : World C) (φ : world₁.Sta
   rw [hseeds, h, Functor.map_map]
   rfl
 
-/-- **One stopped run of two worlds with a private table through a map of the flat state.** -/
+/-- One stopped run of two worlds with a private table through a map of the flat state. -/
 theorem TableWorld.run_eq_of_flatMap (world₁ world₂ : TableWorld C) (φ : world₁.State × Cache → world₂.State × Cache)
     (hmaster : ∀ p, world₂.master (φ p).1 = world₁.master p.1)
     (hread : ∀ input, Tagged input → StateMap φ (flat (world₁.read input)) (flat (world₂.read input)))
@@ -344,7 +360,8 @@ theorem TableWorld.run_eq_of_flatMap (world₁ world₂ : TableWorld C) (φ : wo
   · simp only [TableWorld.world, simulateQ_map, StateT.run_map, hinit, Functor.map_map]
     rfl
 
-/-- A stopped run of two worlds with a private table from one start, through a map of the flat state. -/
+/-- A stopped run of two worlds with a private table from one start, through a map of the flat
+state. -/
 theorem TableWorld.stoppedFrom_flatMap (world₁ world₂ : TableWorld C) (φ : world₁.State × Cache → world₂.State × Cache)
     (hmaster : ∀ p, world₂.master (φ p).1 = world₁.master p.1)
     (hread : ∀ input, Tagged input → StateMap φ (flat (world₁.read input)) (flat (world₂.read input)))

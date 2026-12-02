@@ -5,15 +5,11 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.LazyValue
 /-!
 # Hop 4, the completion, from the laws of two primitives
 
-`completionHop_of_laws` proves `CompletionHop C` from two laws of one primitive each.
+`SlotReadLaw` and `CompleteLaw` are the laws of a read and of a completion, one primitive each.
+`completionHop_of_laws` proves `CompletionHop C` from them.
 
-- `slotTable st u` is the private eager table for a lazy state `st` and a uniform table `u`. A cached
-  slot keeps its value. At a point that is not completed the slack of `lazyComplete` gets the low
-  half that gives `f x`, with the high half of `u`. Each other slot is `u`.
-- `SlotReadLaw`: a read that does not consume the last free slot of an unfinished row is a fill.
-- `CompleteLaw`: `lazyComplete` is a fill.
-- `ReadOk` is the free-slot invariant of the reads. Each read of a step with no hit from a reachable
-  state leaves a free slot at an open point. The reads of `lazyComplete` are inside `CompleteLaw`.
+`ReadOk` is the free-slot invariant of the reads. Each read of a step with no hit from a reachable
+state leaves a free slot at an open point. The reads of `lazyComplete` are inside `CompleteLaw`.
 -/
 
 @[expose] public section
@@ -40,7 +36,9 @@ abbrev Slots (C : Committee) := C.Term × Point → HashOutput
 /-- The slack of `lazyComplete`, the first term of `x` with no value in the cache. -/
 def slackOf (st : LazyState C) (x : Point) : Option C.Term := C.terms.find? fun T => (st.cache (T, x)).isNone
 
-/-- The private eager table for a lazy state and a uniform table `u`. -/
+/-- The private eager table for a lazy state `st` and a uniform table `u`. A cached slot keeps its
+value. At a point that is not completed, the slack of `lazyComplete` gets the low half that gives
+`f x`, with the high half of `u`. Each other slot is `u`. -/
 def slotTable (st : LazyState C) (u : Slots C) (k : C.Term × Point) : HashOutput :=
   match st.cache k with
   | some v => v
@@ -61,13 +59,14 @@ def ReadOk (st : LazyState C) (k : C.Term × Point) : Prop :=
 /-- The table of `f` holds each point. -/
 def FFull (st : LazyState C) : Prop := ∀ x, (st.f x).isSome
 
-/-- **The law of a read.** A read that does not consume the last free slot of an unfinished row is a fill. -/
+/-- The law of a read. A read that does not consume the last free slot of an unfinished row is a
+fill. -/
 def SlotReadLaw (C : Committee) : Prop :=
   ∀ (st : LazyState C) (k : C.Term × Point), ReadOk st k →
     FillsAt (fun u (z : HashOutput × LazyState C) => (z.1, eagerOf u z.2)) ((lazySlot k).run st)
       (fun u => Pure.pure (slotTable st u k, eagerOf u st))
 
-/-- **The law of a completion.** With `f` sampled, `lazyComplete` is a fill. -/
+/-- The law of a completion. With `f` sampled, `lazyComplete` is a fill. -/
 def CompleteLaw (C : Committee) : Prop :=
   ∀ (st : LazyState C) (x : Point), FFull st →
     FillsAt (fun u (z : Unit × LazyState C) => (z.1, eagerOf u z.2)) ((lazyComplete x).run st)
@@ -201,12 +200,13 @@ theorem fillsOn_table {P Q : LazyState C → Prop} {input : HashInput}
 
 /-! ## A share and a completion -/
 
-/-- The precondition of a share of operator `i` at `x`. If `x` is open, a slot of a term with `i` is free. -/
+/-- The precondition of a share of operator `i` at `x`. If `x` is open, a slot of a term with `i` is
+free. -/
 def SharePre (m : MasterKey C) (i : C.Party) (x : Point) (s : LazyState C) : Prop :=
   FFull s ∧ s.master = m ∧ (x ∈ s.completed ∨ ∃ T : C.Term, i ∈ T.1 ∧ s.cache (T, x) = none)
 
-/-- The free-slot invariant, the share case. Each read of a share of `i` leaves the free slot of a
-term with `i`. -/
+/-- In the share case of the free-slot invariant, each read of a share of `i` leaves the free slot
+of a term with `i`. -/
 theorem fillsOn_evalShare (hread : SlotReadLaw C) (layout : Layout) (m : MasterKey C)
     (hinj : Function.Injective m.seeds) (i : C.Party) (J : C.Quorum) (x : Point) (ec : Message) :
     FillsOn (SharePre m i x) (fun _ => SharePre m i x) eagerOf

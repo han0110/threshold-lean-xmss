@@ -40,7 +40,7 @@ def BaseOrigin (key : IdealKey) (bound : Xmss.LeafIndex → Option Xmss.Message)
 def OpenedBound (bound : Xmss.LeafIndex → Option Xmss.Message) (trace : List Event) : Prop :=
   ∀ e, Opened trace e → bound e ≠ none
 
-/-- **With no guess of a seed, the base of a new binding is fresh.**
+/-- With no guess of a seed, the base of a new binding is fresh.
 
 An own hash call at the base input of an unbound leaf index is before each opening of it.
 So it is a guess of the seed. -/
@@ -93,7 +93,7 @@ def laneOf (r : (PublicKeyA × StateE) ×
     IdealKey × PublicKeyA × List Event × SufCma.Forgery Xmss.Message AnswerA × Bool :=
   (r.1.2.key, r.1.1, r.2.1.1.2, r.2.1.1.1, r.2.2)
 
-/-- **The run of the seed lane is the actual run of the adversary with a trace.** -/
+/-- The run of the seed lane is the actual run of the adversary with a trace. -/
 def LaneRunIsStagedRun : Prop :=
   ∀ a : SufCma.Adversary HashSpec RequestA Xmss.Message PublicKeyA AnswerA,
     laneRun a =ᵈ (fun r => laneOf r.1) <$> stagedRun (withTrace a.main) checkTraced

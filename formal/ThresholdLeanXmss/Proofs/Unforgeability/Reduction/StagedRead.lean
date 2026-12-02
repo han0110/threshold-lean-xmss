@@ -72,7 +72,7 @@ theorem leftRun_zero (answers : Answers) (layer : Layer) (e : UInt32) (i : Fin V
   rw [leftRun_value]
   cases layer <;> simp [deferredRead, rowRead, answersRun, hmu]
 
-/-- **The left read at position 1 or 2 of a bottom chain with saved pads** is the pad plus the chain
+/-- The left read at position 1 or 2 of a bottom chain with saved pads is the pad plus the chain
 value, and it samples no pad. -/
 theorem leftRun_row (answers : Answers) (e : UInt32) (i : Fin V) (mu : Fin CHAIN_LENGTH)
     (hmu : 0 < mu.val ∧ mu.val ≤ 2) (s : LeftWorld C) (slice : PadSlice)
@@ -115,7 +115,7 @@ theorem idealStartVector_get (key : IdealKey) (layer : Layer) (e : UInt32) (i : 
   simp only [LeanXmssStaged.CappedChain.idealStartVector, keyStart]
   rcases Nat.mod_two_eq_zero_or_one i.val with h | h <;> simp [h, halfOf]
 
-/-- **The chain values of `sign`** under the answers are the chain values from the start of the key. -/
+/-- The chain values of `sign` under the answers are the chain values from the start of the key. -/
 theorem chainVector_eval (answers : Answers) (key : IdealKey) (e : LeafIndex) (d : Vector (Fin CHAIN_LENGTH) V)
     (l : Fin V) :
     (evalWithAnswerFn answers (chainVector key e d))[l] = evalWithAnswerFn answers (chainValue key e l d[l]) := by
@@ -130,7 +130,7 @@ theorem chainVector_eval (answers : Answers) (key : IdealKey) (e : LeafIndex) (d
   simp only [chainValue, Vector.getElem_ofFn, UInt32.ofNat_toNat, Fin.getElem_fin, h]
   rfl
 
-/-- **`sign` after a successful `find`** gives a signature whose chain values are those of the codeword
+/-- `sign` after a successful `find` gives a signature whose chain values are those of the codeword
 of `find`, fixed by the cache after it. The proof is the one of `ExposureProof.sign_succeeds`. -/
 theorem sign_chains {w : StagedRun.World C} (hw : Replay w) {e : LeafIndex} {r : Randomizer}
     {d : Vector (Fin CHAIN_LENGTH) V} {x : Tsig.BottomTree × Digest} (hf : w.r.finds e = some (some (r, d)))
@@ -151,8 +151,8 @@ theorem sign_chains {w : StagedRun.World C} (hw : Replay w) {e : LeafIndex} {r :
     sign_of_find hw.param (keptResolve_mono hw.keyCache hle) (hsearch.mono hle) (hbuild.mono hle) htop hsigned
   exact ⟨σ, by rw [show result = .ok σ from hok]; rfl, hchains⟩
 
-/-- **`askSign` after a successful `find`** gives a signature with the chain values of the codeword, from
-the kept one or from a new `sign`. It changes only the kept signatures. -/
+/-- `askSign` after a successful `find` gives a signature with the chain values of the codeword,
+from the kept one or from a new `sign`. It changes only the kept signatures. -/
 theorem askSign_chains {w : StagedRun.World C} (hw : Replay w) {e : LeafIndex} {r : Randomizer}
     {d : Vector (Fin CHAIN_LENGTH) V} {x : Tsig.BottomTree × Digest} (hf : w.r.finds e = some (some (r, d)))
     (ht : w.r.trees (Tsig.treeOf e) = some (some x)) {z : Option Signature × StagedRun.World C}
@@ -182,8 +182,8 @@ theorem askSign_chains {w : StagedRun.World C} (hw : Replay w) {e : LeafIndex} {
     refine ⟨σ, rfl, ?_, hchains⟩
     rw [← hs, Function.update_eq_self]
 
-/-- **The read of `R` at an exposed point.** It is the saved seed of `opening` at the randomizer point
-of a bound leaf index, or the unmasked chain value of `sign` at a selected chain point. It changes only
+/-- The read of `R` at an exposed point is the saved seed of `opening` at the randomizer point of a
+bound leaf index, or the unmasked chain value of `sign` at a selected chain point. It changes only
 the kept signatures. -/
 theorem readF_value {pending : Pending C} {next : Log C} {w : StagedRun.World C}
     (hread : ReadInvariant pending next ⟨false, w.r, w.signer, w.log, w.cache⟩) (hw : Replay w) {x : Point}
@@ -225,7 +225,7 @@ theorem relTriple_pure_left {α β : Type} {a : α} {ob : ProbComp β} {R : RelP
   relTriple_post_mono (relTriple_prod (P := fun x => x = a) (Q := R a) (fun x hx => by simpa using hx) h)
     fun x b hxb => hxb.1 ▸ hxb.2
 
-/-- **`SharedAt` after a read**, when the left side keeps its table and the right side keeps its key
+/-- `SharedAt` after a read, when the left side keeps its table and the right side keeps its key
 and each field but the kept signatures. -/
 theorem sharedAt_after {answers : Answers} {pk : PublicKeyA} {s : LeftWorld C} {w w' : StagedRun.World C}
     (hs : Shared pk s w) {cache : HashSpec.QueryCache} (hcache : cache.AgreesWithFn answers)
@@ -240,7 +240,7 @@ theorem sharedAt_after {answers : Answers} {pk : PublicKeyA} {s : LeftWorld C} {
     fun e seed h => by rw [hkey]; exact hs.openings e seed (by rw [hr] at h; exact h)⟩, hcache⟩,
     rfl, rfl, rfl, hr'⟩
 
-/-- **The shared row read**, `ReadContract C`. -/
+/-- The shared row read, `ReadContract C`. -/
 theorem readContract : ReadContract C := by
   intro answers pk pending next x s w hsa hin hx
   obtain ⟨hs, hleft⟩ := hsa

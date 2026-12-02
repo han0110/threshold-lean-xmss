@@ -7,17 +7,11 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.MapMonad
 /-!
 # The terminal check, the left side
 
-A computation of the code of `D` with no coin, no tagged hash call, no share and no corruption has, on
-the left side under the answers, the value of a fixed oracle (`leftRun_fixed`). The fixed oracle answers
-a hash call by the answers and a read of `f` by `valueOf` of a table that extends the table of the start.
-
-- `support_reader` is the general argument on the support of a run. Each answer of the run is the
-  answer of each fixed oracle that fits the state after the run.
-- `valueOf` reads `f` from a table with each missing pad slice zero. A read of the left side gives the
-  value of the table after it (`deferredRead_support`).
-
-The pads of a slice that the run samples are part of the fixed oracle. Each value that depends only on
-the start of the key and on its seeds is the same for each such oracle.
+Take a computation of the code of `D` with no coin, no tagged hash call, no share and no
+corruption. On the left side under the answers, it has the value of a fixed oracle
+(`leftRun_fixed`). This oracle answers a hash call by the answers and a read of `f` by `valueOf` of
+a table. The pads of a slice that the run samples are part of the fixed oracle. So each value that
+depends only on the start of the key and on its seeds is the same for each such oracle.
 -/
 
 @[expose] public section
@@ -44,9 +38,9 @@ attribute [local irreducible] LAYER_HEIGHT
 
 /-! ## The support of a run -/
 
-/-- **The support of a run.** Each step from a state with `inv` keeps `inv`, and its answer is the
-answer of each fixed oracle that fits the state after it, which then fits the state before it. Then the
-value of the run is the value under each fixed oracle that fits the state at its end. -/
+/-- Each step from a state with `inv` keeps `inv`, and its answer is the answer of each fixed oracle
+that fits the state after it, which then fits the state before it. Then the value of the run is the
+value under each fixed oracle that fits the state at its end. -/
 theorem support_reader {ι : Type} {spec : OracleSpec ι} {S : Type} (impl : QueryImpl spec (StateT S ProbComp))
     (p : ι → Prop) [DecidablePred p] (inv : S → Prop) (fits : S → QueryImpl spec Id → Prop)
     (h : ∀ t, ¬p t → ∀ s, inv s → ∀ z ∈ support ((impl t).run s),
@@ -80,7 +74,7 @@ theorem support_reader {ι : Type} {spec : OracleSpec ι} {S : Type} (impl : Que
 
 /-! ## Hash computations with no coin -/
 
-/-- **A computation with no coin under the answers** has its value under the fixed oracle, and the
+/-- A computation with no coin under the answers has its value under the fixed oracle, and the
 record after it agrees with the answers. -/
 theorem answersRun_noCoin (answers : Answers) {α : Type} (oa : RomComp α)
     (h : IsQueryBoundP oa (fun t => t.isLeft) 0) (cache : HashSpec.QueryCache) (hcache : cache.AgreesWithFn answers) :
@@ -107,7 +101,7 @@ theorem answersRun_noCoin (answers : Answers) {α : Type} (oa : RomComp α)
 def rowsOf (table : DeferredState) : RowTable :=
   fun y => padRows ((table.rows (Tsig.treeOf (UInt32.ofFin y.1))).getD 0) y
 
-/-- `f` from a table, under the answers. -/
+/-- `f` from a table, under the answers, with each missing pad slice zero. -/
 def valueOf (answers : Answers) (table : DeferredState) (x : Point) : Digest :=
   simulateQ (answersId answers) (rowRead ⟨table.key, rowsOf table, table.rest⟩ x)
 
@@ -165,7 +159,7 @@ theorem zeroRead_support (answers : Answers) (table : DeferredState) (x : Point)
   refine ⟨hnext, Extends.refl _, fun e i mu h h1 h2 => absurd ⟨h1, h2⟩ (hx e i mu h), ?_⟩
   exact rowRead_valueOf answers table _ x fun e i mu _ h h1 h2 => absurd ⟨h1, h2⟩ (hx e i mu h)
 
-/-- **A read of the left side** gives the value of the table after it, which extends the table before
+/-- A read of the left side gives the value of the table after it, which extends the table before
 it and has the slice of the point. -/
 theorem deferredRead_support (answers : Answers) (x : Point) (table : DeferredState)
     (cache : HashSpec.QueryCache) (hcache : cache.AgreesWithFn answers)
@@ -230,8 +224,8 @@ theorem leftRun_liftM_simulateQ (answers : Answers) {α : Type} (oa : OracleComp
 
 /-! ## The fixed oracle of the left side -/
 
-/-- The queries that the terminal check never makes, namely a coin, a tagged hash call, a share and a
-corruption. -/
+/-- The queries that the terminal check never makes, namely a coin, a tagged hash call, a share and
+a corruption. -/
 def Blocked : (DistinguisherSpec C).Domain → Prop
   | .inl (.inl _) => True
   | .inl (.inr input) => Tagged input
@@ -253,7 +247,7 @@ the state. -/
 def Fits (answers : Answers) (s : LeftWorld C) (key : QueryImpl (DistinguisherSpec C) Id) : Prop :=
   ∃ table, Extends s.table table ∧ key = termImpl answers (valueOf answers table)
 
-/-- **One query of the terminal check on the left side.** -/
+/-- One query of the terminal check on the left side. -/
 theorem leftImplD_step (answers : Answers) (t : (DistinguisherSpec C).Domain) (ht : ¬Blocked t) (s : LeftWorld C)
     (hs : s.cache.AgreesWithFn answers) (z : _) (hz : z ∈ support ((leftImplD answers t).run s)) :
     z.2.cache.AgreesWithFn answers ∧
@@ -278,9 +272,9 @@ theorem leftImplD_step (answers : Answers) (t : (DistinguisherSpec C).Domain) (h
     obtain ⟨table, htable, rfl⟩ := hkey
     exact ⟨⟨table, hext.trans htable, rfl⟩, (valueOf_extends answers htable x hcov).trans hvalue.symm⟩
 
-/-- **The terminal check on the left side has the value of a fixed oracle.** A computation of the code
-of `D` with no blocked query, from an agreeing record, has the value under the answers and the values of
-a table that extends the table of the start. -/
+/-- The terminal check on the left side has the value of a fixed oracle. A computation of the code
+of `D` with no blocked query, from an agreeing record, has the value under the answers and the
+values of a table that extends the table of the start. -/
 theorem leftRun_fixed (answers : Answers) {α : Type} (oa : OracleComp (DistinguisherSpec C) α)
     (hoa : IsQueryBoundP oa Blocked 0) (s : LeftWorld C) (hs : s.cache.AgreesWithFn answers) (z : α × LeftWorld C)
     (hz : z ∈ support (leftRun answers (liftM oa : MonitorM C α) s)) :
@@ -321,7 +315,7 @@ theorem termHash_F (answers : Answers) (table : DeferredState) (x : Point) :
   rw [termHash, ← MapMonad.F_map_monad _ (fun _ => rfl) (fun x f => simulateQ_bind _ x f), F_hashD]
   rfl
 
-/-- **The PRF of the fixed hash is the PRF of the key of the table.** -/
+/-- The PRF of the fixed hash is the PRF of the key of the table. -/
 theorem termHash_prf (answers : Answers) (table : DeferredState) (pk : LeanXmssStaged.PublicKeyA)
     (hP : pk.publicKey.publicParam = table.key.publicParam) :
     Tsig.dealerPrf (termHash answers table) (dealerOf (C := C) pk) =
@@ -365,7 +359,8 @@ theorem prf_blocked (seed : Seed) (x : Point) : IsQueryBoundP ((hashD C).prf see
   · rw [show (hashD C).prf seed x = pure ⟨0, 0⟩ from ite_eq_right_of_eq_false _ _ (eq_false hs)]
     exact isQueryBoundP_pure _ _ _
 
-/-- The verification and the honest result of the terminal check, as one computation of the code of `D`. -/
+/-- The verification and the honest result of the terminal check, as one computation of the code
+of `D`. -/
 def terminalD (pk : LeanXmssStaged.PublicKeyA) (forgery : Tsig.Forgery) :
     OracleComp (DistinguisherSpec C) (Bool × Option Signature) := do
   let verified ← verifyWith (hashD C).lanes pk.publicKey forgery.message forgery.signature
@@ -378,7 +373,7 @@ theorem terminalD_blocked (pk : LeanXmssStaged.PublicKeyA) (forgery : Tsig.Forge
     isQueryBoundP_bind_zero _ _ (DistinguisherBudget.honestSignature_zero _ lanes_blocked prf_blocked _ _ _) fun _ =>
       isQueryBoundP_pure _ _ _
 
-/-- **The terminal check under a fixed oracle** is the verification under the answers and the honest
+/-- The terminal check under a fixed oracle is the verification under the answers and the honest
 result over the fixed hash. -/
 theorem terminalD_fixed (answers : Answers) (table : DeferredState) (pk : LeanXmssStaged.PublicKeyA) (forgery : Tsig.Forgery) :
     simulateQ (termImpl answers (valueOf answers table)) (terminalD (C := C) pk forgery) =

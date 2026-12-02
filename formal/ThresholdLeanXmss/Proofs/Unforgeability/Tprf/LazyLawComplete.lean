@@ -7,16 +7,6 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.LazyCompletionRun
 # Hop 4, the law of a completion, and the two hops
 
 `completeLaw` proves `CompleteLaw C`. Then `lazyHop` proves `LazyHop C` with no hypothesis.
-
-- At a completed point the read of `f x` is a hit, and the state does not change.
-- At an open point with no free term the completion only marks the point, and each slot of the point
-  is cached.
-- At an open point with a free term, the first free term `b` is the slack. Each read of another term
-  keeps `b` free, so it is a fill by `slotReadLaw`. The last word `rest` is the cell `b` of the
-  uniform table, and the low half at `b` makes the sum of the row equal to `f x`.
-
-The calculation is a port of `fill_table`, `fillTerms_frame`, `finish_table` and `completion_table`
-of `ThresholdLeanXmssSecurity/Proof/SigningShareLazy.lean` at `7ddf2f3`.
 -/
 
 @[expose] public section
@@ -65,7 +55,14 @@ theorem fillsAt_others (st : LazyState C) {b : C.Term} {x : Point} (hb : st.cach
   simp only [eagerSlots_run] at h
   exact h
 
-/-- **The law of a completion.** -/
+/-- The law of a completion holds from a state with `FFull`, in three cases.
+
+- At a completed point the read of `f x` is a hit by `FFull`, and the state does not change.
+- At an open point with no free term the completion only marks the point, and each slot of the point
+  is cached.
+- At an open point with a free term, the first free term `b` is the slack. Each read of another term
+  keeps `b` free, so it is a fill by `slotReadLaw`. The last word `rest` is the cell `b` of the
+  uniform table. The low half at `b` makes the sum of the row equal to `f x`. -/
 theorem completeLaw (C : Committee) : CompleteLaw C := by
   intro st x hf
   obtain ⟨val, hval⟩ := Option.isSome_iff_exists.mp (hf x)
@@ -139,7 +136,7 @@ theorem completeLaw (C : Committee) : CompleteLaw C := by
     simp only [map_eq_bind_pure_comp, Function.comp_def] at key
     exact key
 
-/-- **Hop 4.** -/
+/-- Hop 4 holds. -/
 theorem lazyHop (C : Committee) : LazyHop C := lazyHop_of_laws (slotReadLaw C) (completeLaw C)
 
 end ThresholdLeanXmss.Tprf

@@ -29,9 +29,10 @@ open LeanXmssStaged
 
 /-! ## The arithmetic of the joint target -/
 
-/-- **The joint target from a bound of the win.** The win costs at most `q + 463` and `q + 172`.
+/-- The joint target follows from a bound of the win. The win costs at most `q + 463` and `q + 172`.
 
-They are the shared fuel and the fresh charge, so `2q + 635` is within `(q + slackTarget) / 2^127`.
+They are the shared fuel and the fresh charge. Adding the two charges gives
+`(2q + 635) / 2^128 ≤ (q + slackTarget) / 2^127`.
 -/
 theorem targetJoint_of_win_le
     (hwin : ∀ q (adversary : AdvD), Bounded q adversary → q < 2 ^ 127 →
@@ -68,7 +69,7 @@ It is the key, the public key, the trace, the forgery and the win. -/
 def laneOfInstrumented (x : Instrumented) : LaneRun :=
   (x.1.1.1.1.2.key, x.1.1.1.1.1, x.2.2, x.1.1.1.2.1.1, x.1.1.1.2.2)
 
-/-- **The run of the eager game is a projection of the instrumented run.**
+/-- The run of the eager game is a projection of the instrumented run.
 
 This holds at each start law, with the law of the actual start. -/
 theorem laneRun_evalDistEq_instrumentedRun (j : StartLaw)
@@ -88,14 +89,14 @@ theorem prEvent_laneRun_eq (j : StartLaw)
 
 /-! ## The joint target from two couplings -/
 
-/-- **The fresh lane on the instrumented run** of the canonical start law, at `(q + 172) / 2^128`.
+/-- The fresh lane on the instrumented run of the canonical start law, at `(q + 172) / 2^128`.
 -/
 def FreshBoundInstrumented (fresh : Instrumented → Prop) : Prop :=
   ∀ q (adversary : AdvD), Bounded q adversary → q < 2 ^ 127 →
     Pr{let x ← instrumentedRun startLaw adversary}[fresh x] ≤
       ((q + 172 : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 128
 
-/-- **The joint target from two couplings in a chain, on the instrumented run.**
+/-- The joint target from two couplings in a chain, on the instrumented run.
 
 The first coupling turns a win into a guess of the middle run or a fresh event. -/
 theorem targetJoint_of_instrumentedCouplings {β γ : Type} (middle : AdvD → ProbComp β)

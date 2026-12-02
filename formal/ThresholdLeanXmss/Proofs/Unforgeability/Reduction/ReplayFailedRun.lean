@@ -6,8 +6,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.ReplayKey
 /-!
 # The replay of each saved `find` at the end of each reachable run
 
-`findsObligations` joins the replay invariant, the key family and `FindsAll` in one invariant with the
-obligations of `keeps_handler`.
+`findsObligations` joins the replay invariant, the key family and `FindsAll` in one invariant with
+the obligations of `keeps_handler`.
 -/
 
 @[expose] public section
@@ -27,7 +27,7 @@ open ThresholdLeanXmss.Reduction.ReplayKey
 
 variable {C : Committee}
 
-/-- **The replay invariant, the key family and `FindsAll` meet the obligations.** -/
+/-- The replay invariant, the key family and `FindsAll` meet the obligations. -/
 theorem findsObligations (pk : PublicKeyA) (initial : StateA) :
     Obligations (C := C) pk fun w => KeyReplay pk initial w ∧ FindsAll w where
   frame w w' hw hframe := ⟨(keyObligations pk initial).frame w w' hw.1 hframe, hw.2.frame hframe⟩

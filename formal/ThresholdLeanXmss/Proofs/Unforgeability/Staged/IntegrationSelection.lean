@@ -41,7 +41,7 @@ noncomputable def searchRun (key : IdealKey) (e : Xmss.LeafIndex) (message : Xms
   (simulateQ HashSpec.romImpl
     (liftM (searchOfKey Xmss.Unforgeability.H key e message) : OracleComp OracleWorld _)).run c
 
-/-- **The selection law of the actual binding step.**
+/-- The selection law of the actual binding step.
 
 At a fresh base, the selected randomizer has the law of the binding of the model.
 The request and the cache are fixed before the draw. -/

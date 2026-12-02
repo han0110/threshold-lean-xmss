@@ -36,8 +36,8 @@ variable {C : Committee}
 
 namespace SchemeMapped
 
-/-- **The mapped scheme.** A simulation that keeps coins sends the scheme over a hash to the scheme
-over the image of the hash, in its four fields. -/
+/-- A simulation that keeps coins sends the scheme over a hash to the scheme over the image of the
+hash, in its four fields. -/
 theorem mapOracles_scheme {ι κ : Type} {hs : OracleSpec ι} {hs' : OracleSpec κ}
     (hash : Tsig.Hash C (OracleComp (unifSpec + hs)))
     (impl : QueryImpl (unifSpec + hs) (OracleComp (unifSpec + hs')))
@@ -83,8 +83,8 @@ theorem mapHash_hashRom :
 end SchemeMapped
 
 open SchemeMapped in
-/-- **`SchemeIsMapped`.** The scheme over the permutation is the random-oracle scheme with each hash
-query run as Keccak-256, in `keyGen`, `answer`, `verify` and `honest`. -/
+/-- The scheme over the permutation is the random-oracle scheme with each hash query run as
+Keccak-256, in `keyGen`, `answer`, `verify` and `honest`. -/
 theorem schemeIsMapped : SchemeIsMapped C := by
   unfold SchemeIsMapped schemeRom
   rw [mapOracles_scheme (hashRom C) keccakImpl fun x => simulateQ_keccakImpl_liftM_prob x, mapHash_hashRom]

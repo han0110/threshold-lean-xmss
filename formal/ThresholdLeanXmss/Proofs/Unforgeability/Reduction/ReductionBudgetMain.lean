@@ -8,11 +8,6 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.ReductionBudget
 `reductionRequestBudget` and `reductionHashBudget` prove `ReductionRequestBudget C` and
 `ReductionHashBudget C` on each reply path of the staged signer, also on a reply with another
 constructor than the expected one.
-
-- A request fills an empty slot of a cache, and no step empties a slot. At the start there are
-  `2^16` empty slots for `tree` and `2^32` for each of `opening`, `find` and `sign`, which is
-  `maxRequestsA`. So a run has at most one request for each slot.
-- An own hash call of `R A` is a hash call of `A` with no tag, or the one commitment of a round 2.
 -/
 
 @[expose] public section
@@ -54,9 +49,12 @@ theorem within_requestA_marked {p : StagedSpec.Domain → Prop} [DecidablePred p
   rw [Nat.add_comm]
   exact within_query (Sum.inr request) (fun _ => Nat.one_pos) hh
 
-/-! ## The requests: the count of the empty slots -/
+/-! ## The requests: the count of the empty slots
 
-/-- The count of the empty slots of the four caches. -/
+A request fills an empty slot of a cache, and no step empties a slot. -/
+
+/-- The count of the empty slots of the four caches. At the start there are `2^16` empty slots for
+`tree` and `2^32` for each of `opening`, `find` and `sign`, which is `maxRequestsA`. -/
 def emptySlots (caches : Caches) : ℕ :=
   emptyCount caches.1 + emptyCount caches.2.1 + emptyCount caches.2.2.1 + emptyCount caches.2.2.2
 
@@ -93,7 +91,7 @@ theorem emptySlots_fill_signs (s : RState C) (e : LeafIndex) (v : Option Signatu
   simp only [potential, cachesOf, emptySlots] at this ⊢
   omega
 
-/-- **The requests fill the slots.** Each cached request spends one empty slot. -/
+/-- The requests fill the slots. Each cached request spends one empty slot. -/
 theorem accounting_request : Accounting C IsRequest emptySlots where
   coin _ h := h
   askOpening e s := by
@@ -147,9 +145,11 @@ theorem accounting_request : Accounting C IsRequest emptySlots where
         exact within_modify _ (within_pure _ (hfill _))
     · exact within_pure _ le_rfl
 
-/-! ## The own hash calls: a constant potential -/
+/-! ## The own hash calls: a constant potential
 
-/-- **The cached requests make no own hash call.** -/
+An own hash call of `R A` is a hash call of `A` with no tag, or the one commitment of a round 2. -/
+
+/-- The cached requests make no own hash call. -/
 theorem accounting_hash (k : ℕ) : Accounting C IsHash fun _ => k where
   coin _ h := h
   askOpening e s := by
@@ -228,8 +228,8 @@ def IsCounted : ((unifSpec + HashSpec) + Tsig.OperatorSpec C).Domain → Prop :=
 instance : DecidablePred (IsCounted (C := C)) := fun t =>
   inferInstanceAs (Decidable (Tsig.IsAdversaryHash HashSpec C t ∨ Tsig.IsAdversaryRequest HashSpec C t))
 
-/-- Each answer of `R A` to a hash call or to a query to the operators has at most one own hash call,
-and each answer to a coin has none. -/
+/-- Each answer of `R A` to a hash call or to a query to the operators has at most one own hash
+call. Each answer to a coin has none. -/
 theorem isQueryBoundP_impl (pk : PublicKeyA) (t : ((unifSpec + HashSpec) + Tsig.OperatorSpec C).Domain)
     (s : RState C) :
     IsQueryBoundP (((ownR (C := C) + operatorR (C := C) pk) t).run s) IsHash (if IsCounted t then 1 else 0) := by
@@ -247,8 +247,8 @@ end ReductionBudget
 
 open ReductionBudget
 
-/-- **The requests of `R A`.** On each reply path, also with a wrong reply constructor, `R A` makes
-at most one request for each cache slot, so at most `maxRequestsA` requests. -/
+/-- On each reply path, also with a wrong reply constructor, `R A` makes at most one request for
+each cache slot, so at most `maxRequestsA` requests. -/
 theorem reductionRequestBudget : ReductionRequestBudget C := by
   intro A pk
   show IsQueryBoundP (outputR <$> runR A pk) _ _
@@ -259,8 +259,8 @@ theorem reductionRequestBudget : ReductionRequestBudget C := by
   rw [← emptySlots_init sim]
   exact (spends_simulateQ (spends_impl pk) _ (RState.init sim)).run
 
-/-- **The own hash calls of `R A`.** On each reply path they are the hash calls of `A` with no tag
-and at most one commitment for each query to the operators, so at most `q + r`. -/
+/-- On each reply path, the own hash calls of `R A` are the hash calls of `A` with no tag and at
+most one commitment for each query to the operators. So they are at most `q + r`. -/
 theorem reductionHashBudget : ReductionHashBudget C := by
   intro q r A hq hr pk
   show IsQueryBoundP (outputR <$> runR A pk) _ _

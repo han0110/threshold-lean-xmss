@@ -6,12 +6,12 @@ public import EthLib.Cryptography.HashSig
 /-!
 # A calculus of query bounds for a state monad
 
-`Within p n f s m` says that the run of `m` from the state `s`, followed by a continuation that
-makes at most `f s'` marked queries from each last state `s'`, makes at most `n` marked queries.
+`Within p n f s m` bounds by `n` the marked queries of the run of `m` from the state `s`. The bound
+holds with a continuation that makes at most `f s'` marked queries from each last state `s'`.
 
 - With `f` constant zero, it is a plain bound `n` on the run of `m` from `s`.
-- With `n = f s`, it says that each marked query of `m` lowers `f` by one. `f` is then a potential,
-  for example the number of empty cache slots.
+- With `n = f s`, the run of `m` and a continuation within the residual potential make at most
+  `f s` marked queries. `f` is then a potential, for example the number of empty cache slots.
 -/
 
 @[expose] public section
@@ -32,7 +32,8 @@ def Within (n : ℕ) (f : σ → ℕ) (s : σ) {α : Type} (m : StateT σ (Oracl
   ∀ (β : Type) (k : α × σ → OracleComp spec β),
     (∀ x, IsQueryBoundP (k x) p (f x.2)) → IsQueryBoundP (m.run s >>= k) p n
 
-/-- Each marked query of `m` lowers the potential `f` by one, from each state. -/
+/-- From each state `s`, the run of `m` followed by any continuation within the residual
+potential makes at most `f s` marked queries. -/
 def Spends (f : σ → ℕ) {α : Type} (m : StateT σ (OracleComp spec) α) : Prop :=
   ∀ s, Within p (f s) f s m
 
@@ -104,7 +105,7 @@ theorem spends_pure {f : σ → ℕ} {α : Type} (a : α) :
     Spends p f (pure a : StateT σ (OracleComp spec) α) :=
   fun _ => within_pure _ le_rfl
 
-/-- **The simulation keeps a potential.** If each answer spends from the potential, so does the
+/-- The simulation keeps a potential. If each answer spends from the potential, so does the
 simulation of each program. -/
 theorem spends_simulateQ {ι₀ : Type} {spec₀ : OracleSpec ι₀} {f : σ → ℕ}
     {impl : QueryImpl spec₀ (StateT σ (OracleComp spec))} (himpl : ∀ t, Spends p f (impl t))
@@ -125,8 +126,8 @@ theorem spends_ofFnInOrder {f : σ → ℕ} {α : Type} {n : ℕ} (g : Fin n →
   | zero => intro acc h; exact spends_pure _
   | succ k ih => intro acc h; exact spends_bind (hg _) fun x => ih _ _
 
-/-- The count of the empty slots of a cache. It is irreducible, so that no check counts the slots of a
-large cache one by one. -/
+/-- The count of the empty slots of a cache. It is irreducible, so that no check counts the slots
+of a large cache one by one. -/
 @[irreducible] def emptyCount {X Y : Type} [Fintype X] (g : X → Option Y) : ℕ :=
   (Finset.univ.filter fun x => (g x).isNone).card
 

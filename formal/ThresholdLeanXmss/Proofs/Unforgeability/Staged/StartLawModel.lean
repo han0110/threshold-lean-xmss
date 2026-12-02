@@ -89,7 +89,7 @@ theorem replay_run_resolves {α : Type} {c : QueryCache HashSpec} {comp : Oracle
       refine ⟨hval, (le_cacheQuery_of_le hs hanswer).trans hle, hlec, ?_⟩
       exact .query input answer (hle (QueryCache.cacheQuery_self _ _ _)) next value hres
 
-/-- **The replay of a resolved computation** gives its value, a smaller cache, and a cache that
+/-- The replay of a resolved computation gives its value, a smaller cache, and a cache that
 resolves it. -/
 theorem replayRun_resolves {α : Type} {c : QueryCache HashSpec} {comp : OracleComp HashSpec α}
     {r : α} (h : Resolves c comp r) :
@@ -149,7 +149,7 @@ noncomputable def baseQuery (key : IdealKey) (b : TopIndex) (root : Digest) :
 
 /-! ## The source computations are the model computations -/
 
-/-- A model chain as EthLib numbers it. -/
+/-- A model chain as leanXMSS numbers it. -/
 def chainIndexEquiv : Fin Xmss.Constants.V ≃ ChainIndex where
   toFun := chainOf
   invFun i := ⟨i.val, i.isLt⟩
@@ -183,7 +183,7 @@ theorem chainStarts_ideal {m : Type → Type} [Monad m] [LawfulMonad m]
   rw [sequenceFin_pure, map_pure, pure_bind]
   rfl
 
-/-- The model chain starts of an ideal key, as EthLib's vector. -/
+/-- The model chain starts of an ideal key, as the vector of leanXMSS. -/
 theorem ofChains_idealStarts (key : IdealKey) (layer : Xmss.Layer) (e : UInt32) :
     ofChains (idealStarts key layer e) = idealStartVector key layer e := by
   apply Vector.ext
@@ -307,7 +307,7 @@ theorem resolves_eval_replay {α : Type} {c : QueryCache HashSpec} {comp : Oracl
     {v : α} (h : Resolves c comp v) : evalWithAnswerFn (Concrete.replayHash c) comp = v :=
   h.eval _ fun x a hx => by simp [Concrete.replayHash, hx]
 
-/-- A top index as EthLib's is its natural number. -/
+/-- The `UInt32` of a top index is the `UInt32` of its natural number. -/
 theorem ofNat_val_topIndex (b : TopIndex) : UInt32.ofNat b.val = ofTopIndex b := by
   rw [Bridge.ofNat_topNodeOfNat (lt_of_lt_of_eq b.isLt (by norm_num [topLifetime, treeHeight]))]
   congr 1
@@ -352,7 +352,7 @@ theorem replayRoot_eq {key : IdealKey} {c : QueryCache HashSpec} {b : TopIndex} 
     replayRoot key c b = root :=
   resolves_eval_replay h
 
-/-- **A replayed build of tree `b` is the model's tree and top grinding.**
+/-- A replayed build of tree `b` is the model's tree and top grinding.
 
 The grinding starts from the top base that the view reads in the cache. -/
 theorem cacheTree_model (key : IdealKey) (sk : Xmss.SecretKey)
@@ -506,7 +506,7 @@ theorem publicParamOf_ideal (key : IdealKey) :
   simp only [Xmss.publicParamOf, IdealKey.prf, bind_pure_comp, map_pure]
   rfl
 
-/-- **A replayed key generation is the model's top tree and top ends.** -/
+/-- A replayed key generation is the model's top tree and top ends. -/
 theorem keyGenFromIdeal_model (key : IdealKey) (c : QueryCache HashSpec) (pk : PublicKeyA)
     (s : StateA) (h : Resolves c (keyGenFromIdeal Xmss.Unforgeability.H key) (pk, s)) :
     ∃ rootM,

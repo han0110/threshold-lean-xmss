@@ -83,7 +83,7 @@ theorem signingFailureBound_lt_one : signingFailureBound < 1 := by
     _ = ENNReal.ofReal (2 * Real.exp (-4000)) := by rw [ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_ofNat]
     _ < 1 := ENNReal.ofReal_lt_one.mpr (by linarith)
 
-/-- **The operators that refuse round 2 break `failsRarely`.** From the empty cache, their quorum
+/-- The operators that refuse round 2 break `failsRarely`. From the empty cache, their quorum
 outputs no signature with probability one. -/
 theorem not_failsRarely_refuse :
     ¬ ∀ cache : HashSpec.QueryCache, CacheAvoids (IsTopTrialQuery 0) cache → CacheAvoids (IsBottomTrialQuery 0) cache →
@@ -181,8 +181,8 @@ def zeroTree : BottomTree :=
 def wrongParts (values : Vector (Option Digest) V) : Vector (Option Digest) V :=
   values.map (Option.map fun _ => ⟨1, 0⟩)
 
-/-- The operators of `answer`, except that a tree request returns `zeroTree` and that each opened value
-of round 2 is `⟨1, 0⟩`. -/
+/-- The operators of `answer`, except that a tree request returns `zeroTree` and that each opened
+value of round 2 is `⟨1, 0⟩`. -/
 def wrongShareAnswer (hash : Hash one Id) (st : SignerState one) :
     (request : Request one) → Id (OperatorSpec one request × SignerState one)
   | .tree b => pure (some (zeroTree, ⟨0, 0⟩), { st with trees := Function.update st.trees b (some (some zeroTree)) })
@@ -301,7 +301,7 @@ theorem quorumRun_wrongShare :
   simp only [hends, ne_eq, not_false_eq_true, ite_true]
   rfl
 
-/-- **One wrong part of round 2 breaks `SignsCorrectly`.** -/
+/-- One wrong part of round 2 breaks `SignsCorrectly`. -/
 theorem not_signsCorrectly_wrongShare : ¬ SignsCorrectly (C := one) wrongShareAnswer :=
   fun h => ok_of_signsCorrectly h idHash dealer₀ J₀ 0 message₀ quorumRun_wrongShare
 

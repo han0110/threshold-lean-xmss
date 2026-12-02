@@ -6,8 +6,8 @@ public import EthLib.Cryptography.Proofs.SufCma.Simulate
 /-!
 # The calls of a routed threshold adversary and the charge of the threshold game
 
-This file ports the parts "The calls of a routed adversary" and "The charge of the game" of EthLib
-`Cryptography/Proofs/SufCma/Simulate.lean` at `48a333a41` to `Tsig.game`, with the names of EthLib.
+This file adapts the parts "The calls of a routed adversary" and "The charge of the game" of EthLib
+`Cryptography/Proofs/SufCma/Simulate.lean` at `48a333a41` to `Tsig.game`.
 The check of the threshold game is charged as a whole, because it also builds the honest signature.
 -/
 
@@ -28,7 +28,8 @@ variable {ι ι' : Type} {hs : OracleSpec ι} {hs' : OracleSpec ι'} {C : Commit
 
 /-! ## The calls of a routed adversary -/
 
-/-- A query of an adversary that is a coin or hash query marked by `p`, not a query to the operators. -/
+/-- A query of an adversary that is a coin or hash query marked by `p`, not a query to the
+operators. -/
 def IsMarkedQuery (p : (unifSpec + hs').Domain → Prop) : ((unifSpec + hs') + OperatorSpec C).Domain → Prop
   | .inl t => p t
   | .inr _ => False
@@ -46,9 +47,9 @@ theorem isQueryBoundP_liftComp {p : (unifSpec + hs).Domain → Prop} [DecidableP
   convert this using 1
   exact liftComp_inst_irrel (fun t => by rcases t with i | i <;> rfl) oa
 
-/-- **A routed adversary's hash calls.** Let each answer of `ψ` to a query that `p` marks ask at
-most one hash query, and the others none. An adversary with at most `q` marked queries is routed
-into one with at most `q` hash calls. -/
+/-- Let each answer of `ψ` to a query that `p` marks ask at most one hash query, and the others
+none. Then an adversary with at most `q` marked queries is routed into one with at most `q` hash
+calls. -/
 theorem isQueryBoundP_route (ψ : QueryImpl (unifSpec + hs') (StateT σ (OracleComp (unifSpec + hs))))
     (s₀ : σ) (p : (unifSpec + hs').Domain → Prop) [DecidablePred p]
     (hψ : ∀ t s, IsQueryBoundP ((ψ t).run s) (IsHashCall hs) (if p t then 1 else 0))
@@ -83,7 +84,8 @@ def adversaryCharge (c : (unifSpec + hs).Domain → ℕ) : ((unifSpec + hs) + Op
   | .inl t => c t
   | .inr _ => 0
 
-/-- The adversary's phase is charged its own queries, and the bound `S` of the operators per query. -/
+/-- The adversary's phase is charged its own queries, and the bound `S` of the operators per
+query. -/
 theorem isChargeBound_adversaryPhase (c : (unifSpec + hs).Domain → ℕ) {S q n : ℕ}
     (scheme : Tsig.Scheme hs C SecretKey) (hS : ∀ sk request, IsChargeBound (scheme.answer sk request) c S)
     {α : Type} (oa : OracleComp ((unifSpec + hs) + OperatorSpec C) α)
@@ -103,7 +105,7 @@ theorem isChargeBound_adversaryPhase (c : (unifSpec + hs).Domain → ℕ) {S q n
       isChargeBound_map_iff', adversaryCharge, Tsig.IsAdversaryRequest, ↓reduceIte, one_mul, zero_add]
     exact hS sk request
 
-/-- **The charge of the threshold game is at most `K + (q + n * S) + V` on every run.** `KeyGen`
+/-- The charge of the threshold game is at most `K + (q + n * S) + V` on every run. `KeyGen`
 costs `K`, the adversary's own queries `q`, each of the at most `n` queries to the operators `S`,
 and the whole check `V`. -/
 theorem isChargeBound_game (c : (unifSpec + hs).Domain → ℕ) {K S V q n : ℕ}

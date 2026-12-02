@@ -351,7 +351,7 @@ theorem bottomPath_structural (rand : Randomness) (x : Encoding) (level : Merkle
 
 end Events
 
-/-- **`BottomStructural` holds.** -/
+/-- `BottomStructural` holds. -/
 theorem bottomStructural : BottomStructural := by
   intro v hv start final hstart e m f hverify bot hbot p
   have hstep := bottomForgedStep_structural v hv start final hstart e m f hverify bot hbot
@@ -402,7 +402,7 @@ theorem bottomStructural : BottomStructural := by
 
 /-! ## The classification -/
 
-/-- **Each winning signature of the prepared run is classified**, for each start law of `Starts`. -/
+/-- Each winning signature of the prepared run is classified, for each start law of `Starts`. -/
 theorem classifiesPrepared_of_starts (j : StartLaw) (hj : Starts j) : ClassifiesPrepared j :=
   classifiesPrepared_of_bottomHonestTop (bottomHonestTop bottomStructural) j hj
 

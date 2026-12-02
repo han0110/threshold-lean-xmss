@@ -32,7 +32,7 @@ open EthLib.Cryptography
 open LeanXmssStaged
 open EthLib.Cryptography.Xmss.Unforgeability
 
-/-- **A `sign` couples, with the ledger.** -/
+/-- A `sign` couples, with the ledger. -/
 def SignStepCoupling : Prop :=
   ∀ (v : View) (table : GlobalChainValueIndex → Digest) (pk : PublicKeyA) (initial : StateE)
     (r : RightStart) (used : ℕ) (e : Xmss.LeafIndex) (m : Xmss.Message) (left : CountState)
@@ -44,7 +44,7 @@ def SignStepCoupling : Prop :=
         ((rightImpl r (.inr (.sign e m))).run right)).run)
       (StepPostLedger v table pk initial r used (.inr (.sign e m)) trace)
 
-/-- **The signature of the view is the signature of the right-hand program.**
+/-- The signature of the view is the signature of the right-hand program.
 
 The reveals hold the table at the coordinates of `rightSignIndices`. -/
 def SignatureAgrees : Prop :=
@@ -64,7 +64,7 @@ theorem relTriple_pure_left {α β : Type} {a : α} {ob : ProbComp β} {R : α �
     (h : ∀ b ∈ support ob, R a b) : RelTriple (pure a : ProbComp α) ob R :=
   relTriple_symm (relTriple_pure_right h)
 
-/-- **A `sign` at a new binding writes the entry of its search.** The signer after the search
+/-- A `sign` at a new binding writes the entry of its search. The signer after the search
 reads only the cache, so the cache after the request is the cache after the search. -/
 theorem ledgerRequest_sign_new {v : View} {pk : PublicKeyA} {initial st : StateE}
     {c : QueryCache HashSpec} {l : SLog} (hs : SourceAt v pk initial st c l)
@@ -111,7 +111,7 @@ theorem relTriple_map_bind {α β γ δ : Type} {oa : ProbComp α} {ob : ProbCom
   rw [map_eq_bind_pure_comp]
   exact relTriple_bind h hg
 
-/-- **A `sign` couples, with the ledger**, from the agreement of the two views at a signature. -/
+/-- A `sign` couples, with the ledger, from the agreement of the two views at a signature. -/
 theorem signStepCoupling (hsig : SignatureAgrees) : SignStepCoupling := by
   intro v table pk initial r used e m left right trace hrel hcount
   obtain ⟨⟨hstart, hbound, hfound, hlog, hparam, hseed⟩, hledger, hlinked⟩ := hrel
@@ -342,7 +342,7 @@ theorem signStepCoupling (hsig : SignatureAgrees) : SignStepCoupling := by
         rw [← hz12] at h
         exact h
 
-/-- **The adaptive step couples, from the `sign` step and the agreement at a tree.** -/
+/-- The adaptive step couples, from the `sign` step and the agreement at a tree. -/
 theorem rightStepCouplingLedger_of (htree : TreeDataAgrees) (hsign : SignStepCoupling) :
     RightStepCouplingLedger := by
   intro v table pk initial r used input left right trace hrel hcount
@@ -355,8 +355,8 @@ theorem rightStepCouplingLedger_of (htree : TreeDataAgrees) (hsign : SignStepCou
     | find e m => exact rightStep_find v table pk initial r used e m left right trace hrel hcount
     | sign e m => exact hsign v table pk initial r used e m left right trace hrel hcount
 
-/-- **The adaptive step couples, from the agreement of the two views at a tree and at a
-signature.** -/
+/-- The adaptive step couples, from the agreement of the two views at a tree and at a
+signature. -/
 theorem rightStepCouplingLedger_of_agrees (htree : TreeDataAgrees) (hsig : SignatureAgrees) :
     RightStepCouplingLedger :=
   rightStepCouplingLedger_of htree (signStepCoupling hsig)

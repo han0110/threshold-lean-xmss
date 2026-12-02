@@ -35,8 +35,8 @@ open EthLib.Cryptography.Xmss.Unforgeability
 
 /-! ## The top layer -/
 
-/-- **A top event other than a chain event of an accepted verification is a fresh structural
-collision.** -/
+/-- A top event other than a chain event of an accepted verification is a fresh structural
+collision. -/
 theorem topEvent_structural (v : View) (hv : v ∈ support trajectoryProgrammedGlobalChainKeygen)
     (start final : QueryCache HashSpec) (hstart : v.cache ≤ start)
     (e : LeafIndex) (m : Message) (f : Signature)
@@ -97,9 +97,8 @@ theorem topEvent_structural (v : View) (hv : v ∈ support trajectoryProgrammedG
 
 -- The run is a signed source state, keeps the rule and does not return the forgery. Its
 -- verification is accepted, and the forged bottom root is the honest root of a signed tree.
-/-- **The bottom layer of a winning signature with the honest top part.** The forgery charges a
-hidden bottom value, an encoding collision with a returned signature, or a fresh structural
-collision. -/
+/-- Take a winning signature with the honest top part. Its forgery charges a hidden bottom value,
+an encoding collision with a returned signature, or a fresh structural collision. -/
 def BottomHonestTop : Prop :=
   ∀ (r : Outcome) (v : View) (s : Xmss.Signature) (pk : PublicKeyA) (initial st : StateE)
     (mid : QueryCache HashSpec),
@@ -127,7 +126,7 @@ def BottomHonestTop : Prop :=
 
 /-! ## The prepared run -/
 
-/-- **Each winning signature of the prepared run is classified**, for each start law of `Starts`,
+/-- Each winning signature of the prepared run is classified, for each start law of `Starts`,
 if the bottom layer is classified. -/
 theorem classifiesPrepared_of_bottomHonestTop (hbottom : BottomHonestTop) (j : StartLaw)
     (hj : Starts j) :

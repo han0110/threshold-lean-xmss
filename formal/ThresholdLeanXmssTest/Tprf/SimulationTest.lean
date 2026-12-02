@@ -67,7 +67,8 @@ theorem eval_withParam {m : Type → Type} [Monad m] (hash : Tsig.Hash C m) (key
   rfl
 
 /-- A PRF with no key in its input gives an `F` that does not depend on the master key. So a
-distinguisher computes `F(x)` with its own hash calls, and no simulator knows `f(x)` at that time. -/
+distinguisher computes `F(x)` with its own hash calls, and no simulator knows `f(x)` at that
+time. -/
 theorem F_of_keyless_prf {m : Type → Type} [Monad m] (hash : Tsig.Hash C m) (prf : Point → m Digest)
     (seeds seeds' : C.Term → Seed) (x : Point) :
     Tsig.F { hash with prf := fun _ => prf } seeds x = Tsig.F { hash with prf := fun _ => prf } seeds' x :=
@@ -151,9 +152,9 @@ theorem eval_quorum3 (prf : Seed → Point → Digest) (mask : Seed → Point �
   rw [eval_function, parties_quorum3 a b h ha hab, hL]
   simp [List.foldl_append]
 
-/-- **The four-query test on the share formula.** With a mask that has no quorum in its input, the
-shares of operator 0 in the quorums `{0, 1, 2}`, `{0, 2, 3}`, `{0, 3, 4}` and `{0, 4, 1}` at one
-point for one message sum to zero, for each hash function. -/
+/-- With a mask that has no quorum in its input, four shares of operator 0 at one point for one
+message sum to zero, for each hash function. The quorums are `{0, 1, 2}`, `{0, 2, 3}`, `{0, 3, 4}`
+and `{0, 4, 1}`. -/
 theorem four_shares_cancel (prf : Seed → Point → Digest) (mask : Seed → Point → Message → Digest)
     (keys : Tsig.Keys committee3) (x : Point) (ec : Message) :
     let share := fun J : committee3.Quorum => Id.run (Tsig.eval (m := Id) ⟨fun _ => pure ⟨0, 0, 0, 0⟩,
@@ -171,22 +172,23 @@ theorem four_shares_cancel (prf : Seed → Point → Digest) (mask : Seed → Po
 the terms of operator 0, and `m j` is the mask of operator 0 with operator `j + 1`. -/
 def mutantReplies (s : Bool) (m : Fin 4 → Bool) : Fin 4 → Bool := fun k => (s ^^ m k) ^^ m (k + 1)
 
-/-- The four replies with one-bit values, for the masks of the scheme. Each quorum has its own two masks. -/
+/-- The four replies with one-bit values, for the masks of the scheme. Each quorum has its own two
+masks. -/
 def schemeReplies (s : Bool) (m : Fin 4 → Fin 2 → Bool) : Fin 4 → Bool := fun k => (s ^^ m k 0) ^^ m k 1
 
 /-- The sum of four replies. -/
 def parity (v : Fin 4 → Bool) : Bool := ((v 0 ^^ v 1) ^^ v 2) ^^ v 3
 
-/-- **The law of the four replies for a mask with no quorum.** It is uniform on the 8 transcripts
-with sum zero. A simulator with four independent uniform replies has 16 transcripts. -/
+/-- For a mask with no quorum, the law of the four replies is uniform on the 8 transcripts with
+sum zero. A simulator with four independent uniform replies has 16 transcripts. -/
 theorem mutant_law (v : Fin 4 → Bool) :
     (Finset.univ.filter fun p : Bool × (Fin 4 → Bool) => mutantReplies p.1 p.2 = v).card =
       if parity v then 0 else 4 := by
   revert v
   decide +kernel
 
-/-- **The law of the four replies for the masks of the scheme.** It is uniform on all 16 transcripts,
-as four independent uniform replies. -/
+/-- For the masks of the scheme, the law of the four replies is uniform on all 16 transcripts, as
+four independent uniform replies. -/
 theorem scheme_law (v : Fin 4 → Bool) :
     (Finset.univ.filter fun p : Bool × (Fin 4 → Fin 2 → Bool) => schemeReplies p.1 p.2 = v).card = 32 := by
   revert v
@@ -206,8 +208,8 @@ def leakyAnswer (master : MasterKey C) (T : C.Term) (leaker i : C.Party) : Opera
   if i = leaker then { master.keys i with seed := Function.update (master.keys i).seed T (master.seeds T) }
   else master.keys i
 
-/-- **The single-seed test.** If an operator in `T` gets the seed of `T`, then the `t - 1` operators
-of `T` have each seed. They compute `F` with tagged hash calls while no point is exposed. -/
+/-- If an operator in `T` gets the seed of `T`, then the `t - 1` operators of `T` have each
+seed. They compute `F` with tagged hash calls while no point is exposed. -/
 theorem leakyAnswer_seeds (master : MasterKey C) (T : C.Term) (leaker : C.Party) (hleaker : leaker ∈ T.1)
     (T' : C.Term) : ∃ i ∈ T.1, (leakyAnswer master T leaker i).seed T' = master.seeds T' := by
   by_cases h : T' = T
@@ -225,8 +227,8 @@ theorem term_card_le (T : C.Term) : T.1.card ≤ C.t - 1 := T.2.le
 
 /-! ## The first legal requests
 
-A guard that refuses each share or each corruption passes the refusal tests. These checks show that the
-guard of the two experiments accepts the first legal requests. -/
+A guard that refuses each share or each corruption passes the refusal tests. These checks show that
+the guard of the two experiments accepts the first legal requests. -/
 
 /-- The guard accepts the first share of an operator of the quorum at a point. -/
 theorem step_eval_first (oneContext : Bool) (log : Log C) (i : C.Party) (J : C.Quorum) (x : Point)
@@ -264,7 +266,8 @@ theorem realStep_corrupt_of_step (oneContext : Bool) (master : MasterKey C) (log
   simp only [realStep, h]
   rfl
 
-/-- The ideal experiment gives the keys of the simulator for each corruption that the guard accepts. -/
+/-- The ideal experiment gives the keys of the simulator for each corruption that the guard
+accepts. -/
 theorem idealStep_corrupt_of_step (oneContext : Bool) (simulator : Simulator C)
     (st : Log C × Table × simulator.State) (next : Log C) (i : C.Party)
     (h : st.1.step oneContext (.corrupt i) = some next) :

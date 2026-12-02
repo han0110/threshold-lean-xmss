@@ -78,7 +78,7 @@ theorem findCodeword_good (publicParam : PublicParam) (layer : Layer) (e : UInt3
   rw [h]
   rfl
 
-/-- **The search under `good`** succeeds at its first trial. -/
+/-- The search under `good` succeeds at its first trial. -/
 theorem search_good (st : StateA) (e : LeafIndex) (m : Message) :
     ∃ r, evalWithAnswerFn good (LeanXmssStaged.search Unforgeability.H st e m) = some (r, x₀) := by
   rw [LeanXmssStaged.search_map_monad (m' := Id) (fun {β} (x : OracleComp HashSpec β) => (evalWithAnswerFn good x : Id β))
@@ -96,13 +96,13 @@ theorem fetch_good (prf : SeedPrf Id) (sk : SecretKey) (hc : sk.cache = []) (b :
   simp only [Internal.fetchTreeWith, hc, List.find?_nil]
   exact ⟨_, _, rfl, signRoot_good _ _ _ _⟩
 
-/-- **The commitment under `good`** is one value. -/
+/-- The commitment under `good` is one value. -/
 theorem commitment_good (publicParam : PublicParam) (e : LeafIndex) (seed : Digest) :
     evalWithAnswerFn good (LeanXmssStaged.commitment Unforgeability.H publicParam e seed) = halfOf 0 L₀ := by
   simp only [LeanXmssStaged.commitment, evalWithAnswerFn_bind, StartProof.evalWithAnswerFn_H]
   rfl
 
-/-- **A first tree under `good`** has its top signature. -/
+/-- A first tree under `good` has its top signature. -/
 theorem tree_good (st : StateA) (hc : st.secretKey.cache = []) (b : Fin (2 ^ LAYER_HEIGHT)) :
     ∃ data, (evalWithAnswerFn good (LeanXmssStaged.answerA Unforgeability.H st (.tree b))).1 = some (.tree data) := by
   simp only [LeanXmssStaged.answerA, evalWithAnswerFn_bind]
@@ -130,7 +130,7 @@ theorem rightRun_simQ (next : Log C) (v : Point → Option Digest) (w : StagedRu
     · rw [hread x]
       simp [ih, simO]
 
-/-- **A step of the simulator in `R`** under `good` is `simRun` with the reads of `R`. -/
+/-- A step of the simulator in `R` under `good` is `simRun` with the reads of `R`. -/
 theorem rightRun_runSim {α : Type} (next : Log C) (v : Point → Option Digest) (w : StagedRun.World C)
     (hread : ∀ x, rightRun good (simulatorOracle next (.inr x)) w = pure (v x, w)) (step : SimulatorM C α) :
     rightRun good (runSim next step) w =
@@ -166,8 +166,8 @@ theorem step_eval (log : Log C) {p : C.Party} {J : C.Quorum} {x : Point} {m : Me
     ∃ next, log.step true (.eval p J x m) = some next := by
   rcases hctx with h | h <;> exact ⟨_, by simp [Log.step, hc, hJ, h]; rfl⟩
 
-/-- The log in the two releases. Only `i` and `j` give shares, all for `m`, and `j` only at randomizer
-points with a kept opening. -/
+/-- The log in the two releases. Only `i` and `j` give shares, all for `m`, and `j` only at
+randomizer points with a kept opening. -/
 structure LogOk (i j : C.Party) (m : Message) (log : Log C) (openings : LeafIndex → Option (Option Digest)) :
     Prop where
   corrupt : log.corrupt = ∅
@@ -204,7 +204,8 @@ by
   exact Finset.card_le_card (Finset.insert_subset (Finset.mem_union_right _ hi)
     (Finset.singleton_subset_iff.mpr (Finset.mem_union_right _ hj)))
 
-/-- A share of `p` at `x` keeps the log facts. A share of `j` needs a randomizer point with a kept opening. -/
+/-- A share of `p` at `x` keeps the log facts. A share of `j` needs a randomizer point with a kept
+opening. -/
 theorem LogOk.step {p : C.Party} {J : C.Quorum} {x : Point} (h : LogOk i j m log openings)
     (hstep : log.step true (.eval p J x m) = some next) (hp : p = i ∨ p = j)
     (hjx : p = j → ∃ e sd, x = .randomizer .bottom e ∧ openings e = some sd) : LogOk i j m next openings := by

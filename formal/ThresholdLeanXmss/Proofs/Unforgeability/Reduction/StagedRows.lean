@@ -9,8 +9,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.KeyHop
 `rowsDeferred` proves `RowsDeferred C`. For each body of the ideal experiment, the experiment over
 `rowSource` and over `deferredSource` has one law (`idealOver_row_deferred`).
 
-1. A row index is a pair of a bottom tree and a key in it (`splitIndex`), so the row table is a family
-   of pad slices by tree (`slices`). A uniform row table gives a uniform family (`slices_law`).
+1. A row index is a pair of a bottom tree and a key in it (`splitIndex`), so the row table is a
+   family of pad slices by tree (`slices`). A uniform row table gives a uniform family
+   (`slices_law`).
 2. With the slice of each tree in the state, `deferredRead` is `rowRead` (`rowMap`).
 3. The sample of a slice at the first read is a fill of the state (`deferredFill`), as
    `fills_readTable` of `Proofs/Unforgeability/Reduction/KeyHopLazy.lean` is for one value of `f`.
@@ -73,7 +74,7 @@ theorem padRows_slices (rows : RowTable) (e : UInt32) (i : Fin V) (b : Bool) :
 def fullState (st : RowState) : DeferredState :=
   ⟨st.key, fun t => some (slices st.rows t), st.rest⟩
 
-/-- **Part 1.** With the slice of each tree in the state, `deferredRead` is `rowRead`. -/
+/-- With the slice of each tree in the state, `deferredRead` is `rowRead`. -/
 theorem deferredRead_full (st : RowState) (x : Point) :
     (deferredRead x).run (fullState st) = (fun v => (v, fullState st)) <$> rowRead st x := by
   obtain ⟨key, rows, rest⟩ := st
@@ -91,8 +92,8 @@ theorem deferredRead_full (st : RowState) (x : Point) :
   · simp only [deferredRead, fullState, StateT.run_bind, StateT.run_get, pure_bind]
     rw [run_liftM, rowRead_congr key rest (rows' := rows) (.randomizer layer e) fun _ _ _ _ hx _ _ => nomatch hx]
 
-/-- **Part 1, the map.** `rowSource` from a row state is `deferredSource` from the state with the
-slice of each tree. -/
+/-- `rowSource` from a row state is `deferredSource` from the state with the slice of each
+tree. -/
 def deferredMap (c₀ : Cache) : SourceMap c₀ rowSource deferredSource where
   map := fullState
   read x := RunsAs.of_stateMap fun (st : RowState) => by
@@ -162,7 +163,7 @@ theorem fills_deferredRead (x : Point) : Fills fillSlices (deferredRead x) (defe
     exact FillsAt.of_map fun g => by simp only [Functor.map_map]; rfl
   · simp only [deferredRead, StateT.run_bind, StateT.run_get, pure_bind, run_liftM]
     exact FillsAt.of_map fun g => by simp only [Functor.map_map]; rfl
-/-- **Part 2, the fill.** The sample of a slice at the first read is a fill of `deferredSource`. -/
+/-- The sample of a slice at the first read is a fill of `deferredSource`. -/
 def deferredFill : SourceFill Slices deferredSource where
   fill := fillSlices
   read := fills_deferredRead
@@ -197,7 +198,7 @@ theorem romRun_idealOver_deferred {α : Type} (body : PublicParam → OracleComp
   rw [idealOver_eq, deferredSource_init]
   simp only [bind_assoc, pure_bind, romRun_liftM_bind]
 
-/-- **The two sources from a cache.** -/
+/-- The two sources from a cache. -/
 theorem idealOver_row_deferred_at {α : Type} (body : PublicParam → OracleComp (DistinguisherSpec C) α) (c : Cache) :
     Prod.fst <$> Tprf.romRun (idealOver rowSource body) c =ᵈ
       Prod.fst <$> Tprf.romRun (idealOver deferredSource body) c := by
@@ -217,7 +218,7 @@ theorem idealOver_row_deferred_at {α : Type} (body : PublicParam → OracleComp
   simp only [map_bind] at hfill
   exact ((EvalDistEq.bind_right _ hmap).trans (slices_law F)).trans hfill
 
-/-- **The two sources of `RowsDeferred`.** -/
+/-- The two sources of `RowsDeferred`. -/
 theorem idealOver_row_deferred {α : Type} (body : PublicParam → OracleComp (DistinguisherSpec C) α) :
     runIn (randomOracleModel HashSpec) (idealOver rowSource body) =ᵈ
       runIn (randomOracleModel HashSpec) (idealOver deferredSource body) := by
@@ -228,7 +229,7 @@ end ThresholdLeanXmss.Reduction.StagedRowsProof
 
 namespace ThresholdLeanXmss.Reduction
 
-/-- **The rows at the first read.** -/
+/-- The rows at the first read. -/
 theorem rowsDeferred (C : Committee) : StagedCoupling.RowsDeferred C :=
   ⟨fun _ p => (StagedRowsProof.idealOver_row_deferred _).prEvent_eq p, fun _ _ => (StagedRowsProof.idealOver_row_deferred _).prEvent_eq _⟩
 

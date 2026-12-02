@@ -10,8 +10,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedRead
 
 - A coin is the same coin on the two sides.
 - A query of `f` at a point that is not exposed gives `none` on the two sides, with no read.
-- A query at an exposed point is the shared row read. `ExposedReadStep` gives the facts of the staged
-  side after it, for the next query.
+- A query at an exposed point is the shared row read. `ExposedReadStep` gives the facts of the
+  staged side after it, for the next query.
 - The last step writes the new state of the simulator and the log on the two sides.
 -/
 
@@ -132,8 +132,8 @@ theorem Kept.trans {s a a' : LeftWorld C} {w b b' : StagedRun.World C} (h : Kept
   rw [h'.2.2.2]
   conv_lhs => rw [h.2.2.2]
 
-/-- **One query of the simulator.** The two sides give one reply, keep `SharedAt`, and the facts of
-the staged side hold after it. -/
+/-- In one query of the simulator, the two sides give one reply and keep `SharedAt`, and the facts
+of the staged side hold after it. -/
 theorem query_step (hread : ReadContract C) (hexposed : ExposedReadStep d) (t : SimulatorSpec.Domain)
     (s : LeftWorld C) (w : StagedRun.World C) (hs : SharedAt answers pk s w) (hin : Inner answers pk pending next w)
     (hinv : d.Inv pk pending next (ExposureProof.withBit false w)) :
@@ -157,7 +157,7 @@ theorem query_step (hread : ReadContract C) (hexposed : ExposedReadStep d) (t : 
     · simp only [hx, ite_false]
       exact relTriple_pure_pure ⟨rfl, hs, Kept.refl s w, hin, hinv⟩
 
-/-- **A program of the simulator** gives one result on the two sides and keeps `SharedAt`. -/
+/-- A program of the simulator gives one result on the two sides and keeps `SharedAt`. -/
 theorem program_coupled (hread : ReadContract C) (hexposed : ExposedReadStep d) {β : Type}
     (oa : OracleComp SimulatorSpec β) :
     ∀ (s : LeftWorld C) (w : StagedRun.World C), SharedAt answers pk s w → Inner answers pk pending next w →
@@ -182,8 +182,8 @@ end Step
 
 /-! ## The step of the one simulator -/
 
-/-- The step of the simulator on the right side is the program of the simulator, then the write of the
-state of the simulator and of the log. -/
+/-- The step of the simulator on the right side is the program of the simulator. Then it writes
+the state of the simulator and the log. -/
 theorem rightRun_runSim (answers : Answers) {α : Type} (next : Log C)
     (step : StateT (SimulatorState C) (OracleComp SimulatorSpec) α) (w : StagedRun.World C) :
     rightRun answers (runSim next step) w =
@@ -192,8 +192,8 @@ theorem rightRun_runSim (answers : Answers) {α : Type} (next : Log C)
   simp only [runSim, rightRun_bind, rightRun_get, pure_bind, rightRun_modify, rightRun_pure, map_eq_bind_pure_comp]
   rfl
 
-/-- The step of the simulator on the left side is the program of the simulator, then the write of the
-state of the simulator and of the log. -/
+/-- The step of the simulator on the left side is the program of the simulator. Then it writes the
+state of the simulator and the log. -/
 theorem leftSim_eq (answers : Answers) {α : Type} (next : Log C)
     (step : StateT (SimulatorState C) (OracleComp SimulatorSpec) α) (s : LeftWorld C) :
     leftSim answers next step s =
@@ -202,7 +202,7 @@ theorem leftSim_eq (answers : Answers) {α : Type} (next : Log C)
   rw [leftSim, simLeft, Functor.map_map]
   rfl
 
-/-- **The step of the one simulator**, `SimulatorContract`, for each invariant with the step of
+/-- The step of the one simulator, `SimulatorContract`, for each invariant with the step of
 `ExposedReadStep`. -/
 theorem simulatorContract_of (hread : ReadContract C) {d : PendingInduction C} (hexposed : ExposedReadStep d) :
     SimulatorContract d := by
@@ -217,7 +217,7 @@ theorem simulatorContract_of (hread : ReadContract C) {d : PendingInduction C} (
   show { b.2.r with sim := b.1.2, log := next } = _
   rw [hkept.2.2.2]
 
-/-- **The step of the one simulator** at the invariant of the pending-query induction. -/
+/-- The step of the one simulator at the invariant of the pending-query induction. -/
 theorem simulatorContract (hexposed : ExposedReadStep (hopInduction C)) : SimulatorContract (hopInduction C) :=
   simulatorContract_of readContract hexposed
 

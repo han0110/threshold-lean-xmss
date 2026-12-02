@@ -30,14 +30,14 @@ namespace ThresholdLeanXmss.Reduction
 
 open StagedCoupling
 
-/-- **The open statements of the reduction contract**, each from its proof. -/
+/-- The open statements of the reduction contract, each from its proof. -/
 theorem openStatements (C : Committee) : OpenStatements C :=
   ⟨RealIdentity.realIdentity, distinguisherBudget, HopProof.idealLeShadow, ExposureProof.exposureInvariant,
     StagedRun.signLogged, StagedRun.signLeaf, ReplayFacts.canonicalInvariant, StagedRun.admissibleInvariant,
     StagedRun.alternativeWins, @reductionHashBudget C, @reductionRequestBudget C, schemeIsMapped, gameTransfer,
     dealerCost C, replyCost C, checkCost C⟩
 
-/-- **The end claim at 127 bits** of threshold leanXMSS from the aligned coupling of the staged
+/-- The end claim at 127 bits of threshold leanXMSS from the aligned coupling of the staged
 signer, with the simulation claim and the reduction contract. -/
 theorem stronglyUnforgeable_of_jointProgramAligned (C : Committee)
     (haligned : LeanXmssStaged.CappedChain.JointProgramAligned) :

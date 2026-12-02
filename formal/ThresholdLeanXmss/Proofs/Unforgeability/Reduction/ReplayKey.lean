@@ -53,7 +53,7 @@ theorem keyFamily_lift (initial : StateA) {β : Type} (oa : OracleComp StagedSpe
         rw [h2]
         exact ⟨hs.key.trans hk, hs.param.trans hp, hs.top.trans ht, hs.keyCache⟩
 
-/-- **Each computation of `R` keeps the key family** of a fixed state. -/
+/-- Each computation of `R` keeps the key family of a fixed state. -/
 theorem keyFamily_run (initial : StateA) {α : Type} (m : RM C α) :
     Triple (fun w : StagedRun.World C => KeyFamily w.cache initial w.signer) m
       fun _ w => KeyFamily w.cache initial w.signer := by
@@ -71,7 +71,7 @@ theorem keyFamily_run (initial : StateA) {α : Type} (m : RM C α) :
 def KeyReplay (pk : PublicKeyA) (initial : StateA) (w : StagedRun.World C) : Prop :=
   ReplayInv pk w ∧ KeyFamily w.cache initial w.signer
 
-/-- **The replay invariant with the key family meets the obligations.** -/
+/-- The replay invariant with the key family meets the obligations. -/
 theorem keyObligations (pk : PublicKeyA) (initial : StateA) : Obligations (C := C) pk (KeyReplay pk initial) where
   frame w w' hw hframe := ⟨(replayObligations pk).frame w w' hw.1 hframe, by
     rw [hframe.1, hframe.2.2.1]
@@ -86,7 +86,7 @@ theorem keyObligations (pk : PublicKeyA) (initial : StateA) : Obligations (C := 
   alternative w e combined seed hw hopen hne hcache :=
     ⟨(replayObligations pk).alternative w e combined seed hw.1 hopen hne hcache, hw.2⟩
 
-/-- **The replay invariant with the key family holds after key generation**, for the generated state. -/
+/-- The replay invariant with the key family holds after key generation, for the generated state. -/
 theorem keyReplay_start (keys : PublicKeyA × StateA) (cache : HashSpec.QueryCache) (sim : SimulatorState C)
     (hkeys : (keys, cache) ∈ support ((simulateQ HashSpec.romImpl schemeA.keyGen).run ∅)) :
     KeyReplay keys.1 keys.2 (⟨RState.init sim, keys.2, [], cache⟩ : StagedRun.World C) :=

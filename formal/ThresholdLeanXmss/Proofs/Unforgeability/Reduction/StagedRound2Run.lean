@@ -7,8 +7,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Staged.SeedLaneCouplingSig
 /-!
 # The runs of the parts of a round 2 under the answers
 
-- `leftRun_commitment` and `leftRun_search` evaluate the commitment and the search of `D` on the left
-  side. Each of their hash calls has lane 3 zero, so it has no tag and goes to the record.
+- `leftRun_commitment` and `leftRun_search` evaluate the commitment and the search of `D` on the
+  left side. Each of their hash calls has lane 3 zero, so it has no tag and goes to the record.
 - `rightRun_commitmentR` and `rightRun_find` evaluate the commitment and a new `find` of `R`.
 -/
 
@@ -171,7 +171,7 @@ theorem rightRun_askFind_kept (answers : Answers) (w : StagedRun.World C) {e : L
     rightRun answers (askFind e) w = pure (found, w) := by
   simp [askFind, rightRun_bind, rightRun_get, hfind, rightRun_pure]
 
-/-- **A new `find`** under the answers is the search of the staged signer under the answers. -/
+/-- A new `find` under the answers is the search of the staged signer under the answers. -/
 theorem rightRun_askFind_new (answers : Answers) (w : StagedRun.World C) (hw : w.cache.AgreesWithFn answers)
     {e : LeafIndex} {m : Message} (hfind : w.r.finds e = none) (hbound : w.r.bound e = some m)
     (hsigner : w.signer.bound e = some m) :

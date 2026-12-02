@@ -39,7 +39,7 @@ def OpeningWithOtherSeed (x : Instrumented) : Prop :=
 def CommitmentMatchOf (x : Instrumented) : Prop :=
   CommitmentMatch x.1.1.1.1.2.key x.1.1.1.1.1 x.2.2 ∨ OpeningWithOtherSeed x
 
-/-- **The fresh event of a win.** The ledger, the caches and the trace of the run fix it. -/
+/-- The fresh event of a win. The ledger, the caches and the trace of the run fix it. -/
 def FreshEvent (x : Instrumented) : Prop :=
   x.1.1.1.2.2 = true ∧ (GuardedSelection x ∨ StructuralCollision x ∨ CommitmentMatchOf x)
 
@@ -55,7 +55,7 @@ def CommitmentFreeStart (j : StartLaw) : Prop :=
   ∀ z ∈ support j, ∀ u, IsOtherCommitment z.1.1.1.publicKey.publicParam
     (fun e => z.1.1.2.key.seed .bottom e) u → z.1.2 u = none
 
-/-- **The charge of the match of a commitment.** A win with such a match costs a count over `2^128`.
+/-- The charge of the match of a commitment. A win with such a match costs a count over `2^128`.
 
 The count is the expected calls at commitment inputs with another seed, of adversary and check. -/
 def CommitmentMatchCount (j : StartLaw) : Prop :=

@@ -269,7 +269,7 @@ theorem findFirst_resolves_some {κ β : Type} {c : QueryCache HashSpec} (trial 
       exact ho
     | none => exact findFirst_resolves_some trial test fuel (n + 1) h
 
-/-- **A replayed search with a result has its codeword in the encoding hash of the cache.** -/
+/-- A replayed search with a result has its codeword in the encoding hash of the cache. -/
 theorem decode_of_search {c : QueryCache HashSpec} {st : StateA} {e : Xmss.LeafIndex}
     {m : Xmss.Message} {p : PublicParameter} (hP : st.key.publicParam = ofParam p)
     {r : Xmss.Randomizer} {y : Vector (Fin Xmss.Constants.CHAIN_LENGTH) Xmss.Constants.V}
@@ -356,7 +356,7 @@ theorem signatureOfView_eq (v : View) (e : Xmss.LeafIndex) (r : Xmss.Randomizer)
         v.secretKey.chainStart v.secretKey.topChainStart v.secretKey.topSigned v.cache
         level.castSucc _).symm)
 
-/-- **`SignAfterSearch` holds.**
+/-- `SignAfterSearch` holds.
 
 At a source state with a bound leaf index, the cache replays the signer after its search.
 Its chain values and its path are those of the model key.
@@ -466,7 +466,7 @@ theorem signAfterSearch : SignAfterSearch := by
           rw [hsig, toSignature_ofSignature]
           exact ⟨_, hdecode, rfl⟩
 
-/-- **A `sign` of the eager signer keeps the start of a step.** -/
+/-- A `sign` of the eager signer keeps the start of a step. -/
 theorem ordinaryStepAt_sign (e : Xmss.LeafIndex) (m : Xmss.Message) : OrdinaryStepAt (.sign e m) :=
   ordinaryStepAt_sign_of signAfterSearch e m
 

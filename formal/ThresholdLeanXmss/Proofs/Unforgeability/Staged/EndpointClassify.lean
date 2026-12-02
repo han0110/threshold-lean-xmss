@@ -30,8 +30,8 @@ open EthLib.Cryptography.Xmss.Unforgeability
 
 /-! ## The bottom record -/
 
-/-- **The record of a bottom value below the end.** The value is outside the record if and only if
-each returned signature at its leaf index has a later position at that chain. -/
+/-- Take a bottom value below the end. It is outside the record if and only if each returned
+signature at its leaf index has a later position at that chain. -/
 theorem not_released_bottom_iff (c : QueryCache HashSpec) (sk : SecretKey) (l : StagedLog)
     (i : ChainIndex) (e : LeafIndex) (d : Digit) (hbelow : BelowEnd d) :
     ¬ Released c sk l (i, .inl e, d) ↔
@@ -75,8 +75,8 @@ def ReturnedEncodingCollision (r : Outcome) (v : View) (s : Xmss.Signature) : Pr
       r.2 (Concrete.CacheView.encodingInput v.secretKey.parameter e u) = some b ∧
       truncateHash a = truncateHash b
 
-/-- **The classification of a winning signature.** The log keeps the rule, does not return the
-forgery, and the verifier accepts it. The honest top part and each hidden top event charge a hidden
+/-- In a classified signature, the log keeps the rule, does not return the forgery, and the
+verifier accepts it. The honest top part and each hidden top event charge a hidden
 value, an encoding collision with a returned signature, or a fresh structural collision. -/
 def ClassifiedSignature (r : Outcome) (v : View) (s : Xmss.Signature) : Prop :=
   let c := r.2
@@ -104,7 +104,7 @@ def ClassifiedSignature (r : Outcome) (v : View) (s : Xmss.Signature) : Prop :=
       (∀ ev, TopHiddenBadEventOccurs c v.secretKey b root f.top enc ev →
         HiddenAt r v (.inr b) enc f.top.chainValue ∨ collision)
 
-/-- **Each winning signature of the prepared run is classified.** -/
+/-- Each winning signature of the prepared run is classified. -/
 def ClassifiesPrepared (j : StartLaw) : Prop :=
   ∀ (a : SufCma.Adversary HashSpec RequestA Xmss.Message PublicKeyA AnswerA)
     (z : Outcome × View), z ∈ support (preparedRun j a.main (SufCma.checkForgery schemeEager)) →
@@ -113,7 +113,7 @@ def ClassifiesPrepared (j : StartLaw) : Prop :=
 
 /-! ## The two lanes with the binding ledger -/
 
-/-- **The two lanes of a classified signature**, with the ledger `bindings` of the run.
+/-- The two lanes of a classified signature, with the ledger `bindings` of the run.
 
 The first lane is a hidden value, or an encoding collision that no binding selected from its cache.
 The second lane is an encoding collision that a binding selected from its cache, or a fresh

@@ -8,11 +8,11 @@ public import EthLib.Cryptography.Proofs.Xmss.Cost
 # The reduction contract: `DealerCost`, `ReplyCost` and `CheckCost`
 
 The hash calls of `hashRom C` are charged their padded Keccak blocks. A call of `H` on `k` lanes is
-charged `hashBlocks k`, and the PRF input of 80 bytes and the mask input of 116 bytes one block each.
-Then the counts of `CostCore.lean` give the three statements, with `M = termCount C`, `L = 2^16` and
-`Z = 2^32`.
+charged `hashBlocks k`. The PRF input of 80 bytes and the mask input of 116 bytes are one block
+each. The counts of `CostCore.lean` give the three statements, with `M = termCount C`, `L = 2^16`
+and `Z = 2^32`.
 
-| Part | Proved count | Frozen bound |
+| Part | Proved count | Bound |
 | --- | --- | --- |
 | The dealer | `L (58 M + 183)` | `dealerBlocks C` |
 | An answer to `tree` | `L (175 M + 193) + 60 M + Z + 268` | `replyBlocks C` |
@@ -112,7 +112,7 @@ end Cost
 
 open Cost
 
-/-- **The cost of the dealer.** -/
+/-- The dealer costs at most `dealerBlocks C` blocks, for at most 32 operators. -/
 theorem dealerCost (C : Committee) : DealerCost C := by
   intro _
   have htop := topTree_cost hashRom_lanes hashRom_prf (C := C)
@@ -124,7 +124,7 @@ theorem dealerCost (C : Committee) : DealerCost C := by
           isChargeBound_pure (B := 0) _).mono (le_of_eq ?_)
   simp only [dealerBlocks, Nat.zero_add, Nat.add_zero]
 
-/-- **The cost of each answer of the operators.** -/
+/-- Each answer of the operators costs at most `replyBlocks C` blocks, for at most 32 operators. -/
 theorem replyCost (C : Committee) : ReplyCost C := by
   intro hn st request
   have hL : 1 ≤ 2 ^ LAYER_HEIGHT := Nat.one_le_two_pow
@@ -167,7 +167,8 @@ theorem replyCost (C : Committee) : ReplyCost C := by
           ring_nf
           omega
 
-/-- **The cost of the whole check**, with the build of the canonical signature. -/
+/-- The whole check, with the build of the canonical signature, costs at most `replyBlocks C`
+blocks, for at most 32 operators. -/
 theorem checkCost (C : Committee) : CheckCost C := by
   intro _ out st y
   have hL : 1 ≤ 2 ^ LAYER_HEIGHT := Nat.one_le_two_pow

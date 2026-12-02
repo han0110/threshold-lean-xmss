@@ -6,9 +6,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.ProgramFacts
 /-!
 # The run of the ideal experiment as one handler
 
-The ideal threshold-PRF experiment in the random-oracle model is one handler `full` on the state of
-the threshold-PRF experiment and the cache of the random oracle. The table of `f` only grows in a
-run of `full`.
+The ideal threshold-PRF experiment in the random-oracle model is one handler `full`. Its state is
+the state of the threshold-PRF experiment and the cache of the random oracle. The table of `f` only
+grows in a run of `full`.
 -/
 
 @[expose] public section
@@ -164,7 +164,7 @@ theorem fst_mem_support_of_rom {α : Type} (x : RomComp α) (c : HashSpec.QueryC
   rw [StateT.run'_eq, support_map]
   exact ⟨y, hy, rfl⟩
 
-/-- **The table only grows**, in each run of the ideal experiment. -/
+/-- The table only grows, in each run of the ideal experiment. -/
 theorem full_extends {α : Type} (d : OracleComp (DistinguisherSpec C) α) (s : FullState C) :
     ∀ z ∈ support ((simulateQ full d).run s), Extends (tableOf s) (tableOf z.2) := by
   intro z hz

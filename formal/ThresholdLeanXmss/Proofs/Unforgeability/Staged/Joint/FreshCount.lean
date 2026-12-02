@@ -37,7 +37,7 @@ open EthLib.Cryptography.Xmss.Unforgeability
 
 /-! ## The commitment class is disjoint from the classes of the second lane -/
 
-/-- **A commitment input is at no address of the model key generation**, for each parameter. -/
+/-- A commitment input is at no address of the model key generation, for each parameter. -/
 theorem not_keygenAddressed_commitmentInput (parameter : PublicParameter)
     (publicParam : Xmss.PublicParam) (e : UInt32) (seed : Xmss.Digest) :
     ¬ KeygenAddressedHashInput parameter (commitmentInput publicParam e seed) := by
@@ -88,7 +88,7 @@ theorem checkCount_or (z : Input × View) (a : AdvD) {R S : OracleWorld.Domain �
   refine tsum_congr fun y => ?_
   rw [← mul_add, expectedSimulatedQueryCount_or_of_disjoint romImpl R S hdisjoint]
 
-/-- **The three charges of the fresh event share the budgets `q` and `172`.** -/
+/-- The three charges of the fresh event share the budgets `q` and `172`. -/
 theorem expectedCharge_fresh_le (j : StartLaw) (q : ℕ) (a : AdvD)
     (hadv : ∀ pk, IsQueryBoundP (a.main pk) (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) q) :
     expectedCharge j a encodingClass + expectedCharge j a structuralClass +
@@ -127,7 +127,7 @@ theorem expectedCharge_fresh_le (j : StartLaw) (q : ℕ) (a : AdvD)
 
 /-! ## The calls at commitment inputs with another seed -/
 
-/-- **The eager signer makes no call at a commitment input with another seed.** -/
+/-- The eager signer makes no call at a commitment input with another seed. -/
 theorem signer_commitmentClass_eq_zero (z : Input × View) (st : StateE) (q : RequestA)
     (c : QueryCache HashSpec) :
     expectedSimulatedQueryCount romImpl (commitmentClass z) (schemeEager.sign st q) c = 0 := by
@@ -147,7 +147,7 @@ theorem romImpl_answer_cached {u : HashInput} {c : QueryCache HashSpec}
   rw [QueryImpl.withCaching_run_eq_cacheQuery uniformSampleImpl hr]
   exact QueryCache.cacheQuery_self _ _ _
 
-/-- **Each own call of a traced run is in the final cache, with its answer.** -/
+/-- Each own call of a traced run is in the final cache, with its answer. -/
 theorem tracedRun_hash_cached {α : Type} (oa : OracleComp AdversarySpec α) (st : StateE)
     (c : QueryCache HashSpec) (z : ((α × StateE) × List Event) × QueryCache HashSpec)
     (hz : z ∈ support ((simulateQ HashSpec.romImpl ((simulateQ tracedImpl oa).run st).run).run c))
@@ -186,7 +186,7 @@ theorem tracedRun_hash_cached {α : Type} (oa : OracleComp AdversarySpec α) (st
       · exact ih w.1.1.1 w.1.1.2 w.2 r hr hrest
 
 
-/-- **Each own call of the prepared run with a trace is in the final cache, with its answer.** -/
+/-- Each own call of the prepared run with a trace is in the final cache, with its answer. -/
 theorem preparedRun_hash_cached (j : StartLaw) (a : AdvD)
     (w : (((PublicKeyA × StateE) × ((SufCma.Forgery Xmss.Message AnswerA × List Event) × SLog) ×
       Bool) × QueryCache HashSpec) × View)
@@ -206,7 +206,7 @@ theorem preparedRun_hash_cached (j : StartLaw) (a : AdvD)
 
 /-! ## The bound of the fresh event -/
 
-/-- **The fresh event costs `(q + 172) / 2^128`** on the instrumented run, from the three charges.
+/-- The fresh event costs `(q + 172) / 2^128` on the instrumented run, from the three charges.
 
 The match of a forged opening shares the budget `172` of the check. -/
 theorem freshEvent_le (j : StartLaw) (hj : Starts j) (hfree : EncodingFreeStart j)

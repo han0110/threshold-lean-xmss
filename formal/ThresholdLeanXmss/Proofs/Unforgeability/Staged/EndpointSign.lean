@@ -26,8 +26,8 @@ open LeanXmssStaged
 open EthLib.Cryptography.Xmss.Unforgeability
 open DeterministicSigning (Resolves)
 
-/-- **At a source state, the signer after its search draws nothing, its reply is `OrdinaryReply`,
-and its signature is the signature of the model key.** -/
+/-- At a source state, the signer after its search draws nothing, its reply is `OrdinaryReply`,
+and its signature is the signature of the model key. -/
 def SignAfterSearch : Prop :=
   ∀ (v : View) (pk : PublicKeyA) (initial st : StateE) (c : QueryCache HashSpec) (l : SLog),
     SourceAt v pk initial st c l → v ∈ support trajectoryProgrammedGlobalChainKeygen →
@@ -103,7 +103,7 @@ theorem released_of_mem_signReleaseIndices (c : QueryCache HashSpec) (secretKey 
           | _ => simp [signReleaseIndices] at h
   | _ => simp [signReleaseIndices] at h
 
-/-- **A `sign` of the eager signer keeps the start of a step**, if `SignAfterSearch` holds. -/
+/-- A `sign` of the eager signer keeps the start of a step, if `SignAfterSearch` holds. -/
 theorem ordinaryStepAt_sign_of (hafter : SignAfterSearch) (e : Xmss.LeafIndex)
     (m : Xmss.Message) : OrdinaryStepAt (.sign e m) := by
   intro v w pk initial st c l s hstart

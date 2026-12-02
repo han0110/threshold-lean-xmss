@@ -5,22 +5,10 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.StagedCouplingSt
 /-!
 # The controls of the relation of the staged hop
 
-Each wrong design fails a named contract of `StagedCouplingState.lean`.
-
-- `OnePad` uses one pad at position 1 and at position 2 of a row. It forces two equal masked entries in
-  each saved row, and `treeR` samples the two entries apart (`onePad_fails`). So it fails `BottomContract`.
-- `EqualDomains` asks the same asked hash inputs on the two sides. One hash call of one side at a new
-  input breaks it (`equalDomains_fails`). The staged key generation makes such calls for the
-  commitments of each leaf index. So it fails `StartContract` (`StartEqualDomains`).
-
-The positive controls check the repaired relation.
-
-- An untagged hash call of the adversary gives one reply on the two sides when one record has the
-  input and the other has not, in the two orientations (`ownByte_hit_miss`, `ownByte_miss_hit`).
-- A saved failed `find` has the two bindings and an executed search (`failedFind_bound`), so the
-  relation has no saved `some none` at an unbound leaf index (`failedFind_unbound`). Under the
-  answers the search gives `none` (`cachedFailure_eval`).
-- Another left record does not keep the relation (`otherCache_not_rel`).
+The negative controls derive equal pad lanes from `OnePad` and exhibit a cache update that breaks
+`EqualDomains`. `StartEqualDomains` states the start contract with equal domains.
+The positive controls check the relation `Rel` on an own hash call, on a saved failed `find` and on
+another left record.
 -/
 
 @[expose] public section
@@ -59,9 +47,8 @@ theorem savedRows_entry (pads : PadSlice) (ends : Vector (Vector Digest V) (2 ^ 
       ((savedRows pads ends)[k][i]).2.1 = Tsig.lanes2 (pads (k, i, true)) := by
   simp [savedRows]
 
-/-- **One pad at both positions fails the tree.** With `OnePad` after `treeR` saved the rows of the
-pads, the two pads of each row have the same lanes. `treeR` samples the two pads apart, so this
-fails for each row but with the chance `2^-128`. -/
+/-- With `OnePad`, after `treeR` saved the rows of the pads, the two pads of each row have the same
+lanes. -/
 theorem onePad_fails {s : LeftWorld C} {w : StagedRun.World C} (h : OnePad s w) {b : Fin (2 ^ LAYER_HEIGHT)}
     {tree : BottomTree} {seed : Digest} {pads : PadSlice} {ends : Vector (Vector Digest V) (2 ^ LAYER_HEIGHT)}
     (hsaved : w.r.trees b = some (some (tree, seed))) (hrows : tree.cpk = savedRows pads ends)
@@ -80,7 +67,7 @@ theorem onePad_fails {s : LeftWorld C} {w : StagedRun.World C} (h : OnePad s w) 
 def EqualDomains (s : LeftWorld C) (w : StagedRun.World C) : Prop :=
   ∀ input, (s.cache input).isSome = (w.cache input).isSome
 
-/-- **One hash call of one side at a new input breaks equal domains.** -/
+/-- One hash call of one side at a new input breaks equal domains. -/
 theorem equalDomains_fails {s : LeftWorld C} {w w' : StagedRun.World C} {input : HashInput} {output : HashOutput}
     (hs : s.cache input = none) (hw : w'.cache = w.cache.cacheQuery input output) : ¬EqualDomains s w' := by
   intro h
@@ -88,16 +75,17 @@ theorem equalDomains_fails {s : LeftWorld C} {w w' : StagedRun.World C} {input :
   rw [hs, hw, QueryCache.cacheQuery_self] at this
   cases this
 
-/-- The start contract with equal cache domains. It is false. The left start asks the inputs of the
-top tree, and the right start asks also the commitment input of each of the `2^32` leaf indices. -/
+/-- The start contract with equal cache domains. The left start asks the inputs of the top tree.
+The right start, the staged key generation, also asks the commitment input of each of the `2^32`
+leaf indices. -/
 def StartEqualDomains (d : PendingInduction C) : Prop :=
   ∀ answers : Answers, RelTriple (leftStart (C := C) answers) (rightStart answers) fun a b =>
     Rel d answers b.1 a b.2 ∧ EqualDomains a b.2
 
 /-! ## The own hash call at an input in one record -/
 
-/-- **The own byte, left hit and right miss.** The two sides give the answer, the left record stays,
-and the right record gets the answer. -/
+/-- An untagged hash call of the adversary with a left hit and a right miss gives one answer on
+the two sides. The left record stays, and the right record gets the answer. -/
 theorem ownByte_hit_miss (answers : Answers) {x : HashInput} (hx : ¬Tagged x) (s : LeftWorld C) (w : StagedRun.World C)
     (hs : s.cache.AgreesWithFn answers) (hw : w.cache.AgreesWithFn answers)
     (hhit : s.cache x = some (Id.run (answers x))) (hmiss : w.cache x = none) :
@@ -111,7 +99,8 @@ theorem ownByte_hit_miss (answers : Answers) {x : HashInput} (hx : ¬Tagged x) (
   rw [hrightMiss hmiss] at hright hrightAgrees
   exact ⟨hleft, hright, hrightAgrees⟩
 
-/-- **The own byte, left miss and right hit.** -/
+/-- An untagged hash call of the adversary with a left miss and a right hit gives one answer on
+the two sides. -/
 theorem ownByte_miss_hit (answers : Answers) {x : HashInput} (hx : ¬Tagged x) (s : LeftWorld C) (w : StagedRun.World C)
     (hs : s.cache.AgreesWithFn answers) (hw : w.cache.AgreesWithFn answers)
     (hmiss : s.cache x = none) (hhit : w.cache x = some (Id.run (answers x))) :
@@ -127,14 +116,14 @@ theorem ownByte_miss_hit (answers : Answers) {x : HashInput} (hx : ¬Tagged x) (
 
 /-! ## The saved failed `find` -/
 
-/-- **A saved `find` has the two bindings and an executed search**, also a failed one. -/
+/-- A saved `find` has the two bindings and an executed search, also a failed one. -/
 theorem failedFind_bound {answers : Answers} {pk : PublicKeyA} {pending : Pending C} {next : Log C}
     {w : StagedRun.World C} (h : Inner answers pk pending next w) {e : LeafIndex} (hfind : w.r.finds e = some none) :
     ∃ m, w.r.bound e = some m ∧ w.signer.bound e = some m ∧
       Resolves w.cache (LeanXmssStaged.search Unforgeability.H w.signer e m) none :=
   h.findAll.finds e none hfind
 
-/-- **No saved failed `find` at an unbound leaf index.** -/
+/-- The relation has no saved failed `find` at an unbound leaf index. -/
 theorem failedFind_unbound {answers : Answers} {pk : PublicKeyA} {pending : Pending C} {next : Log C}
     {w : StagedRun.World C} (h : Inner answers pk pending next w) {e : LeafIndex} (hbound : w.r.bound e = none) :
     w.r.finds e ≠ some none := by
@@ -143,8 +132,8 @@ theorem failedFind_unbound {answers : Answers} {pk : PublicKeyA} {pending : Pend
   rw [hbound] at hm
   cases hm
 
-/-- **The cached failure under the answers.** A saved failed `find` at the bound message is a search
-with no codeword under each answer function that agrees with the record. -/
+/-- A saved failed `find` at the bound message is a search with no codeword under each answer
+function that agrees with the record. -/
 theorem cachedFailure_eval {w : StagedRun.World C} {answers : Answers} {e : LeafIndex} {m : Message}
     (h : ReplayFailed.FindsAll w) (hagrees : w.cache.AgreesWithFn answers) (hfind : w.r.finds e = some none)
     (hbound : w.r.bound e = some m) :
@@ -156,7 +145,7 @@ theorem cachedFailure_eval {w : StagedRun.World C} {answers : Answers} {e : Leaf
 
 /-! ## Another left record -/
 
-/-- **Another left record does not keep the relation.** So a countertheorem that replaces the left
+/-- Another left record does not keep the relation. So a countertheorem that replaces the left
 record by any record does not apply to `Rel`. -/
 theorem otherCache_not_rel {d : PendingInduction C} {answers : Answers} {pk : PublicKeyA} {s : LeftWorld C}
     {w : StagedRun.World C} (input : HashInput) :

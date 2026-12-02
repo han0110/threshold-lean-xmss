@@ -30,7 +30,7 @@ open DeterministicSigning (Resolves)
 
 /-! ## One hash computation on two caches -/
 
-/-- **A hash computation makes the same draws on two caches that agree at its inputs.**
+/-- A hash computation makes the same draws on two caches that agree at its inputs.
 
 Each input is a comparable input, or an input that the base cache does not have. -/
 theorem relTriple_run_of_onlyQueries {δ : Type} (inputs : HashInput → Prop)
@@ -94,7 +94,7 @@ theorem _root_.XmssSecurity.CappedChain.GlobalMonitoredFilteredStateRelation.set
 
 /-! ## `opening` -/
 
-/-- **An `opening` of the eager signer keeps the start of a step.** -/
+/-- An `opening` of the eager signer keeps the start of a step. -/
 theorem ordinaryStepAt_opening (e : Xmss.LeafIndex) (m : Xmss.Message) :
     OrdinaryStepAt (.opening e m) := by
   intro v w pk initial st c l s hstart

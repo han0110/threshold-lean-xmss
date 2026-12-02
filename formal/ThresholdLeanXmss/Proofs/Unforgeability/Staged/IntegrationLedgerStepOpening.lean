@@ -61,7 +61,7 @@ theorem relTriple_of_map_left {α β γ : Type} {oa : ProbComp α} {ob : ProbCom
 
 /-! ## A new binding on the left -/
 
-/-- **An `opening` at a new binding writes the entry of its search.** The cache after the request
+/-- An `opening` at a new binding writes the entry of its search. The cache after the request
 is the cache after the search. -/
 theorem ledgerRequest_opening_new {v : View} {st : StateE} {e : Xmss.LeafIndex}
     {m : Xmss.Message} {c : QueryCache HashSpec}
@@ -90,7 +90,7 @@ theorem ledgerRequest_opening_new {v : View} {st : StateE} {e : Xmss.LeafIndex}
 
 /-! ## `opening` -/
 
-/-- **An `opening` couples, with the ledger.** -/
+/-- An `opening` couples, with the ledger. -/
 theorem rightStep_opening (v : View) (table : GlobalChainValueIndex → Digest) (pk : PublicKeyA)
     (initial : StateE) (r : RightStart) (used : ℕ) (e : Xmss.LeafIndex) (m : Xmss.Message)
     (left : CountState) (right : RightState)

@@ -195,7 +195,7 @@ theorem StateA.bind_of_bound {st : StateA} {leafIndex : LeafIndex} {message : Me
 
 /-! ## One request -/
 
-/-- **One request of the lazy and the eager handler has one law**, before related rests. -/
+/-- One request of the lazy and the eager handler has one law, before related rests. -/
 theorem request_step {β : Type} (request : RequestA) (st : StateA)
     (found : LeafIndex → Option Found) (cache : QueryCache HashSpec) (h : Related cache st found)
     (lazyRest : Option AnswerA × StateA → OracleComp OracleWorld β)
@@ -313,7 +313,7 @@ theorem runSigner_inr (request : RequestA)
 
 end RunSigner
 
-/-- **The lazy and the eager signer have one law with each adversary**, from related states.
+/-- The lazy and the eager signer have one law with each adversary, from related states.
 
 The check `k` after the adversary reads its output and the log, on the same random oracle. -/
 theorem runSigner_lazy_eager {α β : Type}
@@ -364,7 +364,7 @@ theorem schemeA_keyGen_eq_map :
   conv_lhs => rw [keyGenFromIdeal_eq_map]
   rw [liftM_map]
 
-/-- **`LazyEagerGamesAgree` holds.** -/
+/-- `LazyEagerGamesAgree` holds. -/
 theorem lazyEagerGamesAgree : LazyEagerGamesAgree := by
   intro α β main post
   refine OracleComp.EvalDistEq.bind_congr_of_support _ fun cache _ => ?_

@@ -39,7 +39,7 @@ open EthLib.Cryptography.Xmss.Unforgeability
 
 /-! ## The own hash call -/
 
-/-- **An own hash call of the right-hand program is the monitored call of `OwnHashStep`.** -/
+/-- An own hash call of the right-hand program is the monitored call of `OwnHashStep`. -/
 theorem ownHashProjects : OwnHashProjects := by
   intro r table input state
   refine EvalDistEq.of_eq ?_
@@ -74,7 +74,7 @@ theorem oracleExecution_hazardCount_le_one (r : RightStart)
 
 /-! ## The reveals -/
 
-/-- **A lifted computation of the hidden-value world has its eager trace there**, as chain
+/-- A lifted computation of the hidden-value world has its eager trace there, as chain
 actions. -/
 theorem simulate_firstLaneEagerTrace_liftRevealProbe {α : Type}
     (table : GlobalChainValueIndex → Digest)
@@ -98,7 +98,7 @@ theorem simulate_firstLaneEagerTrace_liftRevealProbe {α : Type}
         RevealProbeOracleSimulation.eagerImpl, RevealProbeOracleSimulation.traceFragment,
         liftGlobalChainTrace, WriterT.run_tell]
 
-/-- **The reveals of `revealNew` are the reveals of the new coordinates**, with the values of the
+/-- The reveals of `revealNew` are the reveals of the new coordinates, with the values of the
 table. -/
 theorem simulate_eagerTrace_revealNew (table : GlobalChainValueIndex → Digest)
     (indices : List GlobalChainValueIndex) (state : GlobalCausalHashState) :
@@ -331,7 +331,7 @@ theorem rightBindingDraws_eq (r : RightStart) (s : RightState) (st : StateE) (q 
         · simp only [hrefuse, hbind, ite_false, hsearch, liftM_bind, liftM_pure]
           simp [StateA.bind, hbound, hfound, bind_pure_comp]
 
-/-- **The binding of the right-hand program has the draws of `bindingDraws` on its own cache.** -/
+/-- The binding of the right-hand program has the draws of `bindingDraws` on its own cache. -/
 theorem bindingProjects : BindingProjects := by
   intro r table s st q hbound hfound hparam hseed
   refine ⟨EvalDistEq.of_eq ?_, fun x hx => ?_⟩

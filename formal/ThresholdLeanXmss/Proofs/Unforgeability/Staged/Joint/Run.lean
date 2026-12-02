@@ -57,7 +57,7 @@ def jointBinding (r : RightStart) (q : RequestA) (s : JointState) :
       derived := d.2.2 }) <$>
     (simulateQ (jointSignerImpl r) (rightBindingDraws r s.right q)).run (s.right.causal, s.derived)
 
-/-- **The answer of the joint program to `tree`.** The chain values are reveals of the first lane.
+/-- The answer of the joint program to `tree`. The chain values are reveals of the first lane.
 
 The top seed is a reveal of the joint world. -/
 def jointTree (r : RightStart) (b : Fin (2 ^ Xmss.Constants.LAYER_HEIGHT)) (s : JointState) :
@@ -74,7 +74,7 @@ def jointTree (r : RightStart) (b : Fin (2 ^ Xmss.Constants.LAYER_HEIGHT)) (s : 
           right := { s.right with causal }
           opened := Function.update s.opened (seedIndex .top (ofTopIndex b)) (some v) })
 
-/-- **The answer of the joint program to `sign`.** The search reads the private table.
+/-- The answer of the joint program to `sign`. The search reads the private table.
 
 The chain values are reveals of the first lane, and the reply has no seed. -/
 def jointSign (r : RightStart) (e : Xmss.LeafIndex) (m : Xmss.Message) (s : JointState) :
@@ -93,7 +93,7 @@ def jointSign (r : RightStart) (e : Xmss.LeafIndex) (m : Xmss.Message) (s : Join
           (rightSignature r causal.revealed i (toRandomness f.1) encoding))),
           { next with right := { next.right with causal } })
 
-/-- **The answer of the joint program to one request.** -/
+/-- The answer of the joint program to one request. -/
 def jointAnswer (r : RightStart) (s : JointState) :
     RequestA → OracleComp JointWorld (Option AnswerA × JointState)
   | .tree b => jointTree r b s
@@ -102,7 +102,7 @@ def jointAnswer (r : RightStart) (s : JointState) :
       (if s.right.bound e = some m then (s.right.found e).map fun f => .found f.1 f.2 else none, s)
   | .sign e m => jointSign r e m s
 
-/-- **The oracles of the adversary in the joint program.** A request appends its entry to the log.
+/-- The oracles of the adversary in the joint program. A request appends its entry to the log.
 -/
 def jointImpl (r : RightStart) :
     QueryImpl AdversarySpec (StateT JointState (OracleComp JointWorld))
@@ -117,7 +117,7 @@ def jointImpl (r : RightStart) :
 It is the forgery with the trace of the adversary, the log, and the win bit. -/
 abbrev JointResult := ((SufCma.Forgery Xmss.Message AnswerA × List Event) × SLog) × Bool
 
-/-- **The finish of the joint program.** It checks the forgery with the oracle of the joint program.
+/-- The finish of the joint program. It checks the forgery with the oracle of the joint program.
 
 So the check of an opening is an own hash call that names a seed. -/
 def jointFinish (r : RightStart) (pk : PublicKeyA)
@@ -131,7 +131,7 @@ def jointResultProbes (r : RightStart) (z : JointResult × JointState) :
     XmssSecurity.RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex :=
   rightResultProbes r ((((z.1.1.1.1, z.1.1.2), z.1.2)), z.2.right)
 
-/-- **The joint program.** It draws the joint start and runs the adversary with its trace.
+/-- The joint program. It draws the joint start and runs the adversary with its trace.
 
 Then it runs the check and makes the final probes. -/
 def jointProgram (a : AdvD) :
@@ -207,7 +207,7 @@ theorem jointBinding_hazardFree (r : RightStart) (q : RequestA) (s : JointState)
   rw [isQueryBoundP_map_iff]
   exact jointSigner_run_hazardFree _ _ _
 
-/-- **A request of the joint program makes no hazard.** -/
+/-- A request of the joint program makes no hazard. -/
 theorem jointAnswer_hazardFree (r : RightStart) (s : JointState) (q : RequestA) :
     IsQueryBoundP (jointAnswer r s q) IsHazardQuery 0 := by
   rcases q with b | ⟨e, m⟩ | ⟨e, m⟩ | ⟨e, m⟩
@@ -253,7 +253,7 @@ theorem withTrace_isQueryBoundP {α : Type} (main : PublicKeyA → OracleComp Ad
   rw [isQueryBoundP_run_simulateQ_withTraceAppend_iff, simulateQ_id']
   exact hq pk
 
-/-- **The run of the adversary costs at most one hazard for each own hash call.** -/
+/-- The run of the adversary costs at most one hazard for each own hash call. -/
 theorem jointRun_fuel {α : Type} (r : RightStart) (main : OracleComp AdversarySpec α) (q : ℕ)
     (hq : IsQueryBoundP main (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) q)
     (s : JointState) :
@@ -270,7 +270,7 @@ theorem jointRun_fuel {α : Type} (r : RightStart) (main : OracleComp AdversaryS
       rw [isQueryBoundP_map_iff]
       exact jointAnswer_hazardFree r s request
 
-/-- **The check costs at most 172 hazards**, one for each of its hash calls. -/
+/-- The check costs at most 172 hazards, one for each of its hash calls. -/
 theorem jointFinish_fuel (r : RightStart) (pk : PublicKeyA)
     (y : SufCma.Forgery Xmss.Message AnswerA × List Event) (s : JointState) :
     IsQueryBoundP (jointFinish r pk y s) IsHazardQuery 172 := by
@@ -314,7 +314,7 @@ theorem jointProbes_fuel (r : RightStart) (z : JointResult × JointState) :
   rw [← hcount]
   exact rightResultProbes_length_le _ _
 
-/-- **The joint program costs at most `q + 172 + 290` hazards.**
+/-- The joint program costs at most `q + 172 + 290` hazards.
 
 The start, the reveals, the search and the sign attempts cost none. -/
 theorem jointProgram_fuel (q : ℕ) (a : AdvD)
@@ -335,13 +335,13 @@ theorem jointProgram_fuel (q : ℕ) (a : AdvD)
   exact (isQueryBoundP_bind (n := 290) (m := 0) (jointProbes_fuel r z)
     fun _ _ => isQueryBoundP_pure _ _ _).mono (by omega)
 
-/-- **The joint program is a program of the joint world with at most `q + 463` hazards.** -/
+/-- The joint program is a program of the joint world with at most `q + 463` hazards. -/
 theorem jointProgram_fuel_le (q : ℕ) (a : AdvD)
     (hq : ∀ pk, IsQueryBoundP (a.main pk) (SufCma.IsAdversaryHash HashSpec RequestA AnswerA) q) :
     IsQueryBoundP (jointProgram a) IsHazardQuery (q + 172 + 290 + 1) :=
   (jointProgram_fuel q a hq).mono (by omega)
 
-/-- **Each run of the joint program has at most `q + 463` hazards.**
+/-- Each run of the joint program has at most `q + 463` hazards.
 
 This is the form of the fuel premise of the aligned coupling. -/
 theorem jointProgram_hazardCount_le (q : ℕ) (a : AdvD) (hbounded : Bounded q a) :
@@ -379,7 +379,7 @@ theorem simulate_eagerTrace_bind_liftChain_probes {α : Type}
     simulate_eagerTrace_lift_emitObservedTrace chain (suffix result) (hagrees result)]
   simp
 
-/-- **The joint program on one table** is the joint start, the first state, the run and the check.
+/-- The joint program on one table is the joint start, the first state, the run and the check.
 
 Then come the moved final probes. -/
 theorem simulate_jointProgram (a : AdvD) (chain : GlobalChainValueIndex → Digest)

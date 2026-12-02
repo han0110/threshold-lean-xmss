@@ -536,8 +536,8 @@ theorem replayKeygen_resolves (x : Input)
 
 -- `(viewOf x).cache` is `(replayRun x.2 (replayKeygen x.1.2.key x.2)).2` by definition.
 -- The statement names the replay, since Lean is slow to check that the two forms agree.
-/-- **The entries of the warm cache.** Each entry is an entry of the view, a commitment input or a
-top base input. -/
+/-- Each entry of the warm cache is an entry of the view, a commitment input or a top base
+input. -/
 theorem warmCache_entries (x : Input)
     (hx : x ∈ support ((simulateQ HashSpec.romImpl WarmKeys).run ∅)) (y : HashInput)
     (hy : x.2 y ≠ none) :

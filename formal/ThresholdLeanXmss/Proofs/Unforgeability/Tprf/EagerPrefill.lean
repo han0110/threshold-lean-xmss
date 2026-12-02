@@ -5,9 +5,10 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.Split
 /-!
 # Lazy and eager values of the random oracle at a finite set of inputs
 
-`prefill` says that a run in the random-oracle model has the same law if the cache first gets
-uniform values at a finite set of inputs that it does not hold. The set is the image of an
-injective code `S → HashInput`, given by its decoder `decode`.
+`prefill` says that a run in the random-oracle model keeps its law if the cache first gets uniform
+values. These values are at a finite set of inputs that the cache does not hold.
+
+The set is the image of an injective code `S → HashInput`, given by its decoder `decode`.
 
 This is the lazy and eager sampling argument of VCVio `RandomOracle/EagerTable.lean`, for a finite
 part of an infinite domain and with coins between the queries.
@@ -82,7 +83,7 @@ theorem overlay_cacheQuery_of_some [DecidableEq S]
       have hs : s' ≠ s := fun hs => he (hdecode _ _ s' hd (hs ▸ h))
       simp [Function.update_of_ne hs]
 
-/-- **Lazy and eager values at a finite set of inputs.** -/
+/-- Lazy and eager values at a finite set of inputs. -/
 theorem prefill [Fintype S] [DecidableEq S]
     (hdecode : ∀ input input' s, decode input = some s → decode input' = some s → input = input')
     {α : Type} (oa : RomComp α) (cache : Cache) :

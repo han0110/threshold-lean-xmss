@@ -5,13 +5,10 @@ public import ThresholdLeanXmssTest.Reduction.ExposureControls
 /-!
 # The two-leaf control and its three prefix checks
 
-The adversary of `TwoLeafControl` gets one release of operator `i` at each of two leaves and then
-corrupts operator `k ≠ i` two times, with `t = 2`. Given the two releases with a share:
-
-- after zero corruptions the staged log has no `sign` (`twoLeafZero_signs`);
-- the first corruption returns keys and signs both leaves (`twoLeafOne_signs`);
-- the repeat returns keys and adds no `sign` (`twoLeafTwo_signs`);
-- `twoLeafControl` proves the frozen final-state statement.
+The adversary of `TwoLeafControl` gets one release of operator `i` at each of two leaves.
+Then it corrupts operator `k ≠ i` two times, with `t = 2`.
+Each prefix check has the two releases with a share as its premise.
+`twoLeafControl` proves `TwoLeafControl` from the three prefix checks.
 -/
 
 @[expose] public section
@@ -65,7 +62,8 @@ theorem release_block (ht : C.t = 2) (pk : PublicKeyA) {i j : C.Party} {J : C.Qu
   · exact .inl ((hr₁ i e m).1 ((hr₂ i e m).1 h))
   · exact .inr h
 
-/-- The carrier for one adversary: a triple over its whole run gives a fact on each reachable trace. -/
+/-- The carrier for one adversary: a triple over its whole run gives a fact on each reachable
+trace. -/
 theorem reachable_of_triple (A : Tsig.Adversary HashSpec C) (post : PublicKeyA → StagedRun.World C → Prop)
     (h : ∀ pk, Triple (fun w => (∃ sim, w.r = RState.init sim) ∧ w.log = [])
       (simulateQ (ownR (C := C) + operatorR (C := C) pk) (A.main (publicOutput pk))) fun _ => post pk)
@@ -142,7 +140,8 @@ theorem good_of_released (ht : C.t = 2) (hk : k ≠ i) {e : LeafIndex} {m : Mess
   show C.t ≤ ({k} ∪ st.log.queried (.chain .bottom e l mu) m).card
   omega
 
-/-- A corruption of `k` to the operators, before the stop and after at most `k` corrupt operators. -/
+/-- A corruption of `k` to the operators, before the stop and after at most `k` corrupt
+operators. -/
 theorem op_corrupt (ht : C.t = 2) (pk : PublicKeyA) {w : StagedRun.World C} (hc : w.r.log.corrupt ⊆ {k})
     (halt : w.r.alternative = none) {E : LeafIndex → Prop} (hw : Sweep w.r E w)
     {z : Option (Tsig.Keys C) × StagedRun.World C} (hz : z ∈ support (runW (operatorR pk (.corrupt k)) w)) :
@@ -160,14 +159,14 @@ theorem op_corrupt (ht : C.t = 2) (pk : PublicKeyA) {w : StagedRun.World C} (hc 
   rw [hfix.2.2.2.2.2]
   exact congrArg (fun a => w.r.operatorLog ++ [⟨Tsig.Request.corrupt k, a⟩]) hkeys
 
-/-- The state after the sweep: each kept signature has its `sign` request, and both leaves have a kept
-signature, a kept find and their bound message. -/
+/-- The state after the sweep. Each kept signature has its `sign` request, and both leaves have a
+kept signature, a kept find and their bound message. -/
 def Done (e₁ e₂ : LeafIndex) (m₁ m₂ : Message) (w : StagedRun.World C) : Prop :=
   FindsIn (twoLeaves e₁ e₂) w.r ∧ (∀ e, (w.r.signs e).isSome → e ∈ signedLeaves w.log) ∧
     ∀ e m, (e = e₁ ∧ m = m₁ ∨ e = e₂ ∧ m = m₂) →
       (w.r.signs e).isSome ∧ (∃ f, w.r.finds e = some (some f)) ∧ w.r.bound e = some m
 
-/-- **The first corruption** of `k ≠ i` after the two releases with a share returns keys and signs both
+/-- The first corruption of `k ≠ i` after the two releases with a share returns keys and signs both
 leaves. -/
 theorem first_corrupt (ht : C.t = 2) (hk : k ≠ i) (pk : PublicKeyA) {w : StagedRun.World C}
     (hw : AfterReleases i e₁ e₂ m₁ m₂ w) {z : Option (Tsig.Keys C) × StagedRun.World C}
@@ -196,7 +195,7 @@ theorem first_corrupt (ht : C.t = 2) (hk : k ≠ i) (pk : PublicKeyA) {w : Stage
       exact absurd (hrel h₁ h₂).2.2 halt
     · exact absurd h halt
 
-/-- **The repeated corruption** of `k` returns keys and keeps `Done`. -/
+/-- The repeated corruption of `k` returns keys and keeps `Done`. -/
 theorem second_corrupt (ht : C.t = 2) (pk : PublicKeyA) {w : StagedRun.World C} (hw : Done e₁ e₂ m₁ m₂ w)
     (hc : w.r.log.corrupt = {k}) (halt : w.r.alternative = none) {z : Option (Tsig.Keys C) × StagedRun.World C}
     (hz : z ∈ support (runW (operatorR pk (.corrupt k)) w)) :
@@ -238,7 +237,7 @@ theorem start_quiet {i : C.Party} {D : LeafIndex → Prop} {w : StagedRun.World 
   · cases h
   · simp [ReleasedIn, RState.init] at h
 
-/-- **Prefix check 0.** After the two releases, the staged log has no `sign`. -/
+/-- After the two releases, the staged log has no `sign` (prefix check 0). -/
 theorem twoLeafZero_signs (ht : C.t = 2) (i j : C.Party) (J : C.Quorum) (e₁ e₂ : LeafIndex) (m₁ m₂ : Message)
     (forgery : Tsig.Forgery) (he : e₁ ≠ e₂) (trace : StagedTrace C)
     (h : Reachable (twoLeafZero i j J e₁ e₂ m₁ m₂ forgery) trace) :
@@ -268,7 +267,7 @@ def twoLeafOne (i j k : C.Party) (J : C.Quorum) (e₁ e₂ : LeafIndex) (m₁ m�
     let _ ← askOperator (.corrupt k)
     pure forgery⟩
 
-/-- **Prefix check 1.** The first corruption of another operator returns keys and signs both leaves. -/
+/-- The first corruption of another operator returns keys and signs both leaves (prefix check 1). -/
 theorem twoLeafOne_signs (ht : C.t = 2) (i j k : C.Party) (J : C.Quorum) (e₁ e₂ : LeafIndex) (m₁ m₂ : Message)
     (forgery : Tsig.Forgery) (hk : k ≠ i) (he : e₁ ≠ e₂) (trace : StagedTrace C)
     (h : Reachable (twoLeafOne i j k J e₁ e₂ m₁ m₂ forgery) trace) :
@@ -333,7 +332,7 @@ theorem twoLeaf_facts (ht : C.t = 2) {i j k : C.Party} {J : C.Quorum} {e₁ e₂
   obtain ⟨hop, hd⟩ := hw h₁ h₂
   exact ⟨by rw [hstate]; exact hop, w, hd, hstate, hlog⟩
 
-/-- **Prefix check 2.** The repeated corruption returns keys and adds no `sign`: the list stays a
+/-- The repeated corruption returns keys and adds no `sign` (prefix check 2). The list stays a
 permutation of the two leaves. -/
 theorem twoLeafTwo_signs (ht : C.t = 2) (i j k : C.Party) (J : C.Quorum) (e₁ e₂ : LeafIndex) (m₁ m₂ : Message)
     (forgery : Tsig.Forgery) (hk : k ≠ i) (he : e₁ ≠ e₂) (trace : StagedTrace C)
@@ -347,9 +346,9 @@ theorem twoLeafTwo_signs (ht : C.t = 2) (i j k : C.Party) (J : C.Quorum) (e₁ e
   · exact hsl _ (hpair _ _ (.inl ⟨rfl, rfl⟩)).1
   · exact hsl _ (hpair _ _ (.inr ⟨rfl, rfl⟩)).1
 
-/-! ## The frozen control -/
+/-! ## The two-leaf control -/
 
-/-- **`TwoLeafControl`.** -/
+/-- The two-leaf control `TwoLeafControl` holds. -/
 theorem twoLeafControl : TwoLeafControl C := by
   intro ht i j k J e₁ e₂ m₁ m₂ forgery hk he trace h h₁ h₂ _
   obtain ⟨-, hperm⟩ := twoLeafTwo_signs ht i j k J e₁ e₂ m₁ m₂ forgery hk he trace h h₁ h₂

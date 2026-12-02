@@ -7,16 +7,16 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.MarkedRun
 # The relation of the coupling and its three hops
 
 `Runner.Agrees` is the relation of two runners up to the first alternative opening, in the form of
-`World.AgreesBeforeStop` of `Proofs/Unforgeability/Tprf/Stopped.lean`. No clause compares the result of the check after
-a stop, the keys or the caches of the two sides.
+`World.AgreesBeforeStop` of `Proofs/Unforgeability/Tprf/Stopped.lean`. No clause compares the
+result of the check after a stop, the keys or the caches of the two sides.
 
-| Hop | Step | From | To |
-| --- | --- | --- | --- |
-| `MonitorErasure` | Monitor erasure | `idealExperiment` with `DWith A event` | `monitorRunner C lazySource` |
-| `KeyHop` | Key hop | `monitorRunner C lazySource` | `monitorRunner C rowSource` |
-| `StagedHop` | Staged hop | `monitorRunner C rowSource` | `stagedRunner C` |
+| Hop | From | To |
+| --- | --- | --- |
+| `MonitorErasure` | `idealExperiment` with `DWith A event` | `monitorRunner C lazySource` |
+| `KeyHop` | `monitorRunner C lazySource` | `monitorRunner C rowSource` |
+| `StagedHop` | `monitorRunner C rowSource` | `stagedRunner C` |
 
-`idealLeShadow_of_hops` proves that the hops give `IdealLeShadow C`, which stays the interface.
+`idealLeShadow_of_hops` proves that the hops give the interface `IdealLeShadow C`.
 -/
 
 @[expose] public section
@@ -38,7 +38,7 @@ variable {C : Committee}
 
 /-! ## The relation -/
 
-/-- **Two runners agree up to the first alternative opening.**
+/-- Two runners agree up to the first alternative opening.
 
 - `observe` is for each program, so for each cut of the run of an adversary. The event reads the
   public outputs, the result, the log of the operators and the stop.
@@ -76,26 +76,27 @@ theorem Runner.Agrees.stop_or {left right : Runner C} (h : left.Agrees right) (A
 
 /-! ## The three hops -/
 
-/-- **The erasure of the monitor.** The ideal experiment with `D` gives an event at most as
-often as the code of `D` with the monitor gives the event or a stop. The two runs are equal up to
-the stop. -/
+/-- The erasure of the monitor bounds the ideal experiment with `D`. It gives an event at most as
+often as the code of `D` with the monitor gives the event or a stop. -/
 def MonitorErasure (C : Committee) : Prop :=
   ∀ (A : Tsig.Adversary HashSpec C) (event : View C → Bool → Bool),
     idealProb (DWith A event) ≤
       Pr{let z ← (monitorRunner C lazySource).complete A}[z.stop.isSome = true ∨ event z.view z.result = true]
 
-/-- **The key hop.** The code of `D` with the monitor has one law on the table of the threshold-PRF
-experiment and on the key and the rows of the staged side. -/
+/-- The key hop compares two sources of `f` for the code of `D` with the monitor. The code has one
+law on the table of the threshold-PRF experiment and on the key and the rows of the staged side. -/
 def KeyHop (C : Committee) : Prop :=
   (monitorRunner C lazySource).Agrees (monitorRunner C rowSource)
 
-/-- **The staged hop.** On one key, one table of rows and one random oracle, the code of `D`
-with the monitor and the run of `R` in the staged game agree up to the first alternative opening. -/
+/-- The staged hop compares the code of `D` with the monitor and the run of `R` in the staged
+game. On one key, one table of rows and one random oracle, the two agree up to the first
+alternative opening. -/
 def StagedHop (C : Committee) : Prop :=
   (monitorRunner C rowSource).Agrees (stagedRunner C)
 
-/-- **The relation of the two runners.** The code of `D` with the monitor in the ideal experiment
-and the run of `R` with its flag in the staged game agree up to the first alternative opening. -/
+/-- The two runners agree up to the first alternative opening. The first is the code of `D` with
+the monitor in the ideal experiment, and the second is the run of `R` with its flag in the staged
+game. -/
 def StoppedCoupling (C : Committee) : Prop :=
   (monitorRunner C lazySource).Agrees (stagedRunner C)
 
@@ -103,7 +104,7 @@ def StoppedCoupling (C : Committee) : Prop :=
 theorem stoppedCoupling_of_hops (hkey : KeyHop C) (hstaged : StagedHop C) : StoppedCoupling C :=
   hkey.trans hstaged
 
-/-- **The relation gives the interface.** The erasure of the monitor and the relation of the two
+/-- The relation gives the interface. The erasure of the monitor and the relation of the two
 runners give `IdealLeShadow C`. -/
 theorem idealLeShadow_of_coupling (hmonitor : MonitorErasure C) (hcoupling : StoppedCoupling C) :
     IdealLeShadow C := by
@@ -113,8 +114,9 @@ theorem idealLeShadow_of_coupling (hmonitor : MonitorErasure C) (hcoupling : Sto
   simp only [stagedRunner]
   rw [prEvent_map]
 
-/-- **The three hops give `IdealLeShadow C`.** The staged hop takes `ReadFDefined C` of the pending-query induction as a
-premise, because its step relation needs a value of the staged signer at each read of `f`. -/
+/-- The three hops give `IdealLeShadow C`. The staged hop takes `ReadFDefined C` of the
+pending-query induction as a premise. Its step relation needs a value of the staged signer at each
+read of `f`. -/
 theorem idealLeShadow_of_hops (hmonitor : MonitorErasure C) (hkey : KeyHop C) (hread : ReadFDefined C)
     (hstaged : ReadFDefined C → StagedHop C) : IdealLeShadow C :=
   idealLeShadow_of_coupling hmonitor (stoppedCoupling_of_hops hkey (hstaged hread))

@@ -7,16 +7,8 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.DistinguisherBud
 # The common laws of the runs of the staged hop
 
 The handler files of the staged hop use these laws. No handler file imports the file of another
-handler.
-
-- The run laws of `leftRun`, `rightRun` and `answersRun` (get, modify, map, bind, lift, hash calls).
-- `rightRun_support` moves a run under the answers to `runW`.
-- The left reads of the threshold-PRF experiment: `leftRun_askB`, `leftRun_value`, `leftRun_seed`.
-- The kept `opening`, a request of `R`, and the left step of the simulator (`leftSim_support`).
-- The relational map helpers and the row helpers `rowRead_congr`, `run_liftM` and `rowRead_noCoin`.
-- `answersId` is the answers as a fixed oracle.
-- `append_shared_synced`: the same operator request and reply on the two operator logs keep `SharedAt`
-  and `Synced`.
+handler. The laws are on the runs of `leftRun`, `rightRun` and `answersRun`, the left reads of the
+threshold-PRF experiment, the requests of `R`, the operator logs, relational maps and rows.
 -/
 
 @[expose] public section
@@ -94,7 +86,7 @@ theorem answersRun_liftProb (answers : Answers) {α : Type} (oa : ProbComp α) (
     answersRun answers (liftM oa : RomComp α) cache = (fun x => (x, cache)) <$> oa :=
   roSim.run_liftM _ oa cache
 
-/-- **A computation of hash calls under the answers** gives its value under the answers, and the record
+/-- A computation of hash calls under the answers gives its value under the answers, and the record
 after it agrees with the answers. -/
 theorem answersRun_hash (answers : Answers) {β : Type} (oa : OracleComp HashSpec β) (cache : HashSpec.QueryCache)
     (hcache : cache.AgreesWithFn answers) :
@@ -152,7 +144,7 @@ theorem leftRun_askB (answers : Answers) (request : Tprf.Request C) (s : LeftWor
   simp only [StateT.run_map, answersRun, simulateQ_map, Functor.map_map]
   rfl
 
-/-- **The read of `f` on the left side** is `deferredRead` on the table of the left side. -/
+/-- The read of `f` on the left side is `deferredRead` on the table of the left side. -/
 theorem leftRun_value (answers : Answers) (x : Point) (s : LeftWorld C) :
     leftRun answers (liftM (askB (C := C) (.value x)) : MonitorM C Digest) s =
       (fun z => (z.1.1, afterRead s z.1.2 z.2)) <$> answersRun answers ((deferredRead x).run s.table) s.cache := by
@@ -204,7 +196,7 @@ theorem rightRun_askOpening_kept (answers : Answers) (w : StagedRun.World C) {e 
 
 /-! ## The operator logs -/
 
-/-- **The same operator request and reply on the two operator logs** keep `SharedAt` and `Synced`. -/
+/-- The same operator request and reply on the two operator logs keep `SharedAt` and `Synced`. -/
 theorem append_shared_synced {answers : Answers} {pk : PublicKeyA} {s : LeftWorld C} {w : StagedRun.World C}
     (hsh : SharedAt answers pk s w) (hsy : Synced s w) (request : Tsig.Request C)
     (reply : Tsig.OperatorSpec C request) :
@@ -228,7 +220,8 @@ theorem relTriple_map_right {α β γ : Type} {oa : ProbComp α} {ob : ProbComp 
 
 /-! ## Rows -/
 
-/-- `rowRead` at a point reads the rows only at position 1 or 2 of a bottom chain, at its own key. -/
+/-- `rowRead` at a point reads the rows only at position 1 or 2 of a bottom chain, at its own
+key. -/
 theorem rowRead_congr (key : IdealKey) (rest : Point → BitVec 128) {rows rows' : RowTable} (x : Point)
     (h : ∀ e i mu b, x = .chain .bottom e i mu → 0 < mu.val → mu.val ≤ 2 → rows (e.toFin, i, b) = rows' (e.toFin, i, b)) :
     rowRead ⟨key, rows, rest⟩ x = rowRead ⟨key, rows', rest⟩ x := by

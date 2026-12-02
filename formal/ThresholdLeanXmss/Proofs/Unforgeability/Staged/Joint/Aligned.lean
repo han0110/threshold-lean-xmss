@@ -23,7 +23,7 @@ open XmssSecurity (Digest)
 open XmssSecurity.CappedChain
 open LeanXmssStaged
 
-/-- **Each query of the adversary couples.** -/
+/-- Each query of the adversary couples. -/
 theorem stepCouples (r : RightStart) (seeds : SeedTable) (chain : GlobalChainValueIndex → Digest)
     (t : AdversarySpec.Domain) : StepCouples r seeds chain t := by
   rcases t with (n | x) | (b | ⟨e, m⟩ | ⟨e, m⟩ | ⟨e, m⟩)
@@ -38,7 +38,7 @@ theorem stepCouples (r : RightStart) (seeds : SeedTable) (chain : GlobalChainVal
   · exact stepCouples_find r seeds chain e m
   · exact stepCouples_sign r seeds chain e m
 
-/-- **The contracts of the aligned coupling hold** at each public start, seed table and chain table.
+/-- The contracts of the aligned coupling hold at each public start, seed table and chain table.
 -/
 theorem jointContracts (r : RightStart) (seeds : SeedTable)
     (chain : GlobalChainValueIndex → Digest) : JointContracts r seeds chain where
@@ -53,7 +53,7 @@ theorem jointContracts (r : RightStart) (seeds : SeedTable)
   sign := fun e m => stepCouples r seeds chain (.inr (.sign e m))
   finish := finishCouples_of_steps (stepCouples r seeds chain)
 
-/-- **The middle program couples with the joint program.** On each pair, the joint trace has a hit.
+/-- The middle program couples with the joint program. On each pair, the joint trace has a hit.
 
 Else the middle table is the left part of the joint table, and the middle trace embeds in it. -/
 -- On the good branch, the middle run also has no guess of a seed.

@@ -5,16 +5,9 @@ public import ThresholdLeanXmss.Proofs.Unforgeability.Reduction.RealIdentityHash
 /-!
 # One query of the adversary
 
-The operators of `D` in the real threshold-PRF experiment against the operators of the scheme.
-
-- The state of `D` is the state of the scheme with the dealer `dealerD`. The scheme has the dealer
-  `dealerG` of the master key. The two dealers have one `P` and one top tree.
-- `LogInv` relates the log of the threshold-PRF experiment to the state. The corrupt operators are
-  the same, and each point with a context is a bottom point whose leaf index has that context as its
-  bound message.
-- Under `LogInv`, the threshold-PRF experiment accepts each share and each corruption of `D`. So the
-  defaults of `shareD` and `keysD` never occur, and each answer is the answer of the scheme
-  (`couple_answer`).
+The operators of `D` in the real threshold-PRF experiment against the operators of the scheme. The
+state of `D` is the state of the scheme with the dealer `dealerD`, and the scheme has the dealer
+`dealerG` of the master key. `LogInv` relates the log of the threshold-PRF experiment to the state.
 -/
 
 @[expose] public section
@@ -40,11 +33,12 @@ def leafOf : Point → Option LeafIndex
   | _ => none
 
 /-- The log of the threshold-PRF experiment against the corrupt operators and the bound messages of
-the signing. -/
+the signing. The corrupt operators are the same, and each point with a context is a bottom point
+whose leaf index has that context as its bound message. -/
 def LogInv (corrupt : Finset C.Party) (bound : LeafIndex → Option Message) (log : Log C) : Prop :=
   log.corrupt = corrupt ∧ ∀ x ec, log.context x = some ec → ∃ e, leafOf x = some e ∧ bound e = some ec
 
-/-- An accepted share of the signing is accepted by the threshold-PRF experiment, and the next log
+/-- An accepted share of the signing is accepted by the threshold-PRF experiment. The next log
 keeps `LogInv` for each larger map of bound messages that binds the leaf index to the context. -/
 theorem step_eval {corrupt : Finset C.Party} {bound bound' : LeafIndex → Option Message} {log : Log C}
     (hlog : LogInv corrupt bound log) (hext : ∀ e ec, bound e = some ec → bound' e = some ec)
@@ -96,7 +90,8 @@ variable (master : MasterKey C) (publicParam : PublicParam) (top : TopTree)
 /-- The dealer of `D`. It holds no key. -/
 def dealerD : Dealer C := ⟨publicParam, valueSeeds C, fun _ => ⟨0, 0, 0, 0⟩, top⟩
 
-/-- The dealer of the scheme with the master key of the threshold-PRF experiment. -/
+/-- The dealer of the scheme with the master key of the threshold-PRF experiment. It has the `P`
+and the top tree of `dealerD`. -/
 def dealerG : Dealer C := ⟨publicParam, master.seeds, master.pairKeys, top⟩
 
 /-- The state of the scheme for a state of `D`. -/
@@ -147,7 +142,8 @@ theorem couple_signRound2 {corrupt : Finset C.Party} {bound : LeafIndex → Opti
         (fun _ _ h => h) fun _ => rfl
     · exact couple_pure id _ fun _ hl => hl
 
-/-- A bottom tree of `D` is the bottom tree of the scheme, with the state of `D`. It reads no log. -/
+/-- A bottom tree of `D` is the bottom tree of the scheme, with the state of `D`. It reads no
+log. -/
 theorem bottomOnce_hashM (corrupt : Finset C.Party) (bound : LeafIndex → Option Message)
     (trees : Fin (2 ^ LAYER_HEIGHT) → Option (Option Tsig.BottomTree)) (b : Fin (2 ^ LAYER_HEIGHT)) :
     Tsig.bottomOnce (hashM master) ⟨dealerD publicParam top, corrupt, bound, trees⟩ b =
@@ -196,8 +192,10 @@ theorem couple_bottomOnce (corrupt : Finset C.Party) (bound : LeafIndex → Opti
   rw [bottomOnce_hashM]
   exact hc
 
-/-- **One query of the adversary.** The operators of `D` in the real experiment give the answer of
-the operators of the scheme, and the next states keep `LogInv`. -/
+/-- In one query of the adversary, the operators of `D` in the real experiment give the answer of
+the operators of the scheme, and the next states keep `LogInv`. Under `LogInv`, the threshold-PRF
+experiment accepts each share and each corruption of `D`. So the defaults of `shareD` and `keysD`
+never occur. -/
 theorem couple_answer (corrupt : Finset C.Party) (bound : LeafIndex → Option Message)
     (trees : Fin (2 ^ LAYER_HEIGHT) → Option (Option Tsig.BottomTree)) (request : Tsig.Request C) :
     Couple (LogInv corrupt bound)

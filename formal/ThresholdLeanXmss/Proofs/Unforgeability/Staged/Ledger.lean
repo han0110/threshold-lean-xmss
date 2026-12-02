@@ -99,7 +99,7 @@ theorem schemeEager_sign_of_newBinding {st : StateE} {q : RequestA} {e : Xmss.Le
   | tree b => cases h
   | find e' m' => cases h
 
-/-- **One request of the instrumented signer.** A new binding writes its entry, with the cache
+/-- One request of the instrumented signer. A new binding writes its entry, with the cache
 before and after its search. -/
 noncomputable def ledgerRequest (v : View) (st : StateE) (q : RequestA) :
     StateT (QueryCache HashSpec) ProbComp ((Option AnswerA × StateE) × SigningCacheTrace) :=
@@ -113,8 +113,8 @@ noncomputable def ledgerRequest (v : View) (st : StateE) (q : RequestA) :
       pure (reply, [searchedEntry v e m (next.found e) pre post])
   | none => (fun reply => (reply, [])) <$> simulateQ HashSpec.romImpl (schemeEager.sign st q)
 
-/-- **Without its entries, a request of the instrumented signer is a request of the eager
-signer.** -/
+/-- Without its entries, a request of the instrumented signer is a request of the eager
+signer. -/
 theorem ledgerRequest_erase (v : View) (st : StateE) (q : RequestA) (c : QueryCache HashSpec) :
     (fun x => (x.1.1, x.2)) <$> (ledgerRequest v st q).run c =
       (simulateQ HashSpec.romImpl (schemeEager.sign st q)).run c := by
@@ -136,7 +136,7 @@ noncomputable def ledgerImpl (v : View) :
   | .inr q => StateT.mk fun s =>
       (fun x => (x.1.1, (x.1.2, s.2.1 ++ [⟨q, x.1.1⟩], s.2.2 ++ x.2))) <$> ledgerRequest v s.1 q
 
-/-- **Without its ledger, a run of the instrumented signer is a run of the eager signer.** -/
+/-- Without its ledger, a run of the instrumented signer is a run of the eager signer. -/
 theorem ledgerRun_erase (v : View) {α : Type}
     (oa : OracleComp (OracleWorld + SufCma.SigningSpec RequestA AnswerA) α)
     (s : LedgerState) (c : QueryCache HashSpec) :
@@ -170,7 +170,7 @@ theorem ledgerRun_erase (v : View) {α : Type}
         funext z
         simp [List.append_assoc]
 
-/-- **The prepared run with the instrumented signer.** It also returns the ledger of the run. -/
+/-- The prepared run with the instrumented signer. It also returns the ledger of the run. -/
 noncomputable def ledgerPreparedRun {α β : Type} (j : StartLaw)
     (main : PublicKeyA → OracleComp (OracleWorld + SufCma.SigningSpec RequestA AnswerA) α)
     (post : PublicKeyA → α × SLog → OracleComp OracleWorld β) :
@@ -181,7 +181,7 @@ noncomputable def ledgerPreparedRun {α β : Type} (j : StartLaw)
   let (b, c') ← (simulateQ HashSpec.romImpl (post x.1.1 (y, s.2.1))).run c
   pure ((((x.1, (y, s.2.1), b), c'), v), s.2.2)
 
-/-- **Without its ledger, the instrumented prepared run is the prepared run**, with its log, its
+/-- Without its ledger, the instrumented prepared run is the prepared run, with its log, its
 final cache and its view. -/
 theorem ledgerPreparedRun_erase {α β : Type} (j : StartLaw)
     (main : PublicKeyA → OracleComp (OracleWorld + SufCma.SigningSpec RequestA AnswerA) α)

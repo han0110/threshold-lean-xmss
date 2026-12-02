@@ -59,7 +59,7 @@ theorem globalIndicesRevealResult_mergedCausal (k : IdealKey) (p : PublicParam)
   rw [CappedChain.globalIndicesRevealResult_setCache,
     (CappedChain.globalIndicesRevealResult_cache chain ids causal).1]
 
-/-- **The reveals of the first lane keep `merged`.**
+/-- The reveals of the first lane keep `merged`.
 
 They reveal the same coordinates, with the same trace. -/
 theorem simulate_eagerTrace_revealNew_mergedCausal (k : IdealKey) (p : PublicParam)
@@ -74,7 +74,7 @@ theorem simulate_eagerTrace_revealNew_mergedCausal (k : IdealKey) (p : PublicPar
 
 /-! ## The disclosure of `opening` -/
 
-/-- **The answer to `opening` couples, with its outcome.** The post has a refusal and a grant case.
+/-- The answer to `opening` couples, with its outcome. The post has a refusal and a grant case.
 -/
 theorem jointOpening_couples_disclosure (r : RightStart) (seeds : SeedTable) (p : PublicParam)
     (w : Option Words) (chain : GlobalChainValueIndex → XmssSecurity.Digest) (e : LeafIndex)
@@ -143,7 +143,7 @@ theorem jointOpening_couples_disclosure (r : RightStart) (seeds : SeedTable) (p 
 
 /-! ## The disclosure of `tree` -/
 
-/-- **The answer to `tree` couples.** The chain values are reveals of the first lane.
+/-- The answer to `tree` couples. The chain values are reveals of the first lane.
 
 The top seed is a reveal of the joint world. -/
 theorem jointTree_couples (r : RightStart) (seeds : SeedTable) (p : PublicParam)

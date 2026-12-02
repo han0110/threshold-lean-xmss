@@ -72,7 +72,7 @@ noncomputable def RightStart.side (r : RightStart) : QueryCache HashSpec :=
 noncomputable instance : SampleableType (TopIndex → HashOutput) :=
   SampleableType.ofFintype (TopIndex → HashOutput)
 
-/-- **The law of the public start.** It draws no value of the hidden table.
+/-- The law of the public start. It draws no value of the hidden table.
 
 It is `globalHighDirectKeygen` with each top base as the first half of a uniform word. -/
 noncomputable def rightStartLaw : ProbComp RightStart := do
@@ -99,7 +99,8 @@ def StartMatches (z : Input × View) (r : RightStart) (table : GlobalChainValueI
   (∀ input, z.2.cache input = none → z.1.2 input = r.side input) ∧
   ∀ input, z.2.cache input ≠ none → r.side input = none
 
-/-- **The joint start.** The start law couples with a public start and an independent table.
+/-- The joint start states that the start law couples with a public start and an independent
+table.
 
 The right side draws the table after the public start, so the public start has no hidden value. -/
 def JointStart (j : StartLaw) : Prop :=
@@ -196,7 +197,7 @@ noncomputable def rightSignature (r : RightStart)
         | some (_, topEncoding) => (revealed (i, .inr (topKeyOf e), topEncoding i)).getD 0
         | none => 0 } }
 
-/-- **The answer of the right-hand program to one request.** -/
+/-- The answer of the right-hand program to one request. -/
 noncomputable def rightAnswer (r : RightStart) (s : RightState) (q : RequestA) :
     OracleComp GlobalFirstLaneWorld (Option AnswerA × RightState) :=
   match q with
@@ -228,9 +229,10 @@ noncomputable def rightAnswer (r : RightStart) (s : RightState) (q : RequestA) :
               (rightSignature r causal.revealed i (toRandomness f.1) encoding))),
               { next with causal })
 
-/-- **The oracles of the adversary in the right-hand program.**
+/-- The oracles of the adversary in the right-hand program.
 
-An own hash call is the call of the old public program. A request appends its entry to the log. -/
+An own hash call is the call of the public program of the first lane.
+A request appends its entry to the log. -/
 noncomputable def rightImpl (r : RightStart) :
     QueryImpl (OracleWorld + SufCma.SigningSpec RequestA AnswerA)
       (StateT RightState (OracleComp GlobalFirstLaneWorld))
@@ -276,7 +278,7 @@ noncomputable def rightProbes (r : RightStart) (cache : QueryCache HashSpec)
 /-- The result of the end is the forgery with the log, and the win bit. -/
 abbrev RightResult := (SufCma.Forgery Xmss.Message AnswerA × SLog) × Bool
 
-/-- **The end of the right-hand program.** It runs the check of the forgery on its own cache. -/
+/-- The end of the right-hand program runs the check of the forgery on its own cache. -/
 noncomputable def rightFinish (r : RightStart) (pk : PublicKeyA)
     (y : SufCma.Forgery Xmss.Message AnswerA) (s : RightState) :
     OracleComp GlobalFirstLaneWorld (RightResult × RightState) :=
@@ -299,7 +301,7 @@ def stepCost : (OracleWorld + SufCma.SigningSpec RequestA AnswerA).Domain → �
   | .inl (.inr _) => 1
   | _ => 0
 
-/-- **The relation of the two states at a trace.**
+/-- The relation of the two states at a trace.
 
 The start of a step holds for the monitored state with the chain actions of the trace.
 The public parts of the two states are equal. -/
@@ -311,7 +313,7 @@ def RightRel (v : View) (table : GlobalChainValueIndex → Digest) (pk : PublicK
   left.1.1.bound = right.bound ∧ left.1.1.found = right.found ∧ left.1.2 = right.log ∧
   left.1.1.key.publicParam = r.key.publicParam ∧ left.1.1.key.seed = r.key.seed
 
-/-- **The finish relation** on the values that the right-hand program returns.
+/-- The finish relation on the values that the right-hand program returns.
 
 `n` is its monitored state after the check, and `probes` are its final probes. -/
 def FinishMatches (r : Outcome) (v : View) (w : StableRight)
@@ -337,7 +339,7 @@ noncomputable def rightMonitored (y : (GlobalChainValueIndex → Digest) ×
   ⟨y.2.1.2.2.causal, y.2.2.chainActions.take
     (y.2.2.chainActions.length - (rightResultProbes y.2.1.1 y.2.1.2).length)⟩
 
-/-! ## Bad variants -/
+/-! ## The replies to `opening` and `find` -/
 
 /-- The right-hand reply to `opening` and to `find` is the reply of the contract.
 

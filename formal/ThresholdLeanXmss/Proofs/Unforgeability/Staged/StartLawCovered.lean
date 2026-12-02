@@ -36,7 +36,7 @@ theorem run_randomOracle_of_resolves {α : Type} {c : QueryCache HashSpec}
       rw [QueryImpl.withCaching_run_some _ hanswer, pure_bind]
       exact ih
 
-/-- **The replay of a computation in the final cache of a run that covers it** has the law of a
+/-- The replay of a computation in the final cache of a run that covers it has the law of a
 run of the computation alone. -/
 theorem evalDist_replayRun_of_covered {α β : Type} (W : OracleComp HashSpec β)
     (M : OracleComp HashSpec α)
