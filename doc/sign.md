@@ -221,7 +221,7 @@ The formal claim `ThresholdLeanXmssStronglyUnforgeable` is in the random-permuta
 | part    | content                                                                                                                                                                  |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | budgets | $q$ own permutation calls, forward and inverse, and $r \le 2^{64}$ requests to the operators, refusals and repeats included                                              |
-| bound   | $(q + 2^{15} + 384 + r + \lceil N/4 \rceil + 2) / 2^{127}$, for $n \le 32$ and $N = \binom{n}{t-1} + n^2$                                                                |
+| bound   | $(q + 2^{10} + r + \lceil N/4 \rceil + 2) / 2^{127}$, for $n \le 32$ and $N = \binom{n}{t-1} + n^2$                                                                      |
 | win     | a forgery that verifies and is fresh                                                                                                                                     |
 | fresh   | fewer than $t$ operators, corrupt or with a released part, can give chain parts for its message at its key, or it differs from the canonical honest signature at its key |
 

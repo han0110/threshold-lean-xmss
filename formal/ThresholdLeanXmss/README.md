@@ -106,15 +106,22 @@ Each budget holds on every path of the adversary, for every public output and ev
 Then the adversary wins with probability at most
 
 ```text
-(q + 2^15 + 384 + r + ceil(N / 4) + 2) / 2^127
+(q + 2^10 + r + ceil(N / 4) + 2) / 2^127
 ```
 
 The calls of the dealer, of the operators and of the final verification are not in `q`.
-The terms after `q` are the slack `securitySlack`, for the top keys, the verification, each operator request, the hidden keys and the sponge.
+The terms after `q` are the slack `securitySlack`.
+Each unit of it is one guess of a hidden value that costs the adversary no own call.
+
+| Term | Pays for |
+| --- | --- |
+| `2^10` | The hash calls of the final verification and the values of the forgery, as in the bound of one signer. The proof needs 318. |
+| `r` | One hash call of the reduction for each operator request |
+| `ceil(N / 4) + 1` | A hash call of the adversary that hits a hidden key, and two equal hidden keys |
+| `1` | The step from the random-oracle model to the random-permutation model |
+
 The slack pays the security loss from these calls, and it does not limit their number.
 For comparison, the corollary of EthLib for one signer has a rule of use, at most `2^32` signing requests and the bound `(q + 2^10) / 2^127`.
-Since `n = 2t - 1` is odd, `n <= 32` means `t <= 16`.
-The Rust function `Group::new` in `src/prawns.rs` asserts `1 <= t <= 16`.
 
 ### `ThresholdLeanXmss.signingCorrectness`
 

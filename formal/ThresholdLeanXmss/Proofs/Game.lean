@@ -186,11 +186,13 @@ open EthLib.Cryptography.Hash.Keccak (State keccak256With keccak256LanesWith)
 /-- The bound `C(n, t - 1) + n^2` on the hidden keys, the seeds of the terms and the pair keys. -/
 def hiddenKeys (C : Committee) : ℕ := C.n.choose (C.t - 1) + C.n ^ 2
 
-/-- The slack of the bound.
+/-- The slack of the bound, the guesses that cost the adversary no own hash call.
 
-It pays for the top keys, the verification, each request, the hidden keys and the sponge. -/
+`2^10` pays the final verification and the forgery, as for one signer. Each request costs one unit.
+
+The hidden keys cost `ceil(N / 4) + 1`, and the step to the random-permutation model costs one. -/
 def securitySlack (C : Committee) (maxRequests : ℕ) : ℕ :=
-  2 ^ 15 + 384 + maxRequests + (hiddenKeys C + 3) / 4 + 2
+  2 ^ 10 + maxRequests + (hiddenKeys C + 3) / 4 + 2
 
 /-- Threshold leanXMSS is strongly unforgeable with adaptive corruption, at `bits` bits.
 

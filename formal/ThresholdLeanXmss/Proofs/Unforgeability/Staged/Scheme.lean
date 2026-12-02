@@ -292,10 +292,10 @@ def StronglyUnforgeableA (slack bits : ℕ) : Prop :=
   SufCma.StronglyUnforgeable schemeA (SufCma.randomOracleModel XmssSecurity.HashSpec) maxRequestsA
     slack bits
 
-/-- The slack target, `2^15 + 384`.
+/-- The slack of the staged signer, `2^10`, as in the bound of leanXMSS with one signer.
 
-A threshold signer then has the slack of its own claim. -/
-def slackTarget : ℕ := 2 ^ 15 + 384
+The proof needs 318, for the verification calls, the probes of the forgery and one seed guess. -/
+def slackTarget : ℕ := 2 ^ 10
 
 /-- The target with the joint bound `(2q + 2 slack) / 2^128`, at 127 bits. -/
 def TargetJoint : Prop := StronglyUnforgeableA slackTarget 127
