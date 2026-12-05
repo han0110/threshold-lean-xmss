@@ -31,17 +31,17 @@ variable [SampleableType E]
 
 /-- **The security of tree generation** compares the real ceremonies with the dealer of each tree.
 
-Take a coalition `D` of at most `t - 1` operators, fixed before the seed generation for the life
-of the keys. An adversary `A` plays `D` on the network. It starts at most `ceremonies`
-ceremonies, each for any tree and in a new session, so an attempt is one more ceremony. It also
-asks an oracle `X`, which reads the seeds and the pair keys only by key calls, for each other use of
-the keys. Then it gives a guess. In the real game each ceremony is the real tree generation. In the
-ideal game the dealer draws a fresh seed for each term that `D` lacks and a fresh pair key for each
-pair of two honest operators. Each ceremony then gives the simulator only the tree of the dealer,
-and each honest operator that keeps an output keeps that tree. Both games run the real seed
-generation and each vote. The two games accept with probabilities that differ by at most
+Take a coalition `D` of at most `t - 1` of the `n = 2t - 1` operators, fixed before the seed
+generation for the life of the keys. An adversary `A` plays `D` on the network. It starts at most
+`ceremonies` ceremonies, each for any tree and in a new session, so an attempt is one more ceremony.
+It also asks an oracle `X`, which reads the seeds and the pair keys only by key calls, for each
+other use of the keys. Then it gives a guess. In the real game each ceremony is the real tree
+generation. In the ideal game the dealer draws a fresh seed for each term that `D` lacks and a fresh
+pair key for each pair of two honest operators. Each ceremony then gives the simulator only the tree
+of the dealer, and each honest operator that keeps an output keeps that tree. Both games run the
+real seed generation and each vote. The two games accept with probabilities that differ by at most
 
-`ceremonyIdealError q + keyHitError q + idealKeyHitError q + adv_AES(real) + adv_AES(ideal)`
+`ceremonyIdealError q + keyHitError q + idealKeyHitError q + streamAdv(real) + streamAdv(ideal)`
 
 * The property is the ideal process with unanimous abort and no fairness of Goldwasser and Lindell,
   Definitions 3 and 7, with the simulator of Goyal and Song, Theorem 2, in game form. The oracle
@@ -50,18 +50,21 @@ generation and each vote. The two games accept with probabilities that differ by
   inputs and on the commitments of the top keys (`baseCache Th`), and it is lazy on each other
   input. The rounds are synchronous, the adversary is rushing and reads only the messages to `D`,
   and each vote is on an assumed broadcast channel.
-* `A` pays for its own hash calls and for the hash calls of the answers of `X`, at most `q` on
-  every path (`CeremonyHashBounded`). The hash calls of the honest operators are free.
+* `CeremonyHashBounded` takes one bound for the start, for each round, for `main` and for each
+  answer of `X`, over every path and every input. Their worst-case sum is at most `q`. The hash
+  calls of the honest operators are free.
 * `ceremonyIdealError` is the fixed error of the emulation of the runs and of the seeds, and of a
-  wrong output or a split after a vote. It is linear in `ceremonies`. `keyHitError` and
-  `idealKeyHitError` are the hash terms of the hidden keys in the two games. The two AES terms are
-  the PRF advantages of AES-128 of `prgReduction` on each game, with no number.
-* The circuits compute the rows of the tree with `Th` (`RowCircuitsCompute`), because the ideal
-  game gives the tree of `Th`. Each circuit has an output and at most `2^32` layers and gates
-  (`RowCircuitsBounded`), so each program is well formed and its round labels fit one session.
+  wrong output or a split after a vote. Its copy-hash term `ceremonyCopyError` is quadratic in the
+  charged hash calls. `keyHitError` and `idealKeyHitError` are the hash terms of the hidden keys.
+  Each stream advantage is the PRF advantage of `prgReduction` on its game against
+  `hiddenStreams aes`, with one key for each stream. No theorem bounds it.
+* The circuits compute the rows of the tree with `Th` (`RowCircuitsCompute`), because the dealer
+  builds its tree on the same oracle, which is `Th` on the MPC inputs. Each circuit has an output,
+  at most `2^32` layers, and at most `2^32` gates and outputs together (`RowCircuitsBounded`), so
+  each program is well formed and its round labels fit one session.
   These two are duties of the caller who chooses the circuits.
-* At most 32 operators is the range of the step of the proof on the byte oracle. With batch size
-  `0` a ceremony has no batch and opens no tree. -/
+* At most 32 operators is the range of the step of the proof on the byte oracle. A positive batch
+  size makes the batches cover each row before the public step computes the root. -/
 def DkgTreeSecurity : Prop :=
   RowCircuitsCompute circuits (fixedHash C Th) → RowCircuitsBounded circuits →
     C.n ≤ 32 → 0 < settings.batchSize →

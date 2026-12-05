@@ -106,8 +106,8 @@ variable (C) (ceremonies : ℕ)
 ceremony limit. -/
 def dkgOverhead : ℕ := 2 ^ LAYER_HEIGHT + ceremonies * genReductionCalls C
 
-/-- **The request overhead** counts one corruption per coalition operator and one request per
-bottom tree. -/
+/-- **The request overhead** allows `t - 1` corruptions, the most for a coalition, and one request
+per bottom tree. -/
 def dkgRequestOverhead : ℕ := (C.t - 1) + 2 ^ LAYER_HEIGHT
 
 end Cost

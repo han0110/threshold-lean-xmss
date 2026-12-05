@@ -8,10 +8,8 @@ public import ThresholdLeanXmssDkg.Proofs.SeedGeneration.Coupling.ProgrammedForg
 
 /-!
 # The programmed seed phase is the real seed phase
-
-The programmed seed phase under the lazy byte oracle, with a rest on the world of its tables, has
-the law of the real seed phase on the hidden hash in the stream world
-(`coupleProgrammed_seedPhaseProgrammed_world`).
+Under the lazy byte oracle, the programmed seed phase and its continuation have the same law
+as the real seed phase on the hidden hash in the stream world.
 -/
 
 @[expose] public section

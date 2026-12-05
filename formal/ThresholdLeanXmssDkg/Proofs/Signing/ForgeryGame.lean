@@ -258,10 +258,11 @@ def forgerSetupTop (A : NetAdversary (StreamWorld HashSpec C) C E) (pub : TopPub
   let held := committed ok keys
   pure (data, gameSeeds D held, held, ceremonySeedState D state keys ok ())
 
-/-- The forger with top sessions for the static coalition `D` in world `w` (Gurkan and others,
-Lemmas 3 to 5, with the simulator of Goyal and Song, Theorem 2, for each ceremony). It asks `tree b` for each
-bottom tree, runs the emulated setup on the public top data, and runs the forger of the adversary
-with the simulated ceremonies, the operators of the dealer and the operators of the top sessions. -/
+/-- The forger with top sessions for the static coalition `D` in world `w` (the reduction of Gurkan
+and others, Lemma 4, with the simulator of Goyal and Song, Theorem 2, for each ceremony). It asks
+`tree b` for each bottom tree, runs the emulated setup on the public top data, and runs the forger
+of the adversary with the simulated ceremonies, the operators of the dealer and the operators of the
+top sessions. -/
 def dkgReductionTopIn (A : DkgForger HashSpec C E) : TopForger HashSpec C where
   main pub := (do
     let bottom ← liftTable (treePhase (C := C))
@@ -334,7 +335,7 @@ variable [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E]
 variable (aes : Aes) (Th : HashInput → HashOutput) (K : Constants C E) (circuits : RowCircuits)
   (settings : Settings) (ceremonies : ℕ)
 
-/-- The AES stream advantage of the real ceremony game. -/
+/-- The stream advantage of the real ceremony game. -/
 def streamTerms (D : Coalition C) (A : DkgForger HashSpec C E) : ℝ :=
   streamAdvantage aes (romHash C aes) (baseCache Th) D
     (fun h => ceremonyGame h K circuits settings D ceremonies

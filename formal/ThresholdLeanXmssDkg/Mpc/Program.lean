@@ -5,12 +5,8 @@ public import ThresholdLeanXmssDkg.Mpc.Coalition
 
 /-!
 # The instruction set, the symbolic state and the executor
-
-A program of the MPC is a list of instructions.
-
-The executor runs a program at one operator, in a real run or in an emulated run.
-
-The symbolic state of a prefix comes from the list alone, and it defines the well-formed programs.
+The executor runs a list of instructions at one operator in a real or emulated run.
+The symbolic state of each prefix determines whether the program is well formed.
 -/
 
 @[expose] public section

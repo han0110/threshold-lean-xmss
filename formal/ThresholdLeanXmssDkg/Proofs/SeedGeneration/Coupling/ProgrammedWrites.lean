@@ -4,10 +4,7 @@ public import ThresholdLeanXmssDkg.Proofs.SeedGeneration.Coupling.ProgrammedSpli
 
 /-!
 # The writes of `programKeys` are lazy draws
-
-On the world of the tables, `programKeys` with the programmed dealer is a write of the parameter,
-writes of the seeds of the terms at distinct terms, and writes of the pair keys at distinct pairs
-(`coupleProgrammed_tableWorld_programKeys`).
+In the table world, `programKeys` writes the parameter, one seed per term and one key per pair.
 -/
 
 @[expose] public section

@@ -10,7 +10,7 @@ public import ThresholdLeanXmssDkg.Proofs.ReductionBudget.Reduction
 # Proofs: the security preservation of the DKG
 
 A forger against the system with the DKG gives the forger `dkgReduction` against the trusted
-dealer, with the fixed loss, the AES term and the binding term.
+dealer, with the fixed error, the stream advantage and the binding term.
 
 The proof joins the seed coupling, the emulation of the top sessions and the two cost clauses.
 -/
@@ -33,8 +33,9 @@ attribute [local irreducible] LAYER_HEIGHT MAX_RANDOMIZER_TRIALS sampleSeeds sam
 
 variable {C : Committee} {E : Type}
 
-/-- The DKG preserves the security of threshold leanXMSS for a static coalition of at most `t - 1`
-of 2 to 32 operators, on the byte oracle with the table of the fixed function `Th`.
+/-- The win of a DKG forger is at most the win of `dkgReduction` against the trusted dealer plus
+the other terms of `DkgSecurityPreservation`, for a static coalition of at most `t - 1` of
+`n = 2t - 1` operators with `2 ≤ n ≤ 32`, on the byte oracle with the table of the fixed `Th`.
 
 The hypothesis of two operators carries the hash clause of `dkgReductionTop`.
 

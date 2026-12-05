@@ -7,7 +7,7 @@ public import ThresholdLeanXmssDkg.Proofs.Mpc.ByteOracle.Hop
 # The correctness claim of tree generation
 
 Against a static coalition, each honest output of a ceremony is the tree of the dealer, and the
-votes do not split, except with a fixed error.
+votes do not split, except with the probability bound of `DkgCorrectness`.
 -/
 
 @[expose] public section
@@ -32,14 +32,15 @@ variable [SampleableType E]
 /-- **The correctness of tree generation** against a static coalition.
 
 Take a coalition `D`, an oracle `X` and an adversary `A` as in `DkgTreeSecurity`, with at most
-`ceremonies` ceremonies and at most `q` counted hash calls. The game `ceremonyTreeGame` runs the
-real seed generation and the real ceremonies. It flags three events. The seeds of the honest
-operators are not consistent after the seed generation. An honest operator keeps an output of a
-ceremony that is not the tree of the dealer on those seeds and on the public parameter. One honest
+`ceremonies` ceremonies and the budget `q` of `CeremonyHashBounded`. The game `ceremonyTreeGame`
+runs the real seed generation and the real ceremonies. It flags three events. The seeds of the honest
+operators are not consistent after the seed generation. Before the vote of a ceremony, an honest
+operator has an output that is not the tree of the dealer on those seeds and on the public
+parameter. One honest
 operator keeps an output after a vote and another keeps none. The game flags with probability at
 most
 
-`ceremonyCorrectnessError q + keyHitError q + adv_AES(ceremonyTreeGame)`
+`ceremonyCorrectnessError q + keyHitError q + streamAdv(ceremonyTreeGame)`
 
 * The property is the correctness of the ideal process with unanimous abort of Goldwasser and
   Lindell, Definitions 3 and 7. There each honest operator outputs the value of the dealer, or all
@@ -48,8 +49,8 @@ most
   reasons.
 * `ceremonyCorrectnessError` pays for inconsistent seeds, for a wrong tuple or a split view that
   passes a check (one time for each check, so linear in `ceremonies`), and for a collision of the
-  copy hashes. `keyHitError` is the hash term of the hidden keys. The AES term is the PRF advantage
-  of AES-128 of `prgReduction` on the game, with no number. -/
+  copy hashes, which is quadratic in the charged hash calls. `keyHitError` is the hash term of the
+  hidden keys. The stream advantage is the one of `DkgTreeSecurity` on this game. -/
 def DkgCorrectness : Prop :=
   RowCircuitsCompute circuits (fixedHash C Th) → RowCircuitsBounded circuits →
     C.n ≤ 32 → 0 < settings.batchSize →

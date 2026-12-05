@@ -5,10 +5,8 @@ public import ThresholdLeanXmssDkg.Proofs.Mpc.CopyQueries.CopyManySeed
 
 /-!
 # The copy hash in the game with the read
-
-A bound on the calls of the copy hash in the seed generation and in the rest of the game with the
-read gives `HybridCopyBound` by the birthday bound from the table of the fixed function
-(`hybridCopyBound_of_count`).
+The birthday bound gives `HybridCopyBound` from the copy-hash counts of seed generation and
+the rest of the game with the read.
 -/
 
 @[expose] public section
