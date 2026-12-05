@@ -26,9 +26,6 @@ attribute [local instance] Classical.propDecidable
 attribute [local irreducible] LAYER_HEIGHT MAX_RANDOMIZER_TRIALS
 
 variable {C : Committee} {E : Type} (aes : Aes) (D : Coalition C)
-private abbrev SeedQueries.H := (byteWorld (C := C) aes).emulatedHash D
-
-open SeedQueries (H)
 
 /-- Lifting the real network adversary preserves its budget for byte queries. -/
 private theorem network_cost {α : Type} (oa : OracleComp (unifSpec + HashSpec) α) {n : ℕ}
@@ -57,7 +54,7 @@ private theorem emulationCost (param : PublicParam) (keys : C.Party → Option (
   have hround := fun state sent => network_cost (C := C) _ (hr state sent)
   have hseed (i : C.Party) (parts : Parts C) :
       cost (partyCharge (E := E) (honestCharge HashSpec C fwd))
-        (seedGenWith (H aes D) i parts : PartyM _ C E RealSpec _).run ≤ 0 := by
+        (seedGenWith ((byteWorld (C := C) aes).emulatedHash D) i parts : PartyM _ C E RealSpec _).run ≤ 0 := by
     dsimp only [fwd]
     rw [honestCharge_eq_indicator]
     exact seedGenWith_cost (hashCost aes D) i parts

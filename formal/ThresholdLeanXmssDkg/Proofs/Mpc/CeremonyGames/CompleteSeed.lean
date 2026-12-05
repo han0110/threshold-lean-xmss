@@ -61,10 +61,10 @@ private theorem commit_unique (phase : Phase) (i j : C.Party) (reveal : List See
 when no message aborts and each echo matches. -/
 def LiveEcho (i : C.Party) (k : Seed × (C.Term → Seed) × (C.Party → Seed)) (shared : List Seed)
     (step : Step (StreamWorld HashSpec C) C E RealSpec (Tsig.Keys C)) : Prop :=
-  ∃ resume, step = .wait (fun j => if j = i then none else some (.hashes (echoOf k shared j)))
+  ∃ resume, step = .wait (fun j => if j = i then none else some (.hashes (echoOf .seedGen k shared j)))
       resume ∧
     ∀ inbox next, next ∈ simulateQ (cacheAnswer c) (advance (resume inbox)) → ¬ Aborts inbox →
-      (∀ j, j ≠ i → Msg.hashesOf (inbox j) = echoOf k shared j) → next = .done (some (keysOf k))
+      (∀ j, j ≠ i → Msg.hashesOf (inbox j) = echoOf .seedGen k shared j) → next = .done (some (keysOf k))
 
 /-- The step of operator `i` before the reveal round, after the commit inbox `committed`. It sends
 its reveals, and it derives its keys when no message aborts and each reveal opens its commitment. -/
@@ -302,7 +302,7 @@ private theorem term_agree {x j : C.Party} {T : C.Term} (hx : x ∈ C.holders T)
 
 include der rev in
 /-- With honest reveals, the echo of each operator to each other operator matches its own echo. -/
-private theorem echo_agree (x j : C.Party) : echoOf (k j) (shared j) x = echoOf (k x) (shared x) j := by
+private theorem echo_agree (x j : C.Party) : echoOf .seedGen (k j) (shared j) x = echoOf .seedGen (k x) (shared x) j := by
   have list : (sharedTerms j x).map (k j).2.1 = (sharedTerms x j).map (k x).2.1 := by
     rw [sharedTerms_comm j x]
     refine List.map_congr_left fun T hT => ?_
@@ -312,7 +312,7 @@ private theorem echo_agree (x j : C.Party) : echoOf (k j) (shared j) x = echoOf 
   obtain ⟨v', hv', ev'⟩ := shared_cached aes D c (k x) (shared x) (der x).2 j
   rw [list, hv'] at hv
   obtain rfl := Option.some.inj hv
-  simp only [echoOf, parameter_agree aes D c own inbox k shared der rev j x, ← ev, ev']
+  simp only [echoOf, ↓reduceIte, parameter_agree aes D c own inbox k shared der rev j x, ← ev, ev']
 
 include der rev in
 /-- With honest reveals, the keys `keysOf (k x)` of all operators agree. -/
@@ -541,10 +541,10 @@ section Ceremony
 variable [Field E] [Algebra Bit E] (aes : Aes) (Th : HashInput → HashOutput) (K : Constants C E)
   (F : MpcFamily C) (mode : ReshareMode)
 
-/-- `mpcCompletenessHidden` with the second conjunct as its one premise. -/
+/-- `MpcCompletenessHidden` with the second conjunct as its one premise. -/
 theorem mpcCompletenessHidden_of_near [Fintype E] (sep : F.Separated)
     (near : HiddenSessionNearDealer aes Th K F mode) :
-    mpcCompletenessHidden aes Th K F mode :=
+    MpcCompletenessHidden aes Th K F mode :=
   mpcCompletenessHidden_of (sep := sep) aes Th K F mode (honestSeedPhase aes) near
 
 end Ceremony

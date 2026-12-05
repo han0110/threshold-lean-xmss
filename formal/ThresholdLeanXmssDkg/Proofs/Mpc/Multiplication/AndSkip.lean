@@ -1,6 +1,7 @@
 module
 
 public import ThresholdLeanXmssDkg.Proofs.Mpc.Multiplication.AndRound
+public import ThresholdLeanXmssDkg.Proofs.Mpc.TreeFacts
 
 /-!
 # Multiplication beyond the circuit depth
@@ -36,16 +37,6 @@ private theorem foldl_max_mono {α : Type} (f g : α → ℕ) (hfg : ∀ x, f x 
       simp only [List.map_cons, List.foldl_cons]
       exact foldl_max_mono f g hfg l _ _ (max_le_max h (hfg x))
 
-private theorem le_foldl_max : ∀ (l : List ℕ) (a : ℕ), a ≤ l.foldl max a ∧ ∀ x ∈ l, x ≤ l.foldl max a
-  | [], a => ⟨le_rfl, by simp⟩
-  | x :: l, a => by
-      obtain ⟨h1, h2⟩ := le_foldl_max l (max a x)
-      refine ⟨(le_max_left a x).trans h1, ?_⟩
-      intro y hy
-      rcases List.mem_cons.1 hy with rfl | hy
-      · exact (le_max_right a y).trans h1
-      · exact h2 y hy
-
 omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- The depth of the selected circuits of a symbolic state is at most the depth of its menus. -/
 theorem depth_circuits_le (s : Sym) : depth s.circuits ≤ s.depth := by
@@ -59,7 +50,7 @@ theorem depth_circuits_le (s : Sym) : depth s.circuits ≤ s.depth := by
   | cons c l =>
     simp only [List.length_cons, Nat.add_sub_cancel, Nat.zero_le, min_eq_left,
       List.getElem?_cons_zero, Option.getD_some]
-    exact (le_foldl_max _ 0).2 _ (List.mem_map.2 ⟨c, List.mem_cons_self, rfl⟩)
+    exact mem_le_foldl_max (List.mem_map.2 ⟨c, List.mem_cons_self, rfl⟩)
 
 /-! ## The layer count of the clear evaluation -/
 

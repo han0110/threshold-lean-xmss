@@ -369,7 +369,7 @@ private theorem echoSuf_bound (own : C.Party → Parts C) (cv : C.Party → C.Pa
     all_goals first | exact absurd h id | exact hidCell_sharedKeysCell h
   rcases r with _ | ⟨ib, rev⟩
   · exact isQueryBoundP_pure _ _ _
-  refine ThresholdLeanXmss.Mpc.IsQueryBoundP.of_imp imp ?_
+  refine OracleComp.IsQueryBoundP.of_imp imp ?_
   have seq := isQueryBoundP_sequenceFin_le _ fun j =>
     revealResult_shared_bound aes D ⟨cv, t, fun _ => zeroSeed⟩ own ib rev j
   simp only [echoSuf]

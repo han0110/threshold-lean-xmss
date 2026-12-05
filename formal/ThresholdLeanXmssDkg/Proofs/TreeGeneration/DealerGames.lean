@@ -439,12 +439,12 @@ private theorem treeGenProgram_idealGamesAgree
   exact (congrArg ENNReal.toReal law_eq).symm
 
 omit [DecidableEq E] in
-/-- `dkgSecurityHidden` from `mpcSecurityHidden` at the family of the tree generation. -/
+/-- `DkgSecurityHidden` from `MpcSecurityHidden` at the family of the tree generation. -/
 theorem dkgSecurityHidden_of_mpcSecurityHidden
     (h : ∀ bounded : TreeGeneration.RowCircuitsBounded circuits,
-      mpcSecurityHidden (treeGenProgram C circuits settings.batchSize bounded) aes Th K settings.mode
+      MpcSecurityHidden (treeGenProgram C circuits settings.batchSize bounded) aes Th K settings.mode
         ceremonies) :
-    TreeGeneration.dkgSecurityHidden aes Th K circuits settings ceremonies := by
+    TreeGeneration.DkgSecurityHidden aes Th K circuits settings ceremonies := by
   intro computes bounded operators size D X A q budget
   have hb := (treeGenProgram_hashBounded circuits bounded settings A ceremonies q).1 budget
   have := h bounded (treeGenProgram_separated circuits settings.batchSize bounded)

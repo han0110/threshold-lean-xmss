@@ -7,7 +7,7 @@ public import ThresholdLeanXmssDkg.Proofs.Correctness.Statement
 # Proofs: the correctness of tree generation
 
 Each honest output of a ceremony is the tree of the dealer, and the votes do not split, except with
-the fixed error.
+the probability bound of `DkgCorrectness`.
 
 The proof applies the generic correctness theorem of the MPC programs to the tree generation.
 -/
@@ -31,8 +31,8 @@ variable [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] [SampleableType E
   (Th : HashInput → HashOutput) (K : Constants C E) (circuits : TreeGeneration.RowCircuits)
   (settings : Settings) (ceremonies : ℕ)
 
-/-- Against a static coalition of at most `t - 1` of at most 32 operators, the honest outputs are
-the trees of the dealer, except with the fixed error.
+/-- Against a static coalition of at most `t - 1` of at most 32 operators and a hash-bounded
+adversary, the honest outputs are the trees of the dealer, within the bound of `DkgCorrectness`.
 
 The model is the byte oracle with the table of the fixed function `Th`. -/
 theorem dkgCorrectness :
@@ -52,7 +52,7 @@ theorem dkgCorrectness :
               (fun h => mpcFaultGame (treeGenProgram C circuits settings.batchSize bounded) h K
                 settings.mode D ceremonies B.liftStreams) := by
     rintro Y rfl B hB
-    exact mpcCorrectnessByte_proof aes Th K (treeGenProgram C circuits settings.batchSize bounded)
+    exact mpcCorrectnessByte aes Th K (treeGenProgram C circuits settings.batchSize bounded)
       settings.mode ceremonies (treeGenProgram_keyedCellsFree circuits settings.batchSize bounded)
       (treeGenProgram_separated circuits settings.batchSize bounded) operators D
       (X.toMpc (circuits := circuits) (size := settings.batchSize) (bounded := bounded)) B q hB

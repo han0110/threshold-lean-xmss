@@ -63,7 +63,7 @@ theorem rowRead_noLogged (hn : C.n ≤ 32) (hu : TopPlaceholders D w u) (publicP
       exact (isQueryBoundP_map_iff _ _ _).2 ((isQueryBoundP_query_iff _ _ _).2 fun hb =>
         (keyCell_not_mem_topDset D w hn (prfCell_open (enc := enc) hu T hT (.chain layer e i ⟨0, by decide⟩)).2 _ hb).elim)
   · have h := freeCalls_restrict D w enc _ (rowSteps_freeByte D u w publicParam layer e i f₀)
-    refine Mpc.IsQueryBoundP.of_imp (p := fun t => ¬ IsFreeCall (topDset D w) t) (fun t ht => ?_) (by convert h)
+    refine OracleComp.IsQueryBoundP.of_imp (p' := fun t => ¬ IsFreeCall (topDset D w) t) (fun t ht => ?_) (by convert h)
     rcases t with (n | b) | x
     · exact (ht : False).elim
     · exact fun hfree => hfree ht

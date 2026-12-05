@@ -31,9 +31,6 @@ attribute [local irreducible] LAYER_HEIGHT MAX_RANDOMIZER_TRIALS
 variable {C : Committee} {E : Type} (aes : Aes) (D : Coalition C) [Field E] [Algebra Bit E]
   (K : Constants C E) (circuits : RowCircuits) (settings : Settings) (ceremonies : ℕ)
   (data : Dealt C) (seeds : C.Term → Seed) (keys : C.Party → Option (Tsig.Keys C))
-private abbrev RunQueries.H := (byteWorld (C := C) aes).emulatedHash D
-
-open RunQueries (H)
 /-- Stream-world queries of a ceremony that reach the byte oracle. -/
 abbrev RunQueries.Fwd := WorldCounted (hs := HashSpec) (C := C) (Forwarded C)
 
@@ -89,7 +86,7 @@ private theorem voteRoundBound (state : net.State)
 
 include hr in
 private theorem publicRequest (tree : Tree) (s : CeremonyState C net.State Unit) :
-    IsQueryBoundP ((ceremonyRequest publicRoles (H aes D) circuits settings D ceremonies
+    IsQueryBoundP ((ceremonyRequest publicRoles ((byteWorld (C := C) aes).emulatedHash D) circuits settings D ceremonies
       (program aes D K circuits settings data seeds keys) noBaseMonitor.tree net tree).run s) Fwd
       (if s.held.kept.length < ceremonies then
         (baseTreeFuel C circuits settings + 1) * step + ceremonyCalls C else 0) := by
@@ -103,7 +100,7 @@ private theorem publicRequest (tree : Tree) (s : CeremonyState C net.State Unit)
       (makeBound aes D K circuits settings data seeds keys _ _) fun ps hp => ?_).mono ?_
     · refine isQueryBoundP_bind (n := run) (m := vote) ?_ fun out _ => ?_
       · simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, run] using
-          executePhase_bound_steps (Forwarded C) D net step hr _ _ ps (fun _ => evalCalls C)
+          AnySpec.executePhase_bound_steps (WorldCounted (Forwarded C)) D net step hr _ _ ps (fun _ => evalCalls C)
             fun j _ => partiesBound aes D K circuits settings data seeds keys _ _ ps hp j
       · refine (isQueryBoundP_bind (p := Fwd) (n := 0) (m := vote) (isQueryBoundP_pure _ _ _)
           fun _ _ => ?_).mono (Nat.zero_add _).le
@@ -123,7 +120,7 @@ private theorem publicRequest (tree : Tree) (s : CeremonyState C net.State Unit)
 
 include hr in
 private theorem publicWith (tree : Tree) (s : CeremonyState C net.State Unit) :
-    IsQueryBoundP ((forgerCeremonyWith circuits settings D ceremonies publicRoles (H aes D)
+    IsQueryBoundP ((forgerCeremonyWith circuits settings D ceremonies publicRoles ((byteWorld (C := C) aes).emulatedHash D)
       (program aes D K circuits settings data seeds keys) data net tree).run s) Fwd
       (if s.held.kept.length < ceremonies then
         (baseTreeFuel C circuits settings + 1) * step + ceremonyCalls C else 0) := by

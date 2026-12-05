@@ -48,6 +48,19 @@ def liftStreams {α : Type} (oa : OracleComp (unifSpec + hs) α) : OracleComp
     | .inl n => query (spec := unifSpec + StreamWorld hs C) (.inl n)
     | .inr x => query (spec := unifSpec + StreamWorld hs C) (.inr (.inl x))) oa
 
+/-- Lifting a computation to the stream world preserves a query restriction whenever the
+coin and hash injections preserve it. -/
+theorem allQueries_liftStreams {α : Type} {P : (unifSpec + hs).Domain → Prop}
+    {Q : (unifSpec + StreamWorld hs C).Domain → Prop} {oa : OracleComp (unifSpec + hs) α}
+    (h : AllQueriesSatisfy oa P) (coin : ∀ n, P (.inl n) → Q (.inl n))
+    (hash : ∀ x, P (.inr x) → Q (.inr (.inl x))) :
+    AllQueriesSatisfy (liftStreams oa) Q := by
+  unfold liftStreams
+  refine h.simulateQ fun t ht => ?_
+  cases t with
+  | inl n => exact (allQueriesSatisfy_query_iff _ _).2 (coin n ht)
+  | inr x => exact (allQueriesSatisfy_query_iff _ _).2 (hash x ht)
+
 /-- The hash calls of the honest operators with each stream under a hidden key from the stream
 oracle (CDI05). -/
 def hiddenHash (real : Hash C (OracleComp (unifSpec + hs))) (D : Coalition C) :

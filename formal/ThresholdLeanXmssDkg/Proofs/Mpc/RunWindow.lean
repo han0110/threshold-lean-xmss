@@ -92,6 +92,27 @@ end Reach
 
 /-! ## The calls of a program of an operator -/
 
+/-- A simulation of a computation whose calls have `Pout` makes only calls with `Pl`, when each
+answer to a call with `Pout` does, from each state. -/
+theorem reach_simulateQ_run {κ σ α : Type} {spec' : OracleSpec κ}
+    {ι : Type} {hs : OracleSpec ι} {Pl : (unifSpec + hs).Domain → Prop} (Pout : κ → Prop)
+    (impl : QueryImpl spec' (StateT σ (OracleComp (unifSpec + hs))))
+    (himpl : ∀ t, Pout t → ∀ s, Reach Pl (fun _ => True) ((impl t).run s)) :
+    ∀ (oa : OracleComp spec' α), Reach Pout (fun _ => True) oa →
+      ∀ s, Reach Pl (fun _ => True) ((simulateQ impl oa).run s) := by
+  intro oa
+  induction oa using OracleComp.inductionOn with
+  | pure a =>
+    intro _ s
+    simp only [simulateQ_pure, StateT.run_pure]
+    exact reach_pure trivial
+  | query_bind t k ih =>
+    intro h s
+    obtain ⟨ht, hk⟩ : Pout t ∧ ∀ u, Reach Pout (fun _ => True) (k u) := h
+    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query,
+      id_map, StateT.run_bind]
+    exact reach_bind _ _ (himpl t ht s) fun p _ => ih p.1 (hk p.1) p.2
+
 /-- A call of a program of an operator is a local call with `Pl`, or a round, or a call. -/
 def PartyQuery (C : Committee) (E : Type) (Pl : (unifSpec + hs).Domain → Prop)
     (t : (PartySpec hs C E RealSpec).Domain) : Prop :=
@@ -198,6 +219,49 @@ theorem reach_zeroRound {α ρ : Type} {Q : Option α → Prop} (l : OracleComp 
     Reach (PartyQuery C E Pl) Q (zeroRound (C := C) (E := E) l g).run := by
   unfold zeroRound
   exact reach_localStep_bind l _ hl fun r _ => reach_pure (hg r)
+
+/-- Each call of a program of an operator, after each answer, is a local call with `Pl`, or a
+round. -/
+def POk (Pl : (unifSpec + hs).Domain → Prop) {α : Type} (y : PartyM hs C E RealSpec α) : Prop :=
+  Reach (PartyQuery C E Pl) (fun _ => True) y.run
+
+/-- Returning a value makes no disallowed operator query. -/
+theorem pOk_pure {α : Type} (v : α) :
+    POk (E := E) Pl (pure v : PartyM hs C E RealSpec α) := reach_pure trivial
+
+/-- A conditional abort makes no disallowed local query. -/
+theorem pOk_require (c : Prop) :
+    POk (E := E) Pl (require c : PartyM hs C E RealSpec Unit) := by
+  unfold require
+  split_ifs
+  · exact reach_pure trivial
+  · exact reach_pure trivial
+
+/-- Sequencing operator programs preserves their common local query restriction. -/
+theorem POk.bind {α β : Type} {x : PartyM hs C E RealSpec α}
+    {f : α → PartyM hs C E RealSpec β} (hx : POk Pl x)
+    (hf : ∀ a, POk Pl (f a)) : POk Pl (x >>= f) :=
+  reach_optionT_bind (Q := fun _ => True) _ _
+    (reach_mono (fun _ h => h) (fun _ _ _ _ => trivial) _ hx) trivial fun a _ => hf a
+
+/-- Exchanging messages preserves the local query restriction of the continuation. -/
+theorem pOk_exchange_bind {α : Type} (outbox : Mail C E)
+    {f : Mail C E → PartyM hs C E RealSpec α} (hf : ∀ inbox, POk Pl (f inbox)) :
+    POk Pl (exchange outbox >>= f) :=
+  reach_exchange_bind _ _ trivial hf
+
+/-- A network exchange makes no disallowed local query. -/
+theorem pOk_exchange (outbox : Mail C E) :
+    POk Pl (exchange outbox : PartyM hs C E RealSpec (Mail C E)) := by
+  rw [← bind_pure (exchange outbox)]
+  exact pOk_exchange_bind _ fun _ => pOk_pure _
+
+/-- A local operator step inherits the query restriction of its computation. -/
+theorem pOk_localStep {α : Type} {l : OracleComp (unifSpec + hs) α}
+    (h : Reach Pl (fun _ => True) l) :
+    POk Pl (localStep l : PartyM hs C E RealSpec α) := by
+  rw [← bind_pure (localStep l)]
+  exact reach_localStep_bind l _ h fun _ _ => reach_pure trivial
 
 end Party
 
@@ -326,10 +390,6 @@ theorem Run.window_of_prefix (R : Run C P) (proper : R.Proper) {q : Program P}
 
 /-! ## The round labels of `check` -/
 
-/-- A program of an operator with no stream call. -/
-private def NoStream {α : Type} (y : PartyM (StreamWorld hs C) C E RealSpec α) : Prop :=
-  Reach (PartyQuery C E (StreamIn hs fun _ => False)) (fun _ => True) y.run
-
 /-- A step on the run state that calls the stream oracle only at the next `c` round labels, on each
 answer, and that moves the label by `c` and keeps the tag. -/
 private def LabelsS {α : Type} (c : ℕ) (m : RunM (StreamWorld hs C) C E RealSpec α) : Prop :=
@@ -338,32 +398,6 @@ private def LabelsS {α : Type} (c : ℕ) (m : RunM (StreamWorld hs C) C E RealS
       (fun o => ∀ p, o = some p → p.2.label = st.label + c ∧ p.2.tag = st.tag) (m.run st).run
 
 section Labels
-
-private theorem noStream_pure {α : Type} (v : α) :
-    NoStream (pure v : PartyM (StreamWorld hs C) C E RealSpec α) := reach_pure trivial
-
-private theorem noStream_require (c : Prop) :
-    NoStream (require c : PartyM (StreamWorld hs C) C E RealSpec Unit) := by
-  unfold require
-  split_ifs
-  · exact reach_pure trivial
-  · exact reach_pure trivial
-
-private theorem NoStream.bind {α β : Type} {x : PartyM (StreamWorld hs C) C E RealSpec α}
-    {f : α → PartyM (StreamWorld hs C) C E RealSpec β} (hx : NoStream x)
-    (hf : ∀ a, NoStream (f a)) : NoStream (x >>= f) :=
-  reach_optionT_bind (Q := fun _ => True) _ _
-    (reach_mono (fun _ h => h) (fun _ _ _ _ => trivial) _ hx) trivial fun a _ => hf a
-
-private theorem noStream_exchange_bind {α : Type} (outbox : Mail C E)
-    {f : Mail C E → PartyM (StreamWorld hs C) C E RealSpec α} (hf : ∀ inbox, NoStream (f inbox)) :
-    NoStream (exchange outbox >>= f) :=
-  reach_exchange_bind _ _ trivial hf
-
-private theorem noStream_exchange (outbox : Mail C E) :
-    NoStream (exchange outbox : PartyM (StreamWorld hs C) C E RealSpec (Mail C E)) := by
-  rw [← bind_pure (exchange outbox)]
-  exact noStream_exchange_bind _ fun _ => noStream_pure _
 
 private theorem LabelsS.seq {α β : Type} {a b : ℕ} {x : RunM (StreamWorld hs C) C E RealSpec α}
     {k : α → RunM (StreamWorld hs C) C E RealSpec β} (hx : LabelsS a x)
@@ -404,7 +438,7 @@ private theorem labelsS_modify (f : RunState C → RunState C)
     cases e
     exact hf st
 
-private theorem labelsS_lift {α : Type} {y : PartyM (StreamWorld hs C) C E RealSpec α} (hy : NoStream y) :
+private theorem labelsS_lift {α : Type} {y : PartyM (StreamWorld hs C) C E RealSpec α} (hy : POk (StreamIn hs fun _ => False) y) :
     LabelsS 0 (StateT.lift y : RunM (StreamWorld hs C) C E RealSpec α) := fun st => by
   rw [StateT.run_lift]
   refine reach_optionT_bind (Q := fun _ => True) _ _ (reach_mono (fun t ht q e => streamIn_mono
@@ -468,10 +502,10 @@ private theorem reach_elementDraw (name : KeyName C) (key : Seed) (ρ idx count 
   reach_bind _ _ (reach_prgBits real D name key ρ idx _) fun _ _ => reach_pure trivial
 
 private theorem noStream_openSh (v : ℕ → E) (count : ℕ) :
-    NoStream (openSh (hs := StreamWorld hs C) (G := RealSpec) K ctx v count) := by
+    POk (StreamIn hs fun _ => False) (openSh (hs := StreamWorld hs C) (G := RealSpec) K ctx v count) := by
   unfold openSh
   dsimp only
-  exact noStream_exchange_bind _ fun _ => (noStream_require _).bind fun _ => noStream_pure _
+  exact pOk_exchange_bind _ fun _ => (pOk_require _).bind fun _ => pOk_pure _
 
 private theorem labelsS_coin (count : ℕ) :
     LabelsS 1 ((realCheckBuildingBlocks (G := RealSpec) (hiddenHash real D) K ctx).coin count) := by
@@ -489,7 +523,7 @@ private theorem labelsS_extendMult (products : List (Product C E)) :
     (Nat.add_zero 1)
   rcases r with ⟨r, Z⟩
   unfold reshare record
-  exact ((labelsS_lift (noStream_exchange _)).seq fun _ =>
+  exact ((labelsS_lift (pOk_exchange _)).seq fun _ =>
     (labelsS_modify _ (by intro; exact ⟨rfl, rfl⟩)).seq fun _ => labelsS_pure _).cast rfl
 
 private theorem labelsS_randElements (count : ℕ) :
@@ -506,9 +540,9 @@ private theorem labelsS_compareMult {d : ℕ} (r : Fin d → E) (products : List
     (show 0 + (1 + 0) = 1 from rfl)
   rcases r with ⟨r, Z⟩
   unfold reshareExtra record
-  exact ((((labelsS_lift (noStream_exchange _)).seq fun _ =>
+  exact ((((labelsS_lift (pOk_exchange _)).seq fun _ =>
     (labelsS_modify _ (by intro; exact ⟨rfl, rfl⟩)).seq fun _ => labelsS_pure _).seq fun _ =>
-      (labelsS_lift (noStream_require _)).seq fun _ => labelsS_pure _)).cast rfl
+      (labelsS_lift (pOk_require _)).seq fun _ => labelsS_pure _)).cast rfl
 
 private theorem labelsS_sliceReshare {d : ℕ} (r : Fin d → E) (j : ℕ) (products : List (Product C E)) :
     LabelsS 1 (if j = 0 then compareMult (hiddenHash real D) K ctx r products
@@ -530,7 +564,7 @@ private theorem labelsS_checkViews (tuples : List (Tuple C)) (h : (tuples.map (�
         (1 + (1 + (1 + (0 + (0 + 0)))))))) by simp only [List.length_range]; omega]
   apply (labelsS_coin real D K ctx _).seq
   intro τ
-  apply (labelsS_lift (noStream_require _)).seq
+  apply (labelsS_lift (pOk_require _)).seq
   intro _
   refine (labelsS_foldlM _ 2 (fun acc j => ?_) _ _).seq ?_
   · obtain ⟨xs, ys, D'⟩ := acc
@@ -543,9 +577,9 @@ private theorem labelsS_checkViews (tuples : List (Tuple C)) (h : (tuples.map (�
   exact (labelsS_randElements real D K ctx _).seq fun _ =>
     (labelsS_extendMult real D K ctx _).seq fun _ =>
       (labelsS_coin real D K ctx _).seq fun _ =>
-        (labelsS_lift (noStream_require _)).seq fun _ =>
+        (labelsS_lift (pOk_require _)).seq fun _ =>
           (labelsS_lift (noStream_openSh K ctx _ _)).seq fun _ =>
-            labelsS_lift (noStream_require _)
+            labelsS_lift (pOk_require _)
 
 end Labels
 

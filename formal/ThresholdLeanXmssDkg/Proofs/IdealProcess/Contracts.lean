@@ -1,6 +1,6 @@
 module
 
-public import ThresholdLeanXmssDkg.Proofs.IdealProcess.Steps
+public import ThresholdLeanXmssDkg.Proofs.IdealProcess.DealerComparison
 
 /-!
 # Signing requests on held dealer keys

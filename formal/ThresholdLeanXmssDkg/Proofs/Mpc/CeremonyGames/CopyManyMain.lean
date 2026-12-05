@@ -67,7 +67,7 @@ private theorem sessionRequest_count {E α : Type} (Pd : HashInput → Prop) (ae
       (hprogram _ _) fun parties hp => ?_).mono (by omega)
     refine (isQueryBoundP_bind (n := F.fuel mode * step + C.n * B) (m := step)
       ?_ fun out _ => ?_).mono (by rw [Nat.add_one_mul]; omega)
-    · simpa [sum_const_party] using executePhase_bound_steps Pd D net step hr _ _ parties
+    · simpa [sum_const_party] using AnySpec.executePhase_bound_steps (WorldCounted Pd) D net step hr _ _ parties
         (fun _ => B) (hparties _ _ parties hp)
     · refine (isQueryBoundP_bind (n := 0) (m := step) (hmonitor _ _ _) fun _ _ => ?_).mono
         (by omega)

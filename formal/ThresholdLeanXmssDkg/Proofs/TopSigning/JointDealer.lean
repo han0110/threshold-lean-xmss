@@ -1,6 +1,6 @@
 module
 
-public import ThresholdLeanXmssDkg.Proofs.TopSigning.Rounds.Round2
+public import ThresholdLeanXmssDkg.Proofs.TopSigning.Rounds.SearchReplay
 public import ThresholdLeanXmssDkg.Proofs.SeedGeneration.Coupling.RealUnread
 
 /-!

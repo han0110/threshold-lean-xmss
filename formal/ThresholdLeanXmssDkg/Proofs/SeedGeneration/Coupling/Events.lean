@@ -1,6 +1,6 @@
 module
 
-public import ThresholdLeanXmssDkg.Proofs.SeedGeneration.Coupling.Split
+public import ThresholdLeanXmssDkg.Proofs.SeedGeneration.Coupling.DealerAcceptance
 
 /-!
 # Failure events in emulated seed generation

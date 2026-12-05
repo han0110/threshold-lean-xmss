@@ -1,6 +1,6 @@
 module
 
-public import ThresholdLeanXmssDkg.Proofs.Mpc.CeremonyGames.Main
+public import ThresholdLeanXmssDkg.Proofs.Mpc.CeremonyGames.MainOracleRelation
 public import ThresholdLeanXmssDkg.Proofs.Mpc.Law
 
 /-!
@@ -204,14 +204,14 @@ private theorem mpcDeliveredIdeal_of_mpcDeliveredEmulation (law : HiddenPartiesL
   exact emulation operators D X A q budget
 
 omit [DecidableEq E] in
-/-- `mpcSecurityHidden` from the gap of the delivery, the delivered form of `mpcEmulationHidden` and
-`mpcCorrectnessHidden`. -/
-theorem mpcSecurityHidden.of_mpcDeliveredEmulation (law : HiddenPartiesLawEq aes Th K F mode)
+/-- `MpcSecurityHidden` from the gap of the delivery, the delivered form of `mpcEmulationHidden` and
+`MpcCorrectnessHidden`. -/
+theorem MpcSecurityHidden.of_mpcDeliveredEmulation (law : HiddenPartiesLawEq aes Th K F mode)
     (gap : MpcDeliveryGap aes Th K F mode sessions)
     (emulation : mpcDeliveredEmulation aes Th K F mode sessions)
-    (correct : mpcCorrectnessHidden F aes Th K mode sessions) :
-    mpcSecurityHidden F aes Th K mode sessions :=
-  mpcSecurityHidden.of_parts aes Th K F mode sessions gap
+    (correct : MpcCorrectnessHidden F aes Th K mode sessions) :
+    MpcSecurityHidden F aes Th K mode sessions :=
+  MpcSecurityHidden.of_parts aes Th K F mode sessions gap
     (mpcDeliveredIdeal_of_mpcDeliveredEmulation aes Th K F mode sessions law emulation)
     correct
 

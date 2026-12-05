@@ -6,8 +6,8 @@ public import ThresholdLeanXmssDkg.Proofs.Completeness.Statement
 /-!
 # Proofs: the completeness of tree generation
 
-With no corrupt operator, each operator gets its keys and the tree, close to the outputs of the
-dealer.
+With no corrupt operator, the outputs of one ceremony are within the bounds of `DkgCompleteness`
+of the outputs of the dealer.
 
 The proof applies the generic completeness theorem of the MPC programs to the tree generation.
 -/
@@ -30,15 +30,16 @@ attribute [local irreducible] LAYER_HEIGHT MAX_RANDOMIZER_TRIALS
 
 variable {C : Committee} {E : Type}
 
-/-- With no corrupt operator and at most 32 operators, one ceremony gives each operator its keys and
-the tree, and its outputs pass each test as the outputs of the dealer do, within the fixed error.
+/-- With no corrupt operator and at most 32 operators, the probability that one ceremony leaves an
+operator without its keys or the tree, and the gap of each test against the outputs of the dealer,
+are within the bounds of `DkgCompleteness`.
 
 The model is the byte oracle with the table of the fixed function `Th`. -/
 theorem dkgCompleteness [Fintype E] [Field E] [Algebra Bit E] (aes : Aes)
     (Th : HashInput → HashOutput) (K : Constants C E) (circuits : TreeGeneration.RowCircuits)
     (settings : Settings) : DkgCompleteness aes Th K circuits settings := by
   intro computes bounded operators size tree
-  have generic := mpcCompletenessByte_proof aes Th K _
+  have generic := mpcCompletenessByte aes Th K _
     (treeGenProgram_keyedCellsFree circuits settings.batchSize bounded).keyCellsFree settings.mode
     (treeGenProgram_separated circuits settings.batchSize bounded) operators tree
   have outputs : honestSessionOutputs (treeGenProgram C circuits settings.batchSize bounded) aes Th K

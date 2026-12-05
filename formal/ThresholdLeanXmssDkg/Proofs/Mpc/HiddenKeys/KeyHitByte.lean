@@ -1,6 +1,5 @@
 module
 
-import all VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import ThresholdLeanXmssDkg.Proofs.Mpc.HiddenKeys.KeyHitPlace
 public import ThresholdLeanXmssDkg.Proofs.Mpc.HiddenKeys.KeyHitNet
 
@@ -77,16 +76,7 @@ private theorem allQueries_liftStreams_avoidCells (v : KeyName C → Seed) {β :
     (oa : OracleComp (unifSpec + HashSpec) β)
     (h : AllQueriesSatisfy oa fun t => ∀ x, t = .inr x → ∀ m, x ≠ streamCell (C := C) (v m)) :
     AllQueriesSatisfy (Dkg.liftStreams (C := C) oa) (AvoidCells v) := by
-  induction oa using OracleComp.inductionOn with
-  | pure b => simp [Dkg.liftStreams]
-  | query_bind t k ih =>
-    rw [allQueriesSatisfy_query_bind_iff] at h
-    unfold Dkg.liftStreams at ih ⊢
-    rw [simulateQ_bind, simulateQ_query]
-    rcases t with n | x
-    · exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 trivial) fun u => ih u (h.2 u)
-    · exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 (h.1 x rfl)) fun u =>
-        ih u (h.2 u)
+  exact Dkg.allQueries_liftStreams h (fun _ _ => trivial) (fun x hx => hx x rfl)
 
 private theorem reach_liftStreams_avoidCells (v : KeyName C → Seed) {β : Type}
     (oa : OracleComp (unifSpec + HashSpec) β)
@@ -146,7 +136,7 @@ theorem allQueries_clearFrom_avoidCells (aes : Aes) (D : Coalition C) (v : KeyNa
             allQueriesSatisfy_pure _ _
     | «public» step =>
       refine allQueriesSatisfy_bind ?_ fun _ => allQueriesSatisfy_pure _ _
-      refine (publicImpl_allQueries aes D _ (hi cs.pub)).mono fun t ht => ?_
+      refine (publicImpl_allQueries aes D _ (hi.publicQueries cs.pub)).mono fun t ht => ?_
       rcases t with n | b | x
       · exact ht.elim
       · obtain ⟨x, hx, rfl⟩ := ht

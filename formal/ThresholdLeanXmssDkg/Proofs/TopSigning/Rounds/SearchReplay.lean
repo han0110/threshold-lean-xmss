@@ -200,7 +200,7 @@ private theorem prEvent_round2_dealerSearch_le (D : Coalition C) (pads : CellPad
     simp
 
 /-- `TopSearchReplay` holds. -/
-private theorem topSearchReplay_holds (Th : HashInput → HashOutput) : TopSearchReplay (C := C) Th := by
+private theorem topSearchReplay (Th : HashInput → HashOutput) : TopSearchReplay (C := C) Th := by
   intro D w hw i J b parts s hs hb Q
   obtain ⟨f, st, l, c⟩ := s
   have hinner : ∀ search : Tsig.SignerState C → Fin (2 ^ LAYER_HEIGHT) → Tsig.BottomTree → Digest →
@@ -230,6 +230,6 @@ private theorem topSearchReplay_holds (Th : HashInput → HashOutput) : TopSearc
 /-- The honest and simulated searches agree until a top commitment accepts a second opening. -/
 theorem topSearchHop (Th : HashInput → HashOutput) : TopSearchHop (C := C) Th :=
   topSearchHop_of_dominated Th
-    (topSearchDominated_of_round2 Th (topSearchRound2_of_replay Th (topSearchReplay_holds Th)))
+    (topSearchDominated_of_round2 Th (topSearchRound2_of_replay Th (topSearchReplay Th)))
 
 end ThresholdLeanXmss.Dkg.TreeGeneration

@@ -231,9 +231,6 @@ section Ceremony
 variable {E : Type} {p : (unifSpec + hs).Domain → Prop} [DecidablePred p]
   {hash : Hash C (OracleComp (unifSpec + hs))} (hh : HashCost p hash)
 
-theorem terms_length_eq : C.terms.length = termCount C := by
-  simp [Committee.terms, termCount, Fintype.card_finset_len]
-
 include hh
 
 theorem F_cost (seeds : C.Term → Seed) (x : Tsig.Point) :

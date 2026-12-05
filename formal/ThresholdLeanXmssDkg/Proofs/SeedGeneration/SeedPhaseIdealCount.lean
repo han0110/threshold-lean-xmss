@@ -307,7 +307,7 @@ private theorem seedPhaseIdealWith_kind_bound (k : HiddenKind) (net : NetAdversa
     (liftStreams_bound (hstart.of_imp counted)) fun state _ => ?_).mono (by omega)
   refine (isQueryBoundP_bind
     (n := setupRounds * step + ∑ j : C.Party, (if j ∈ D.1 then 0 else kindCount D k)) (m := step)
-    (executePhase_bound_steps (KindCell C k) D (liftNet net) step hr setupRounds state _
+    (AnySpec.executePhase_bound_steps (WorldCounted (KindCell C k)) D (liftNet net) step hr setupRounds state _
       (fun j => if j ∈ D.1 then 0 else kindCount D k) fun j hj => ?_) fun r _ => ?_).mono
     (by rw [sum_honest, Nat.add_one_mul]; omega)
   · simp only [hj, ↓reduceIte]

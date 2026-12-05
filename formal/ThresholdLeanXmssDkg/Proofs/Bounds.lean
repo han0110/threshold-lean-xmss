@@ -35,6 +35,10 @@ variable (circuits : Circuits) (settings : Settings) (runLimit : ℕ)
 /-- **The term count** counts subsets of the committee of size one less than the threshold. -/
 def termCount (C : Committee) : ℕ := C.n.choose (C.t - 1)
 
+/-- Counting the enumerated terms gives the binomial term count. -/
+theorem terms_length_eq (C : Committee) : C.terms.length = termCount C := by
+  simp [Committee.terms, termCount, Fintype.card_finset_len]
+
 /-- The hashes of two values of each term at each operator. -/
 def termHashes (C : Committee) : ℕ := 2 * C.n * termCount C
 

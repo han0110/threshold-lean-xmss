@@ -1,6 +1,5 @@
 module
 
-import all VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import ThresholdLeanXmssDkg.Proofs.TreeGeneration.Facts
 public import ThresholdLeanXmssDkg.Proofs.Mpc.CopyQueries.CopyCount
 public import ThresholdLeanXmss.Proofs.Unforgeability.Tprf.LayoutProof
@@ -261,7 +260,10 @@ theorem seedGenQuery_not_ceremonyOrSigningInput {q : SetupQuery C} (hq : SeedGen
 theorem Instr.Admissible.mono {P : Type} {ok ok' : Array UInt64 → Prop} {i : Instr P}
     (h : i.Admissible ok) (hok : ∀ x, ok x → ok' x) : i.Admissible ok' := by
   cases i with
-  | «public» step => exact fun pub => AllQueriesSatisfy.mono (h pub) hok
+  | «public» step =>
+    intro pub
+    apply (allQueriesSatisfy_def _ _).mp
+    exact (h.publicQueries pub).mono hok
   | _ => trivial
 
 /-- A public step that calls `H` only at the lane inputs `ok` calls, in the proof world, only the

@@ -1,6 +1,6 @@
 module
 
-public import ThresholdLeanXmssDkg.Proofs.TopSigning.Simulation.Steps
+public import ThresholdLeanXmssDkg.Proofs.TopSigning.Simulation.FixedDrawComparison
 
 /-!
 # The bad mass through a state map, and the ideal world on the matched cells

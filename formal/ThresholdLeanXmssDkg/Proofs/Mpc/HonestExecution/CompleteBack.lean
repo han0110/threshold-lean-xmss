@@ -284,16 +284,11 @@ private theorem sum_lagrangeFirst_mul_eval (V : Polynomial E) (hV : V.natDegree 
   refine Finset.sum_congr rfl fun l _ => ?_
   rw [mul_comm]
 
-/-- **Shamir sharing**. The shares are evaluations of one polynomial of degree below the
-threshold whose constant term is the secret. -/
-def IsShamir (f : C.Party → E) (v : E) : Prop :=
-  ∃ P : Polynomial E, P.natDegree ≤ C.t - 1 ∧ P.eval 0 = v ∧ ∀ i, f i = P.eval (K.point i)
-
 variable {K} in
 omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- Linear combinations of Shamir shares represent the same linear combinations of their
 secrets. -/
-theorem IsShamir.lin {f g : C.Party → E} {a b : E} (hf : IsShamir K f a) (hg : IsShamir K g b)
+theorem _root_.ThresholdLeanXmss.Dkg.IsShamir.lin {f g : C.Party → E} {a b : E} (hf : IsShamir K f a) (hg : IsShamir K g b)
     (c d : E) :
     IsShamir K (fun i => c * f i + d * g i) (c * a + d * b) := by
   obtain ⟨P, hP, hP0, hPi⟩ := hf
@@ -305,13 +300,13 @@ theorem IsShamir.lin {f g : C.Party → E} {a b : E} (hf : IsShamir K f a) (hg :
 
 omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- The constant polynomial shares its constant value. -/
-theorem IsShamir.const (c : E) : IsShamir K (fun _ => c) c :=
+theorem _root_.ThresholdLeanXmss.Dkg.IsShamir.const (c : E) : IsShamir K (fun _ => c) c :=
   ⟨Polynomial.C c, by simp, by simp, fun i => by simp⟩
 
 variable {K} in
 omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- Equal share functions and equal secrets preserve the Shamir sharing condition. -/
-theorem IsShamir.congr {f g : C.Party → E} {a b : E} (hf : IsShamir K f a) (hfg : ∀ i, f i = g i)
+theorem _root_.ThresholdLeanXmss.Dkg.IsShamir.congr {f g : C.Party → E} {a b : E} (hf : IsShamir K f a) (hfg : ∀ i, f i = g i)
     (hab : a = b) :
     IsShamir K g b := by
   obtain ⟨P, hP, hP0, hPi⟩ := hf

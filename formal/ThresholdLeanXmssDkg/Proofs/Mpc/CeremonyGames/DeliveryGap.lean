@@ -747,19 +747,19 @@ private theorem streamAccepts_deliveredGame_wrongOutput (D : Coalition C)
 omit [Fintype E] [DecidableEq E] in
 /-- The probability that the fault game accepts bounds the difference between the real and
 delivered games. -/
-private theorem mpcDeliveryGap_proof : MpcDeliveryGap aes Th K F mode sessions := by
+private theorem mpcDeliveryGap : MpcDeliveryGap aes Th K F mode sessions := by
   intro D X A
   rw [streamAccepts_mpcGame_wrongOutput, streamAccepts_deliveredGame_wrongOutput]
   exact guessGap_wrongOutput aes Th K F mode D sessions A.liftStreams
 
 omit [DecidableEq E] in
-/-- `mpcSecurityHidden` from the delivered form of `mpcEmulationHidden` and `mpcCorrectnessHidden`. -/
-theorem mpcSecurityHidden.of_mpcDeliveredEmulation_correct (law : HiddenPartiesLawEq aes Th K F mode)
+/-- `MpcSecurityHidden` from the delivered form of `mpcEmulationHidden` and `MpcCorrectnessHidden`. -/
+theorem MpcSecurityHidden.of_mpcDeliveredEmulation_correct (law : HiddenPartiesLawEq aes Th K F mode)
     (emulation : mpcDeliveredEmulation aes Th K F mode sessions)
-    (correct : mpcCorrectnessHidden F aes Th K mode sessions) :
-    mpcSecurityHidden F aes Th K mode sessions :=
-  mpcSecurityHidden.of_mpcDeliveredEmulation aes Th K F mode sessions law
-    (mpcDeliveryGap_proof aes Th K F mode sessions) emulation correct
+    (correct : MpcCorrectnessHidden F aes Th K mode sessions) :
+    MpcSecurityHidden F aes Th K mode sessions :=
+  MpcSecurityHidden.of_mpcDeliveredEmulation aes Th K F mode sessions law
+    (mpcDeliveryGap aes Th K F mode sessions) emulation correct
 
 end Claims
 

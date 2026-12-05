@@ -1,6 +1,6 @@
 module
 
-public import ThresholdLeanXmssDkg.Proofs.TopSigning.Matching.Steps
+public import ThresholdLeanXmssDkg.Proofs.TopSigning.Matching.MatchedPartsRows
 public import ThresholdLeanXmssDkg.Proofs.TopSigning.Matching.Frame
 
 /-!

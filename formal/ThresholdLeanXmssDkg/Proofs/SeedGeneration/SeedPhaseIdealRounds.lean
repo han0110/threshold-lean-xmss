@@ -46,7 +46,7 @@ private def revealRest (committed revealed : Mail C E) :
   let keys ← localStep (derive revealed)
   let shared ← localStep (share keys)
   let received ← exchange (echoOut i keys shared)
-  require (∀ j, j ≠ i → Msg.hashesOf (received j) = echoOf keys shared j)
+  require (∀ j, j ≠ i → Msg.hashesOf (received j) = echoOf .seedGen keys shared j)
   pure (keysOf keys, viewOf i own revealed)
 
 /-- The seed generation of operator `i` after the commit round. -/

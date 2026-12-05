@@ -235,7 +235,7 @@ private theorem forgerCeremonyRequest_count (data : Dealt C) (seeds : C.Term →
       fun parties hp => ?_).mono (by omega)
     refine (isQueryBoundP_bind (n := baseTreeFuel C circuits settings * step) (m := step) ?_
       fun out _ => ?_).mono (by rw [Nat.add_one_mul])
-    · simpa using executePhase_bound_steps (SeedGenCell C) D net step hr _ _ parties (fun _ => 0)
+    · simpa using AnySpec.executePhase_bound_steps (WorldCounted (SeedGenCell C)) D net step hr _ _ parties (fun _ => 0)
         fun j _ => forgerParties_parties_seedGenFree aes D K circuits settings data seeds keys _ _
           parties hp j
     · refine (isQueryBoundP_bind (p := WorldCounted (hs := HashSpec) (C := C) (SeedGenCell C))

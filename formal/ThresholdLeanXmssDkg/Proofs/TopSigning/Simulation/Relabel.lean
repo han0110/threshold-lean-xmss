@@ -1,6 +1,6 @@
 module
 
-public import ThresholdLeanXmssDkg.Proofs.TopSigning.Simulation.Split
+public import ThresholdLeanXmssDkg.Proofs.TopSigning.Simulation.DealerDraws
 
 /-!
 # The body of the real top game on the placeholders

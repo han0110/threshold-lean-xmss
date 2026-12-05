@@ -1,6 +1,6 @@
 module
 
-public import ThresholdLeanXmssDkg.Proofs.ReductionBudget.Steps
+public import ThresholdLeanXmssDkg.Proofs.ReductionBudget.BatchCalls
 public import ThresholdLeanXmssDkg.Proofs.ReductionBudget.HashCalls
 
 /-!

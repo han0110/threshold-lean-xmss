@@ -100,7 +100,7 @@ theorem treeRoot_noLogged (w : SeedPriv C) (enc : TopX C D → HashInput) (publi
       (fun t => ¬ IsFreeByte D w t) 0 :=
     merkleNode_isQueryBoundP_zero _ _ (fun _ => hth _ _) (fun _ _ _ => hth _ _) _
   have h := freeCalls_restrict D w enc _ hfree
-  refine Mpc.IsQueryBoundP.of_imp (p := fun t => ¬ IsFreeCall (topDset D w) t) (fun t ht => ?_) (by convert h)
+  refine OracleComp.IsQueryBoundP.of_imp (p' := fun t => ¬ IsFreeCall (topDset D w) t) (fun t ht => ?_) (by convert h)
   rcases t with (n | b) | x
   · exact (ht : False).elim
   · exact fun hfree => hfree ht

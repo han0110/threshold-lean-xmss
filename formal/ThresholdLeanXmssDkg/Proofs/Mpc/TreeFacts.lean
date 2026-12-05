@@ -24,21 +24,10 @@ variable {P : Type}
 
 /-! ## Lists -/
 
-private theorem le_foldl_max (l : List ℕ) (a : ℕ) : a ≤ l.foldl max a ∧ ∀ x ∈ l, x ≤ l.foldl max a := by
-  induction l generalizing a with
-  | nil => simp
-  | cons y l ih =>
-    obtain ⟨h1, h2⟩ := ih (max a y)
-    refine ⟨le_trans (le_max_left _ _) h1, ?_⟩
-    intro x hx
-    simp only [List.mem_cons] at hx
-    rcases hx with rfl | hx
-    · exact le_trans (le_max_right _ _) h1
-    · exact h2 x hx
-
 /-- The maximum of a list of natural numbers bounds every entry. -/
-theorem mem_le_foldl_max {l : List ℕ} {x : ℕ} (hx : x ∈ l) : x ≤ l.foldl max 0 :=
-  (le_foldl_max l 0).2 x hx
+theorem mem_le_foldl_max {l : List ℕ} {x : ℕ} (hx : x ∈ l) : x ≤ l.foldl max 0 := by
+  rw [List.foldl_max_eq_max (List.ne_nil_of_mem hx)]
+  exact (List.le_max_of_mem hx).trans (le_max_right _ _)
 
 /-- Each chunk contains an element and takes all its elements from the input. -/
 theorem chunks_mem {α : Type} {size : ℕ} {items c : List α} (hc : c ∈ chunks size items) :

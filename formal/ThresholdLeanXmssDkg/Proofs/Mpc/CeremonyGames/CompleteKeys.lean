@@ -375,7 +375,8 @@ private theorem halfOf_lanes4_evalDistEq :
   rw [e, ← Functor.map_map]
   exact HashSig.evalDist_truncate_uniformHashOutput.map _
 
-private theorem runIn_dealerDraws (Th : HashInput → HashOutput) :
+/-- The dealer samples its parameter, term seeds and pair keys independently of the byte table. -/
+theorem runIn_dealerDraws (Th : HashInput → HashOutput) :
     runIn (lazyFrom (baseCache Th)) (dealerDraws (C := C)) =
       (($ᵗ BitVec 128 : ProbComp _) >>= fun a => ($ᵗ (C.Term → BitVec 256) : ProbComp _) >>= fun b =>
         ($ᵗ (C.Pair → BitVec 256) : ProbComp _) >>= fun d => pure (a, b, d)) := by
@@ -514,7 +515,7 @@ private theorem seedKeysNearDealer : SeedKeysNearDealer (C := C) E aes Th := by
 /-- For a separated family, `mpcCompletenessError` bounds both missing outputs or keys and the
 statistical distance from the dealer. The key comparison contributes the probability that
 derivation cells coincide. -/
-theorem mpcCompletenessHidden_proof [Fintype E] (sep : F.Separated) : mpcCompletenessHidden aes Th K F mode :=
+theorem mpcCompletenessHidden [Fintype E] (sep : F.Separated) : MpcCompletenessHidden aes Th K F mode :=
   mpcCompletenessHidden_of_keys (sep := sep) aes Th K F mode (seedKeysNearDealer aes Th)
 
 end Near

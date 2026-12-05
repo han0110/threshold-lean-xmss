@@ -67,7 +67,7 @@ section Claim
 variable [Field E] [Algebra Bit E] (K : Constants C E) (N : ℕ)
 
 variable {K} in
-private theorem IsShamir.ite {f : C.Party → E} {a : E} (hf : IsShamir K f a) (c : Prop) [Decidable c] :
+private theorem _root_.ThresholdLeanXmss.Dkg.IsShamir.ite {f : C.Party → E} {a : E} (hf : IsShamir K f a) (c : Prop) [Decidable c] :
     IsShamir K (fun i => if c then f i else 0) (if c then a else 0) := by
   split_ifs
   · exact hf

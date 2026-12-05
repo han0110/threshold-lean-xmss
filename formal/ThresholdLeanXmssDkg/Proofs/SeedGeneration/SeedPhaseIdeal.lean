@@ -44,7 +44,7 @@ def revealOut (i : C.Party) (own : Parts C) : Mail C E :=
 /-- The echoes of operator `i` as its outbox. -/
 def echoOut (i : C.Party) (keys : Seed × (C.Term → Seed) × (C.Party → Seed)) (shared : List Seed) :
     Mail C E :=
-  fun j => if j = i then none else some (.hashes (echoOf keys shared j))
+  fun j => if j = i then none else some (.hashes (echoOf .seedGen keys shared j))
 
 section Programs
 
@@ -81,7 +81,7 @@ def idealOpens (i : C.Party) (revealed : Mail C E) : OracleComp (unifSpec + hs) 
 def idealEcho (i : C.Party) (keys : Seed × (C.Term → Seed) × (C.Party → Seed)) (shared : List Seed)
     (view : C.Party → Parts C) (received : Mail C E) :
     PartyM hs C E G (Tsig.Keys C × (C.Party → Parts C)) := do
-  require (∀ j, j ≠ i → Msg.hashesOf (received j) = echoOf keys shared j)
+  require (∀ j, j ≠ i → Msg.hashesOf (received j) = echoOf .seedGen keys shared j)
   pure (keysOf keys, view)
 
 /-- The ideal seed generation after the reveal round. -/
@@ -338,7 +338,7 @@ private theorem advance_idealEcho (i : C.Party) (keys : Seed × (C.Term → Seed
     (shared : List Seed) (view : C.Party → Parts C) (received : Mail C E) :
     advance (exchangeResume (idealEcho i keys shared view : Mail C E → PartyM hs C E RealSpec _) received) =
       if Aborts received then pure (.done none) else
-        if ∀ j, j ≠ i → Msg.hashesOf (received j) = echoOf keys shared j then
+        if ∀ j, j ≠ i → Msg.hashesOf (received j) = echoOf .seedGen keys shared j then
           pure (.done (some (keysOf keys, view)))
         else pure (.done none) := by
   unfold exchangeResume Aborts
@@ -411,7 +411,7 @@ def echoResult (ys : C.Party → Option ((Seed × (C.Term → Seed) × (C.Party 
   match ys j with
   | none => none
   | some y => if j ∈ D.1 then none else if Aborts inbox then none else
-      if ∀ k, k ≠ j → Msg.hashesOf (inbox k) = echoOf y.1 y.2 k then some (keysOf y.1) else none
+      if ∀ k, k ≠ j → Msg.hashesOf (inbox k) = echoOf .seedGen y.1 y.2 k then some (keysOf y.1) else none
 
 private theorem resumeStep_echoSteps (views : C.Party → C.Party → Parts C)
     (ys : C.Party → Option ((Seed × (C.Term → Seed) × (C.Party → Seed)) × List Seed)) (j : C.Party)

@@ -1,6 +1,7 @@
 module
 
-public import ThresholdLeanXmssDkg.Proofs.Mpc.ByteOracle.NaturalParty
+public import ThresholdLeanXmssDkg.Proofs.Mpc.CeremonyGames.StreamNatural
+public import ThresholdLeanXmssDkg.Proofs.OracleSimulation
 
 /-!
 # The building blocks of the MPC under the map of the local calls

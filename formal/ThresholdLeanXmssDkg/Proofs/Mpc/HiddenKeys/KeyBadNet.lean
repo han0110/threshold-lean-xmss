@@ -30,10 +30,12 @@ variable {C : Committee} {E P : Type}
 
 section Phase
 
-variable (Pl : (unifSpec + StreamWorld HashSpec C).Domain → Prop)
+variable {ι : Type} {hs : OracleSpec ι}
+
+variable (Pl : (unifSpec + hs).Domain → Prop)
 
 /-- The rest of a stopped program makes only local calls with `Pl`. -/
-def StepOk {β : Type} : Step (StreamWorld HashSpec C) C E RealSpec β → Prop
+def StepOk {β : Type} : Step hs C E RealSpec β → Prop
   | .done _ => True
   | .wait _ resume => ∀ inbox, Reach (PartyQuery C E Pl) (fun _ => True) (resume inbox)
   | .call _ resume => ∀ u, Reach (PartyQuery C E Pl) (fun _ => True) (resume u)
@@ -43,7 +45,7 @@ variable {Pl}
 /-- Advancing an operator to its next interaction preserves the query restriction for its local
 calls and remaining program. -/
 theorem advance_reach {β : Type} :
-    ∀ (op : OracleComp (PartySpec (StreamWorld HashSpec C) C E RealSpec) (Option β)),
+    ∀ (op : OracleComp (PartySpec hs C E RealSpec) (Option β)),
       Reach (PartyQuery C E Pl) (fun _ => True) op → Reach Pl (StepOk Pl) (advance op)
   | .pure out, _ => by
       simp only [advance]
@@ -60,7 +62,7 @@ theorem advance_reach {β : Type} :
 /-- Sequencing finitely many computations preserves their query restriction and each result
 predicate. -/
 theorem sequenceFin_reach {α : Type} :
-    ∀ {n : ℕ} (Q : Fin n → α → Prop) (X : Fin n → OracleComp (unifSpec + StreamWorld HashSpec C) α),
+    ∀ {n : ℕ} (Q : Fin n → α → Prop) (X : Fin n → OracleComp (unifSpec + hs) α),
       (∀ i, Reach Pl (Q i) (X i)) → Reach Pl (fun z => ∀ i, Q i (z i)) (OverPermutation.sequenceFin X)
   | 0, Q, X, _ => reach_pure fun i => i.elim0
   | n + 1, Q, X, h => by
@@ -72,13 +74,13 @@ theorem sequenceFin_reach {α : Type} :
       | zero => exact ha
       | succ i => exact ht i
 
-variable (D : Coalition C) (net : NetAdversary (StreamWorld HashSpec C) C E)
+variable (D : Coalition C) (net : NetAdversary hs C E)
   (hnet : ∀ state sent, Reach Pl (fun _ => True) (net.round state sent))
 
 include hnet
 
 private theorem stepRound_reach {β : Type} (state : net.State)
-    (steps : C.Party → Step (StreamWorld HashSpec C) C E RealSpec β) (h : ∀ j, StepOk Pl (steps j)) :
+    (steps : C.Party → Step hs C E RealSpec β) (h : ∀ j, StepOk Pl (steps j)) :
     Reach Pl (fun z => ∀ j, StepOk Pl (z.2.1 j)) (stepRound publicRoles D net state steps) := by
   unfold stepRound
   simp only [publicRoles]
@@ -97,7 +99,7 @@ private theorem stepRound_reach {β : Type} (state : net.State)
   · exact reach_pure trivial
 
 private theorem executeRounds_reach {β : Type} :
-    ∀ (fuel : ℕ) (state : net.State) (steps : C.Party → Step (StreamWorld HashSpec C) C E RealSpec β),
+    ∀ (fuel : ℕ) (state : net.State) (steps : C.Party → Step hs C E RealSpec β),
       (∀ j, StepOk Pl (steps j)) →
         Reach Pl (fun _ => True) (executeRounds publicRoles D net fuel state steps)
   | 0, state, steps, _ => reach_pure trivial
@@ -111,7 +113,7 @@ private theorem executeRounds_reach {β : Type} :
 /-- A phase respects the local query predicate if the honest programs and the adversary's rounds
 respect it. -/
 theorem executePhase_reach {β : Type} (fuel : ℕ) (state : net.State)
-    (program : C.Party → PartyM (StreamWorld HashSpec C) C E RealSpec β)
+    (program : C.Party → PartyM hs C E RealSpec β)
     (hp : ∀ i, i ∉ D.1 → POk Pl (program i)) :
     Reach Pl (fun _ => True) (executePhase publicRoles D net fuel state program) := by
   unfold executePhase startSteps
@@ -127,7 +129,7 @@ theorem executePhase_reach {β : Type} (fuel : ℕ) (state : net.State)
 /-- A vote makes only calls with `Pl`, when each honest vote and each round of the adversary
 does. -/
 theorem voteRound_reach (state : net.State)
-    (vote : C.Party → Option (OracleComp (unifSpec + StreamWorld HashSpec C) Seed))
+    (vote : C.Party → Option (OracleComp (unifSpec + hs) Seed))
     (hv : ∀ j x, vote j = some x → Reach Pl (fun _ => True) x) :
     Reach Pl (fun _ => True) (voteRound publicRoles D net state vote) := by
   unfold voteRound
@@ -142,6 +144,13 @@ theorem voteRound_reach (state : net.State)
     · exact reach_map _ (hv j x hj) fun _ _ => trivial
 
 end Phase
+
+/-- The honest programs of a ceremony make only local calls with `Pl`. -/
+def ProgramOk {ι : Type} {hs : OracleSpec ι} {F : MpcFamily C} (D : Coalition C)
+    (Pl : (unifSpec + hs).Domain → Prop)
+    (program : ℕ → F.Request → OracleComp (unifSpec + hs) (C.Party → PartyM hs C E RealSpec F.Out)) :
+    Prop :=
+  ∀ session tree, Reach Pl (fun ps => ∀ i, i ∉ D.1 → POk Pl (ps i)) (program session tree)
 
 /-- The network adversary of the honest run makes no call. -/
 theorem honestNet_reach (Pl : (unifSpec + StreamWorld HashSpec C).Domain → Prop)

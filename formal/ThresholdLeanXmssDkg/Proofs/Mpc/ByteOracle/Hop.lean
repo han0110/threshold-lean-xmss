@@ -261,7 +261,7 @@ variable (aes : Aes) (Th : HashInput → HashOutput) (K : Constants C E) (F : Mp
   (mode : ReshareMode) (sessions : ℕ)
 
 include keyed in
-/-- `mpcCorrectnessHidden` on the byte oracle for a keyed oracle `Aux`, with the fixed error, the new
+/-- `MpcCorrectnessHidden` on the byte oracle for a keyed oracle `Aux`, with the fixed error, the new
 hash term and the PRF advantage of AES on the game. -/
 theorem mpcCorrectness_keyedHit
     (wrongHit : MpcHitBounded aes Th K F mode sessions
@@ -274,15 +274,15 @@ theorem mpcCorrectness_keyedHit
       mpcCorrectnessError F E sessions q + keyHitError C q +
         streamAdvantage aes (romHash C aes) (baseCache Th) D
           (fun h => mpcFaultGame F h K mode D sessions A.liftStreams) := by
-  have h := mpcCorrectnessHidden.byte aes Th K F mode sessions
-    (mpcCorrectnessHidden_proof aes Th K F sep mode sessions) sep operators D
+  have h := MpcCorrectnessHidden.byte aes Th K F mode sessions
+    (mpcCorrectnessHidden aes Th K F sep mode sessions) sep operators D
     _ A q budget
   have h₃ := mpcFaultGame_streamGap_le aes Th K F keyed mode sessions wrongHit operators
      D X A q budget
   linarith
 
 include keyed in
-/-- `mpcSecurityHidden` on the byte oracle for a keyed oracle `Aux`, with the fixed error, the new hash
+/-- `MpcSecurityHidden` on the byte oracle for a keyed oracle `Aux`, with the fixed error, the new hash
 term of each of the two games and the PRF advantage of AES on each of the two games. -/
 theorem mpcSecurity_keyedHit
     (realHit : MpcHitBounded aes Th K F mode sessions
@@ -305,7 +305,7 @@ theorem mpcSecurity_keyedHit
     (a := accepts (baseCache Th) (mpcGame F (romHash C aes) K mode D sessions A))
     (b := accepts (baseCache Th)
       (mpcIdealGame F (romHash C aes) K mode D sessions A))
-    (mpcSecurityHidden_proof aes Th K F mode sessions sep opens operators D _ A
+    (mpcSecurityHidden aes Th K F mode sessions sep opens operators D _ A
       q budget)
   have h₁ := mpcGame_streamGap_le aes Th K F keyed mode sessions realHit operators
     D X A q budget

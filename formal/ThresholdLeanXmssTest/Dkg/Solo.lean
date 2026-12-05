@@ -108,7 +108,7 @@ theorem solo_local (oa : OracleComp (unifSpec + hs) α) (h : ExactCalls c oa n)
     induction oa using OracleComp.inductionOn with
     | pure a => exact ⟨PUnit.unit, rfl, rfl, rfl⟩
     | query_bind q k ih =>
-      rw [liftComp_bind, liftComp_query_party]
+      rw [liftComp_bind, liftComp_liftM_query, liftM_query_party]
       intro u
       refine soloPaths_weaken (ih u) ?_
       rintro a n t ⟨p,ha,hk,ht⟩

@@ -25,132 +25,9 @@ attribute [local instance] Classical.propDecidable
 
 variable {ι : Type} {hs : OracleSpec ι} {C : Committee} {E P : Type}
 
-/-- Each call of a program of an operator, after each answer, is a local call with `Pl`, or a
-round. -/
-def POk (Pl : (unifSpec + hs).Domain → Prop) {α : Type} (y : PartyM hs C E RealSpec α) : Prop :=
-  Reach (PartyQuery C E Pl) (fun _ => True) y.run
-
-section Phase
-
-variable (Pl : (unifSpec + hs).Domain → Prop)
-
-/-- The rest of a stopped program makes only local calls with `Pl`. -/
-private def StepOk {β : Type} : Step (hs) C E RealSpec β → Prop
-  | .done _ => True
-  | .wait _ resume => ∀ inbox, Reach (PartyQuery C E Pl) (fun _ => True) (resume inbox)
-  | .call _ resume => ∀ u, Reach (PartyQuery C E Pl) (fun _ => True) (resume u)
-
-variable {Pl}
-
-private theorem advance_reach {β : Type} :
-    ∀ (op : OracleComp (PartySpec (hs) C E RealSpec) (Option β)),
-      Reach (PartyQuery C E Pl) (fun _ => True) op → Reach Pl (StepOk Pl) (advance op)
-  | .pure out, _ => by
-      simp only [advance]
-      exact reach_pure trivial
-  | .liftBind (Sum.inl (Sum.inl q)) k, h =>
-      ⟨h.1 q rfl, fun u => reach_bind _ _ (advance_reach (k u) (h.2 u)) fun _ h' => h'⟩
-  | .liftBind (Sum.inl (Sum.inr outbox)) k, h => by
-      simp only [advance]
-      exact reach_pure fun u => h.2 u
-  | .liftBind (Sum.inr input) k, h => by
-      simp only [advance]
-      exact reach_pure fun u => h.2 u
-
-private theorem sequenceFin_reach {α : Type} :
-    ∀ {n : ℕ} (Q : Fin n → α → Prop) (X : Fin n → OracleComp (unifSpec + hs) α),
-      (∀ i, Reach Pl (Q i) (X i)) → Reach Pl (fun z => ∀ i, Q i (z i)) (OverPermutation.sequenceFin X)
-  | 0, Q, X, _ => reach_pure fun i => i.elim0
-  | n + 1, Q, X, h => by
-      unfold OverPermutation.sequenceFin
-      refine reach_bind _ _ (h 0) fun a ha => reach_bind _ _
-        (sequenceFin_reach (fun i : Fin n => Q i.succ) (fun i => X i.succ) fun i => h i.succ)
-        fun t ht => reach_pure fun i => ?_
-      cases i using Fin.cases with
-      | zero => exact ha
-      | succ i => exact ht i
-
-variable (D : Coalition C) (net : NetAdversary (hs) C E)
-  (hnet : ∀ state sent, Reach Pl (fun _ => True) (net.round state sent))
-
-include hnet
-
-private theorem stepRound_reach {β : Type} (state : net.State)
-    (steps : C.Party → Step (hs) C E RealSpec β) (h : ∀ j, StepOk Pl (steps j)) :
-    Reach Pl (fun z => ∀ j, StepOk Pl (z.2.1 j)) (stepRound publicRoles D net state steps) := by
-  unfold stepRound
-  simp only [publicRoles]
-  refine reach_bind _ _ (hnet _ _) fun out _ => ?_
-  refine reach_bind _ _ (sequenceFin_reach (fun _ => StepOk Pl) _ fun j => ?_) fun steps' h' =>
-    reach_pure h'
-  rcases hj : steps j with out | ⟨outbox, resume⟩ | ⟨input, resume⟩
-  · exact reach_pure trivial
-  · by_cases hD : j ∈ D.1
-    · simp only [hD, ite_true]
-      exact reach_pure trivial
-    · simp only [hD, ite_false]
-      have hr := h j
-      rw [hj] at hr
-      exact advance_reach _ (hr _)
-  · exact reach_pure trivial
-
-private theorem executeRounds_reach {β : Type} :
-    ∀ (fuel : ℕ) (state : net.State) (steps : C.Party → Step (hs) C E RealSpec β),
-      (∀ j, StepOk Pl (steps j)) →
-        Reach Pl (fun _ => True) (executeRounds publicRoles D net fuel state steps)
-  | 0, state, steps, _ => reach_pure trivial
-  | fuel + 1, state, steps, h => by
-      simp only [executeRounds]
-      split_ifs
-      · exact reach_pure trivial
-      · exact reach_bind _ _ (stepRound_reach D net hnet state steps h) fun z hz =>
-          executeRounds_reach fuel z.1 z.2.1 hz
-
-/-- A network phase preserves a query restriction shared by honest programs and adversary
-rounds. -/
-private theorem executePhase_reach {β : Type} (fuel : ℕ) (state : net.State)
-    (program : C.Party → PartyM (hs) C E RealSpec β)
-    (hp : ∀ i, i ∉ D.1 → POk Pl (program i)) :
-    Reach Pl (fun _ => True) (executePhase publicRoles D net fuel state program) := by
-  unfold executePhase startSteps
-  simp only [publicRoles]
-  refine reach_bind _ _ (sequenceFin_reach (fun _ => StepOk Pl) _ fun i => ?_) fun steps hs =>
-    executeRounds_reach D net hnet fuel state steps hs
-  by_cases hD : i ∈ D.1
-  · simp only [hD, ite_true]
-    exact reach_pure trivial
-  · simp only [hD, ite_false]
-    exact advance_reach _ (hp i hD)
-
-/-- A vote makes only calls with `Pl`, when each honest vote and each round of the adversary
-does. -/
-private theorem voteRound_reach (state : net.State)
-    (vote : C.Party → Option (OracleComp (unifSpec + hs) Seed))
-    (hv : ∀ j x, vote j = some x → Reach Pl (fun _ => True) x) :
-    Reach Pl (fun _ => True) (voteRound publicRoles D net state vote) := by
-  unfold voteRound
-  simp only [publicRoles]
-  refine reach_bind _ _ (sequenceFin_reach (fun _ _ => True) _ fun j => ?_) fun _ _ =>
-    reach_bind _ _ (hnet _ _) fun _ _ => reach_pure trivial
-  rcases hj : vote j with _ | x
-  · exact reach_pure trivial
-  · dsimp only
-    split_ifs
-    · exact reach_pure trivial
-    · exact reach_map _ (hv j x hj) fun _ _ => trivial
-
-end Phase
-
 section Ceremony
 
 variable (D : Coalition C) (Pl : (unifSpec + hs).Domain → Prop)
-
-variable {F : MpcFamily C} in
-/-- The honest programs of a ceremony make only local calls with `Pl`. -/
-def ProgramOk
-    (program : ℕ → F.Request → OracleComp (unifSpec + hs) (C.Party → PartyM hs C E RealSpec F.Out)) :
-    Prop :=
-  ∀ session tree, Reach Pl (fun ps => ∀ i, i ∉ D.1 → POk Pl (ps i)) (program session tree)
 
 variable {F : MpcFamily C} in
 /-- `ProgramOk` grows with the property of the calls. -/
@@ -160,26 +37,6 @@ theorem programOk_mono {D : Coalition C} {Pl Pl' : (unifSpec + hs).Domain → Pr
     (h : ProgramOk D Pl program) : ProgramOk D Pl' program := fun session tree =>
   reach_mono hP (fun _ hps i hi => reach_mono (fun _ ht q e => hP _ (ht q e)) (fun _ h => h) _
     (hps i hi)) _ (h session tree)
-
-/-- A simulation of a computation whose calls have `Pout` makes only calls with `Pl`, when each
-answer to a call with `Pout` does, from each state. -/
-theorem reach_simulateQ_run {κ σ α : Type} {spec' : OracleSpec κ} (Pout : κ → Prop)
-    (impl : QueryImpl spec' (StateT σ (OracleComp (unifSpec + hs))))
-    (himpl : ∀ t, Pout t → ∀ s, Reach Pl (fun _ => True) ((impl t).run s)) :
-    ∀ (oa : OracleComp spec' α), Reach Pout (fun _ => True) oa →
-      ∀ s, Reach Pl (fun _ => True) ((simulateQ impl oa).run s) := by
-  intro oa
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-    intro _ s
-    simp only [simulateQ_pure, StateT.run_pure]
-    exact reach_pure trivial
-  | query_bind t k ih =>
-    intro h s
-    obtain ⟨ht, hk⟩ : Pout t ∧ ∀ u, Reach Pout (fun _ => True) (k u) := h
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query,
-      id_map, StateT.run_bind]
-    exact reach_bind _ _ (himpl t ht s) fun p _ => ih p.1 (hk p.1) p.2
 
 variable {D Pl} (hash : Hash C (OracleComp (unifSpec + hs))) (F : MpcFamily C)
   (mode : ReshareMode) (sessions : ℕ)

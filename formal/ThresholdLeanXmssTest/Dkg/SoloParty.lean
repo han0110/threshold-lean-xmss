@@ -147,7 +147,7 @@ private theorem singleOpen (store : List (List Bit) → P → P) (a : ExecState 
   · simp [Mpc.openOut, only_eq a.ctx.self, Msg.isAbort]
   intro ib _
   have ok (ds : List Seed) : openOk K a.ctx.self ib ds := fun T h => (h (single_holds _ T)).elim
-  simp [openCheck, single_holds, ok]
+  simp [Mpc.openCheck, single_holds, ok]
   exact solo_pure _ trivial
 
 /-- After the PRFs the zero-width top batch performs precisely two rounds and returns a state. -/

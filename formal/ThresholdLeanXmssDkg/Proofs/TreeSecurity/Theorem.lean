@@ -6,7 +6,7 @@ public import ThresholdLeanXmssDkg.Proofs.TreeSecurity.Statement
 /-!
 # Proofs: the security of tree generation
 
-The real ceremonies and the dealer of each tree accept with probabilities within the fixed error.
+The real ceremonies and the dealer of each tree accept within the bound of `DkgTreeSecurity`.
 
 The proof applies the generic security theorem of the MPC programs to the tree generation.
 -/
@@ -30,8 +30,8 @@ variable [Field E] [Fintype E] [DecidableEq E] [Algebra Bit E] [SampleableType E
   (Th : HashInput → HashOutput) (K : Constants C E) (circuits : TreeGeneration.RowCircuits)
   (settings : Settings) (ceremonies : ℕ)
 
-/-- The real ceremonies and the dealer of each tree are within the fixed error, for a static
-coalition of at most `t - 1` of at most 32 operators and a hash-bounded adversary.
+/-- The real ceremonies and the dealer of each tree accept within the bound of `DkgTreeSecurity`,
+for a static coalition of at most `t - 1` of at most 32 operators and a hash-bounded adversary.
 
 The model is the byte oracle with the table of the fixed function `Th`. -/
 theorem dkgTreeSecurity :
@@ -56,7 +56,7 @@ theorem dkgTreeSecurity :
             (fun h => mpcIdealGame (treeGenProgram C circuits settings.batchSize bounded) h K
               settings.mode D ceremonies B.liftStreams) := by
     rintro Y rfl B hB
-    exact mpcSecurityByte_proof aes Th K (treeGenProgram C circuits settings.batchSize bounded)
+    exact mpcSecurityByte aes Th K (treeGenProgram C circuits settings.batchSize bounded)
       settings.mode ceremonies (treeGenProgram_keyedCellsFree circuits settings.batchSize bounded)
       (treeGenProgram_separated circuits settings.batchSize bounded)
       (treeGenProgram_opensOutput circuits bounded settings Th computes size) operators D

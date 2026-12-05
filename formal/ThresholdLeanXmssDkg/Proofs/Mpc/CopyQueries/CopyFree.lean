@@ -262,17 +262,17 @@ theorem reshareExtra_copyFree {R : Type} [Field R] (codec : Codec (StreamWorld H
   unfold reshareExtra record
   repeat free_step
 
-private theorem compareMult_copyFree (free : KeyPrfFree C Pd) {d : ℕ} (r : Fin d → E)
+private theorem compareMult_copyFree (free : CodecFree Pd (elementCodec (hiddenHash (romHash C aes) D) K)) {d : ℕ} (r : Fin d → E)
     (products : List (Product C E)) :
     ExecBound Pd (compareMult (hiddenHash (romHash C aes) D) K ctx r products) 0 := by
   unfold compareMult
   refine execBound_bind0 execBound_get fun _ => ?_
-  refine execBound_bind0 (prssRandomness_copyFree ctx _ (elementCodec_free K aes D free) 0 _)
+  refine execBound_bind0 (prssRandomness_copyFree ctx _ free 0 _)
     fun _ => ?_
   refine execBound_bind0 (reshareExtra_copyFree K ctx _ _ _ _ _) fun _ => ?_
   exact execBound_bind0 (execBound_lift (require_bound _)) fun _ => execBound_pure _
 
-private theorem sliceReshare_copyFree (free : KeyPrfFree C Pd)
+private theorem sliceReshare_copyFree (free : CodecFree Pd (elementCodec (hiddenHash (romHash C aes) D) K))
     (buildingBlocks : CheckBuildingBlocks (StreamWorld HashSpec C) C E RealSpec)
     (hext : ∀ ps, ExecBound Pd (buildingBlocks.extendMult ps) 0) {d : ℕ} (r : Fin d → E) (j : ℕ)
     (products : List (Product C E)) :
@@ -282,7 +282,7 @@ private theorem sliceReshare_copyFree (free : KeyPrfFree C Pd)
   · exact compareMult_copyFree K aes D ctx free r products
   · exact hext products
 
-private theorem checkViews_copyFree (free : KeyPrfFree C Pd)
+private theorem checkViews_copyFree (free : CodecFree Pd (elementCodec (hiddenHash (romHash C aes) D) K))
     (buildingBlocks : CheckBuildingBlocks (StreamWorld HashSpec C) C E RealSpec)
     (hcoin : ∀ n, ExecBound Pd (buildingBlocks.coin n) 0)
     (hext : ∀ ps, ExecBound Pd (buildingBlocks.extendMult ps) 0)
@@ -312,29 +312,29 @@ private theorem checkViews_copyFree (free : KeyPrfFree C Pd)
   refine execBound_bind0 (execBound_lift (openSh_copyFree K ctx _ _)) fun _ => ?_
   exact execBound_lift (require_bound _)
 
-private theorem realCheckBuildingBlocks_coin (free : KeyPrfFree C Pd) (count : ℕ) :
+private theorem realCheckBuildingBlocks_coin (free : CodecFree Pd (elementCodec (hiddenHash (romHash C aes) D) K)) (count : ℕ) :
     ExecBound Pd ((realCheckBuildingBlocks (G := RealSpec) (hiddenHash (romHash C aes) D) K
       ctx).coin count) 0 := by
   unfold realCheckBuildingBlocks coinWith
   dsimp only
-  refine execBound_bind0 (prssRandomness_copyFree ctx _ (elementCodec_free K aes D free) 1 count)
+  refine execBound_bind0 (prssRandomness_copyFree ctx _ free 1 count)
     fun _ => ?_
   exact execBound_bind0 (execBound_lift (openSh_copyFree K ctx _ _)) fun _ => execBound_pure _
 
-private theorem realCheckBuildingBlocks_extendMult (free : KeyPrfFree C Pd)
+private theorem realCheckBuildingBlocks_extendMult (free : CodecFree Pd (elementCodec (hiddenHash (romHash C aes) D) K))
     (products : List (Product C E)) :
     ExecBound Pd ((realCheckBuildingBlocks (G := RealSpec) (hiddenHash (romHash C aes) D) K
       ctx).extendMult products) 0 := by
   unfold realCheckBuildingBlocks
   dsimp only
-  exact execBound_bind0 (prssRandomness_copyFree ctx _ (elementCodec_free K aes D free) 0 _)
+  exact execBound_bind0 (prssRandomness_copyFree ctx _ free 0 _)
     fun _ => reshare_copyFree K ctx _ _ _ _
 
-private theorem realCheckBuildingBlocks_randElements (free : KeyPrfFree C Pd) (count : ℕ) :
+private theorem realCheckBuildingBlocks_randElements (free : CodecFree Pd (elementCodec (hiddenHash (romHash C aes) D) K)) (count : ℕ) :
     ExecBound Pd ((realCheckBuildingBlocks (G := RealSpec) (hiddenHash (romHash C aes) D) K
       ctx).randElements count) 0 := by
   unfold realCheckBuildingBlocks
-  exact prssRandomness_copyFree ctx _ (elementCodec_free K aes D free) 1 count
+  exact prssRandomness_copyFree ctx _ free 1 count
 
 omit [Field E] [Algebra Bit E] in
 private theorem inputShares_copyFree (free : KeyPrfFree C Pd) (job : Job) :
@@ -356,26 +356,29 @@ private theorem input_copyFree (free : KeyPrfFree C Pd) (block : Block) (select 
   exact execBound_bind0 execBound_get fun s => execBound_bind0 (execBound_party
     (inputShares_copyFree aes D _ free _)) fun _ => execBound_set _
 
-private theorem and_copyFree (free : KeyPrfFree C Pd) :
+/-- An AND layer avoids counted queries when its bit codec does. -/
+theorem and_copyFree (free : CodecFree Pd (bitCodec (E := E) (hiddenHash (romHash C aes) D))) :
     ExecBound Pd ((Instr.and : Instr P).exec (hiddenHash (romHash C aes) D) K mode none) 0 := by
   simp only [Instr.exec]
   repeat (first
     | refine execBound_party ?_
-    | exact (execBound_bind0 (prssRandomness_copyFree _ _ (bitCodec_free aes D free) 0 _)
+    | exact (execBound_bind0 (prssRandomness_copyFree _ _ free 0 _)
         fun _ => reshareWith_copyFree K aes D _ mode _ _ _) _
     | free_step)
 
-private theorem rerand_copyFree (free : KeyPrfFree C Pd) :
+/-- Rerandomization avoids counted queries when its bit codec does. -/
+theorem rerand_copyFree (free : CodecFree Pd (bitCodec (E := E) (hiddenHash (romHash C aes) D))) :
     ExecBound Pd ((Instr.rerand : Instr P).exec (hiddenHash (romHash C aes) D) K mode none)
       0 := by
   simp only [Instr.exec]
   repeat (first
     | refine execBound_party ?_
-    | exact (execBound_bind0 (prssRandomness_copyFree _ _ (bitCodec_free aes D free) 0 _)
+    | exact (execBound_bind0 (prssRandomness_copyFree _ _ free 0 _)
         fun _ => reshare_copyFree K _ _ _ _ _) _
     | free_step)
 
-private theorem check_copyFree (free : KeyPrfFree C Pd) :
+/-- The check avoids counted queries when its field codec does. -/
+theorem check_copyFree (free : CodecFree Pd (elementCodec (hiddenHash (romHash C aes) D) K)) :
     ExecBound Pd ((Instr.check : Instr P).exec (hiddenHash (romHash C aes) D) K mode none)
       0 := by
   simp only [Instr.exec]
@@ -394,8 +397,8 @@ theorem freeSteps (free : KeyPrfFree C Pd) (D : Coalition C) :
     ExecBound Pd ((Instr.and : Instr P).exec (hiddenHash (romHash C aes) D) K mode none) 0 ∧
     ExecBound Pd ((Instr.rerand : Instr P).exec (hiddenHash (romHash C aes) D) K mode none) 0 ∧
     ExecBound Pd ((Instr.check : Instr P).exec (hiddenHash (romHash C aes) D) K mode none) 0 :=
-  ⟨input_copyFree K aes D mode free, and_copyFree K aes D mode free,
-    rerand_copyFree K aes D mode free, check_copyFree K aes D mode free⟩
+  ⟨input_copyFree K aes D mode free, and_copyFree K aes D mode (bitCodec_free aes D free),
+    rerand_copyFree K aes D mode (bitCodec_free aes D free), check_copyFree K aes D mode (elementCodec_free K aes D free)⟩
 
 /-- **No copy call** in `input`, `and`, `rerand` and `check`. -/
 theorem copyFreeSteps : CopyFreeSteps K mode (P := P) aes :=

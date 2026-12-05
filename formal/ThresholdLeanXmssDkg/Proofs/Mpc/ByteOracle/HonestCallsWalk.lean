@@ -1,6 +1,5 @@
 module
 
-import all VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import ThresholdLeanXmssDkg.Proofs.Mpc.ByteOracle.HonestCalls
 
 /-!
@@ -65,17 +64,7 @@ the stream oracle. -/
 private theorem reach_liftStreams_keyedIn {β : Type} (oa : OracleComp (unifSpec + HashSpec) β)
     (h : AllQueriesSatisfy oa fun t => ∀ x, t = .inr x → ∀ k o, x = cellOf (C := C) (keyCell (C := C)) k o → G k) :
     Reach (KeyedIn G) (fun _ => True) (Dkg.liftStreams (C := C) oa) := by
-  refine reach_of_allQueries _ ?_
-  induction oa using OracleComp.inductionOn with
-  | pure b => simp [Dkg.liftStreams]
-  | query_bind t k ih =>
-    rw [allQueriesSatisfy_query_bind_iff] at h
-    unfold Dkg.liftStreams at ih ⊢
-    rw [simulateQ_bind, simulateQ_query]
-    rcases t with n | x
-    · exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 trivial) fun u => ih u (h.2 u)
-    · exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 (h.1 x rfl)) fun u =>
-        ih u (h.2 u)
+  exact reach_of_allQueries _ (Dkg.allQueries_liftStreams h (fun _ _ => trivial) (fun x hx => hx x rfl))
 
 /-- A byte call off the keyed cells has `KeyedIn`. -/
 private theorem keyedIn_of_not_keyed {x : HashInput} (hx : ¬ KeyedCellInput (C := C) (keyCell (C := C)) x)
@@ -328,7 +317,7 @@ private theorem public_keyedIn (step : P → OracleComp PublicSpec (Option P))
   intro a _
   rw [exec_public]
   refine reach_zeroRound _ _ (reach_of_allQueries _ ?_) fun r a' e => ?_
-  · refine AllQueriesSatisfy.mono (publicImpl_allQueries aes D _ (h a.pub)) fun t ht => ?_
+  · refine AllQueriesSatisfy.mono (publicImpl_allQueries aes D _ (h.publicQueries a.pub)) fun t ht => ?_
     rcases t with n | b | x
     · exact ht.elim
     · obtain ⟨x, hx, rfl⟩ := ht

@@ -1,7 +1,7 @@
 module
 
 public import ThresholdLeanXmssDkg.Proofs.Mpc.Open
-public import ThresholdLeanXmssDkg.Proofs.Mpc.Split
+public import ThresholdLeanXmssDkg.Proofs.Mpc.PhaseSequence
 
 /-!
 # The timing of the instructions

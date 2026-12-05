@@ -30,10 +30,6 @@ variable {C : Committee} {E : Type} (aes : Aes) (D : Coalition C)
 
 /-- The derived parameter, term seeds and pair keys before the operator stores them. -/
 abbrev RawKeys (C : Committee) := Seed × (C.Term → Seed) × (C.Party → Seed)
-/-- An operator's seed generation step with its keys as output. -/
-abbrev LocalStep (C : Committee) (E : Type) :=
-  Step (StreamWorld HashSpec C) C E RealSpec (Tsig.Keys C)
-
 /-- The honest parts and the corrupt parts extracted from the log and the sent commitments, for
 each receiver. -/
 def views (parts : C.Party → Parts C) (s : TableState C)

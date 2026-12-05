@@ -104,7 +104,7 @@ private theorem adv_len (aes : Aes) (m : OracleComp (unifSpec + HashSpec) α) (k
     (hm : IsQueryBoundP m (IsNetHash HashSpec) k) :
     Length ((byteWorld (C := C) aes).roles.adversary (liftStreams m)) k := by
   apply sim_len
-  exact Mpc.IsQueryBoundP.of_imp (fun _ ht => ht.2) (coupleOpen_isQueryBoundP_liftStreams_target _ _ _ hm)
+  exact OracleComp.IsQueryBoundP.of_imp (fun _ ht => ht.2) (coupleOpen_isQueryBoundP_liftStreams_target _ _ _ hm)
 
 variable (aes : Aes) (D : Coalition C)
 

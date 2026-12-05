@@ -1,13 +1,11 @@
 module
 
-public import ThresholdLeanXmssDkg.Proofs.SeedGeneration.Coupling.Split
+public import ThresholdLeanXmssDkg.Proofs.SeedGeneration.Coupling.DealerAcceptance
 
 /-!
 # The guess bound of the ideal seed phase for each call
-
-The swap of the real seed phase for the ideal seed phase costs `hiddenCellsError` and the
-probability of a hit (`seedPhaseIdeal_abs_le_hit`), for each bound of the three kinds
-(`prEvent_idealRun_hidden_le_of`).
+Replacing the real seed phase costs `hiddenCellsError` plus the hit probability, bounded
+for each of the three kinds of query.
 -/
 
 @[expose] public section

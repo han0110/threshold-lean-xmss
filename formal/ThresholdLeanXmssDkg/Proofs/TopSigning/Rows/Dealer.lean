@@ -126,7 +126,7 @@ private theorem dealerTree_top_pad (hn : C.n ≤ 32) {w : SeedPriv C} (hu : TopP
     obtain ⟨T, hT, hy | hy⟩ := hy
     · exact hy ▸ hmask _ _ _ _ _ (.inl rfl)
     · exact hy ▸ hmask _ _ _ _ _ (.inr rfl)
-  convert Mpc.IsQueryBoundP.of_imp (fun q (hq : q = .inr y) => by subst hq; exact hy') (hrest t)
+  convert OracleComp.IsQueryBoundP.of_imp (fun q (hq : q = .inr y) => by subst hq; exact hy') (hrest t)
 
 /-- **The padded rows of the dealer side of `TopRowsMakeTopSwap`.** After the signing top tree,
 the dealer top tree with the pads before a continuation that never reads the top mask cells has the

@@ -67,7 +67,7 @@ private theorem seedPhase_agree_keys (aes : Aes) (D : Coalition C) (A : NetAdver
   obtain ⟨own, inbox, k, shared, der_i, der_j, eq_i, eq_j, rev_i, rev_j, echo⟩ :=
     executePhase_seedGen_pair (hiddenHash (romHash C aes) D) c D A st0 (st1, keys)
       hphase hi hj hij hki' hkj'
-  simp only [echoOf, List.cons_append, List.nil_append, List.cons.injEq, and_true] at echo
+  simp only [echoOf, ↓reduceIte, List.cons_append, List.nil_append, List.cons.injEq, and_true] at echo
   subst eq_i eq_j
   rcases hdiff with hpar | ⟨T, hTi, hTj, hseed⟩ | ⟨-, hpair⟩
   · exact absurd (by simp only [keysOf, echo.1]) hpar

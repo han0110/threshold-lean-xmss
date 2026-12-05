@@ -164,7 +164,7 @@ private theorem localParties_namedByteSome (D : Coalition C) {S : Type} (names :
     (hfix : ∀ i k, x.2.1 i = some k → ∀ n ∈ names, (∀ T, p n ≠ k.seed T) ∧
       ∀ j, p n ≠ k.pairKey j)
     (hv : ∀ i k, x.2.1 i = some k → ∀ m, (∀ T, v m ≠ k.seed T) ∧ ∀ j, v m ≠ k.pairKey j) :
-    AnySpec.ProgramOk D (NamedByteSome (Q := KeyCell C))
+    ProgramOk D (NamedByteSome (Q := KeyCell C))
       (localSessionParties fun session i => sessionParty F (namedHash aes D p names) K mode
         session i (committed x.2.2 (dealtOf D (x, fun T => p (.term T), fun q => p (.pair q))) i)) := by
   intro session tree
@@ -288,14 +288,14 @@ private theorem reach_namedByteIn_sessionNamedPhase (D : Coalition C) (names : F
       Reach (NamedByteIn (Q := KeyCell C) names) (fun _ => True) (namedMonitor keys tree outputs))
     {X : KeyedAux HashSpec F} (A : MpcAdversary HashSpec F E (X.toAux (romHash C aes).toHash))
     (state : A.liftStreams.net.State) (keys : C.Party → Option (Tsig.Keys C)) (ok : Bool)
-    (hprog : AnySpec.ProgramOk D (NamedByteIn (Q := KeyCell C) names)
+    (hprog : ProgramOk D (NamedByteIn (Q := KeyCell C) names)
       (localSessionParties fun session i => sessionParty F (namedHash aes D p names) K mode
         session i (committed ok keys i))) :
     Reach (NamedByteIn (Q := KeyCell C) names) (fun _ => True)
       (sessionNamedPhase aes D names p K F mode sessions namedMonitor A state keys
         ok) := by
   unfold sessionNamedPhase
-  exact AnySpec.reach_simulateQ_run _ _ _ (fun t ht s =>
+  exact reach_simulateQ_run _ _ (fun t ht s =>
     AnySpec.mpcImpl_reach (namedHash aes D p names) F mode sessions _ _ hprog
       hmon (reach_namedByteIn_genVote aes D p names)
       (A.liftStreams.withNamed (namedAnswer aes D names p X))

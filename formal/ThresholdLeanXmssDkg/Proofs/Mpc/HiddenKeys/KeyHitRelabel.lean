@@ -1,6 +1,5 @@
 module
 
-import all Init.Control.State
 public import ThresholdLeanXmssDkg.Proofs.Mpc.ByteOracle.NaturalExec
 
 /-!
@@ -100,7 +99,9 @@ private theorem instrExec_relabel (em : Option (Emulation C)) (instr : Instr P) 
     simp only [Instr.exec, StateT.run_bind, StateT.run_get, pure_bind, party, StateT.run_lift,
       bind_assoc, map_bind]
     refine bind_congr fun pub => ?_
-    cases pub <;> rfl
+    cases pub with
+    | none => simp only [StateT.run_failure, OptionT.map_failure]
+    | some pub => rfl
 
 private theorem programExec_relabel (em : Option (Emulation C)) :
     ∀ (p : Program P) (s : ExecState C P), (p.exec hash K mode em).run (relabelState σ s) =

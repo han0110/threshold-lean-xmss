@@ -113,6 +113,12 @@ def advance {α : Type} : OracleComp (PartySpec hs C E G) (Option α) → Oracle
   | .liftBind (Sum.inl (Sum.inr outbox)) k => pure (.wait outbox k)
   | .liftBind (Sum.inr input) k => pure (.call input k)
 
+/-- Advancing past a local call supplies its answer before advancing the continuation. -/
+theorem advance_local_bind {α : Type} (q : (unifSpec + hs).Domain)
+    (g : (unifSpec + hs).Range q → OracleComp (PartySpec hs C E G) (Option α)) :
+    advance (liftM ((PartySpec hs C E G).query (.inl (.inl q))) >>= g) =
+      liftM ((unifSpec + hs).query q) >>= fun r => advance (g r) := rfl
+
 /-- One round.
 The operator aborts if it receives an abort frame from any operator.
 A missing message from an operator that sends nothing by design reads as empty. -/

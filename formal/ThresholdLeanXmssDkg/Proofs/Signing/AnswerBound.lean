@@ -364,10 +364,6 @@ end Parts
 
 /-! ## The bound of one answer -/
 
-/-- Counting the committee's enumerated terms gives the binomial term count. -/
-theorem terms_length_eq : C.terms.length = termCount C := by
-  simp [Committee.terms, termCount, Fintype.card_finset_len]
-
 /-- The signing answer budget covers an operator request. -/
 theorem roundCalls_le : roundCalls C ≤ signAnswerCalls C := by
   have hM : MAX_RANDOMIZER_TRIALS = 2 ^ 32 := by unfold MAX_RANDOMIZER_TRIALS; rfl

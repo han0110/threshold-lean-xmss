@@ -1,6 +1,5 @@
 module
 
-import all VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import ThresholdLeanXmssDkg.Proofs.Mpc.ByteOracle.HonestCallsReal
 
 /-!
@@ -39,15 +38,6 @@ variable {ι P : Type} {hs : OracleSpec ι} {Q : (unifSpec + hs).Domain → Prop
   (hl : ∀ x, G x → AllQueriesSatisfy (hash.lanes x) Q)
 include hl
 
-private theorem publicImpl_allQueries_of {α : Type} (oa : OracleComp PublicSpec α)
-    (h : AllQueriesSatisfy oa G) : AllQueriesSatisfy (simulateQ (publicImpl hash) oa) Q := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => simp
-  | query_bind t f ih =>
-    rw [allQueriesSatisfy_query_bind_iff] at h
-    rw [simulateQ_query_bind]
-    exact allQueriesSatisfy_bind (hl t h.1) fun u => ih _ (h.2 _)
-
 /-- The clear evaluation calls the lanes only at the inputs of its public steps and the PRF only
 under its seeds. -/
 theorem clearFrom_allQueries_of (seeds : C.Term → Seed)
@@ -64,8 +54,8 @@ theorem clearFrom_allQueries_of (seeds : C.Term → Seed)
       simp only [Instr.clear, pure_bind]
       exact allQueriesSatisfy_bind (allQueries_mapM _ hF _) fun _ => allQueriesSatisfy_pure _ _
     | «public» step =>
-      exact allQueriesSatisfy_bind (publicImpl_allQueries_of hash G hl _ (hi cs.pub)) fun _ =>
-        allQueriesSatisfy_pure _ _
+      exact allQueriesSatisfy_bind ((hi.publicQueries cs.pub).simulateQ (impl := publicImpl hash) hl)
+        fun _ => allQueriesSatisfy_pure _ _
     | _ => exact allQueriesSatisfy_pure _ _
   intro prog
   induction prog with

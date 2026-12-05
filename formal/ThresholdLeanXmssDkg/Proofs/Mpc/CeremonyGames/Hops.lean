@@ -70,8 +70,8 @@ variable (aes : Aes) (Th : HashInput → HashOutput) (K : Constants C E) (F : Mp
 
 omit [DecidableEq E] in
 /-- `ceremonyCorrectness` on the byte oracle, with the stream gap of the game. -/
-theorem mpcCorrectnessHidden.byte
-    (correct : mpcCorrectnessHidden F aes Th K mode sessions) (sep : F.Separated)
+theorem MpcCorrectnessHidden.byte
+    (correct : MpcCorrectnessHidden F aes Th K mode sessions) (sep : F.Separated)
     (operators : C.n ≤ 32) (D : Coalition C)
     (X : MpcAux HashSpec F) (A : MpcAdversary HashSpec F E X) (q : ℕ)
     (budget : MpcHashBounded mode sessions A q) :

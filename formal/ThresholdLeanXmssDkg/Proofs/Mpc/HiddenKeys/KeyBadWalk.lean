@@ -1,6 +1,5 @@
 module
 
-import all VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import ThresholdLeanXmssDkg.Proofs.Mpc.HiddenKeys.KeyBadLinked
 public import ThresholdLeanXmssDkg.Proofs.TreeGeneration.HashDomains
 
@@ -64,17 +63,7 @@ with the stream oracle. -/
 private theorem allQueries_liftStreams_keyQuery (Hid : KeyName C → Prop) (val : KeyName C → Seed)
     {β : Type} (oa : OracleComp (unifSpec + HashSpec) β) (h : AllQueriesSatisfy oa (OffCells (C := C))) :
     AllQueriesSatisfy (Dkg.liftStreams (C := C) oa) (KeyQuery Hid val) := by
-  induction oa using OracleComp.inductionOn with
-  | pure b => simp [Dkg.liftStreams]
-  | query_bind t k ih =>
-    rw [allQueriesSatisfy_query_bind_iff] at h
-    unfold Dkg.liftStreams at ih ⊢
-    rw [simulateQ_bind, simulateQ_query]
-    rcases t with n | x
-    · refine allQueriesSatisfy_bind ?_ fun u => ih u (h.2 u)
-      exact (allQueriesSatisfy_query_iff _ _).2 trivial
-    · refine allQueriesSatisfy_bind ?_ fun u => ih u (h.2 u)
-      exact (allQueriesSatisfy_query_iff _ _).2 h.1
+  exact Dkg.allQueries_liftStreams h (fun _ _ => trivial) (fun _ hx => hx)
 
 /-- Lifting a computation whose byte queries avoid stream cells preserves the linked-key
 restriction. -/
@@ -108,53 +97,11 @@ section Generic
 
 variable (Pl : (unifSpec + StreamWorld HashSpec C).Domain → Prop)
 
-/-- Each call of a program of an operator, after each answer, is a local call with `Pl`, or a
-round. -/
-def POk {α : Type} (y : PartyM (StreamWorld HashSpec C) C E RealSpec α) : Prop :=
-  Reach (PartyQuery C E Pl) (fun _ => True) y.run
-
 /-- The same for a step on the run state, from each run state. -/
 def ROk {α : Type} (m : RunM (StreamWorld HashSpec C) C E RealSpec α) : Prop :=
   ∀ st, POk Pl (m.run st)
 
 variable {Pl}
-
-/-- Returning a value makes no disallowed operator query. -/
-theorem pOk_pure {α : Type} (v : α) :
-    POk (E := E) Pl (pure v : PartyM (StreamWorld HashSpec C) C E RealSpec α) := reach_pure trivial
-
-/-- A conditional abort makes no disallowed local query. -/
-theorem pOk_require (c : Prop) :
-    POk (E := E) Pl (require c : PartyM (StreamWorld HashSpec C) C E RealSpec Unit) := by
-  unfold require
-  split_ifs
-  · exact reach_pure trivial
-  · exact reach_pure trivial
-
-/-- Sequencing operator programs preserves their common local query restriction. -/
-theorem POk.bind {α β : Type} {x : PartyM (StreamWorld HashSpec C) C E RealSpec α}
-    {f : α → PartyM (StreamWorld HashSpec C) C E RealSpec β} (hx : POk Pl x)
-    (hf : ∀ a, POk Pl (f a)) : POk Pl (x >>= f) :=
-  reach_optionT_bind (Q := fun _ => True) _ _
-    (reach_mono (fun _ h => h) (fun _ _ _ _ => trivial) _ hx) trivial fun a _ => hf a
-
-private theorem pOk_exchange_bind {α : Type} (outbox : Mail C E)
-    {f : Mail C E → PartyM (StreamWorld HashSpec C) C E RealSpec α} (hf : ∀ inbox, POk Pl (f inbox)) :
-    POk Pl (exchange outbox >>= f) :=
-  reach_exchange_bind _ _ trivial hf
-
-/-- A network exchange makes no disallowed local query. -/
-theorem pOk_exchange (outbox : Mail C E) :
-    POk Pl (exchange outbox : PartyM (StreamWorld HashSpec C) C E RealSpec (Mail C E)) := by
-  rw [← bind_pure (exchange outbox)]
-  exact pOk_exchange_bind _ fun _ => pOk_pure _
-
-/-- A local operator step inherits the query restriction of its computation. -/
-theorem pOk_localStep {α : Type} {l : OracleComp (unifSpec + StreamWorld HashSpec C) α}
-    (h : Reach Pl (fun _ => True) l) :
-    POk Pl (localStep l : PartyM (StreamWorld HashSpec C) C E RealSpec α) := by
-  rw [← bind_pure (localStep l)]
-  exact reach_localStep_bind l _ h fun _ _ => reach_pure trivial
 
 /-- Sequencing stateful operator programs preserves their common query restriction. -/
 theorem ROk.seq {α β : Type} {x : RunM (StreamWorld HashSpec C) C E RealSpec α}
@@ -248,18 +195,7 @@ predicate for its coins and bytes. -/
 theorem reach_liftStreams_ok {β : Type} (oa : OracleComp (unifSpec + HashSpec) β)
     (h : AllQueriesSatisfy oa (OffCells (C := C))) :
     Reach Pl (fun _ => True) (Dkg.liftStreams (C := C) oa) := by
-  refine reach_of_allQueries _ ?_
-  induction oa using OracleComp.inductionOn with
-  | pure b => simp [Dkg.liftStreams]
-  | query_bind t k ih =>
-    rw [allQueriesSatisfy_query_bind_iff] at h
-    unfold Dkg.liftStreams at ih ⊢
-    rw [simulateQ_bind, simulateQ_query]
-    rcases t with n | x
-    · refine allQueriesSatisfy_bind ?_ fun u => ih u (h.2 u)
-      exact (allQueriesSatisfy_query_iff _ _).2 (hok.coin n)
-    · refine allQueriesSatisfy_bind ?_ fun u => ih u (h.2 u)
-      exact (allQueriesSatisfy_query_iff _ _).2 (hok.byte x h.1)
+  exact reach_of_allQueries _ (Dkg.allQueries_liftStreams h (fun n _ => hok.coin n) hok.byte)
 
 private theorem reach_prgBits_ok (name : KeyName C) (key : Seed) (hn : Ok name key) (ρ idx count : ℕ) :
     Reach Pl (fun _ => True) (prgBits (hiddenHash (romHash C aes) D) name key ρ idx count) := by
@@ -512,7 +448,7 @@ private theorem public_ok (step : P → OracleComp PublicSpec (Option P))
   intro a _
   rw [exec_public]
   refine reach_zeroRound _ _ (reach_of_allQueries _ ?_) fun r a' e => ?_
-  · refine AllQueriesSatisfy.mono (publicImpl_allQueries aes D _ (h a.pub)) fun t ht => ?_
+  · refine AllQueriesSatisfy.mono (publicImpl_allQueries aes D _ (h.publicQueries a.pub)) fun t ht => ?_
     rcases t with n | b | x
     · exact ht.elim
     · obtain ⟨x, hx, rfl⟩ := ht

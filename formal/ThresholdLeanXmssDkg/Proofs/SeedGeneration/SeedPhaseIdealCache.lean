@@ -456,7 +456,7 @@ theorem mapParty_seedGenGhostWith (D : Coalition C) (own : C.Party → Parts C)
           (C.parties.mapM fun j => (hiddenHash (romHash C aes) D).sharedKeys .seedGen
             ((sharedTerms i j).map keys.2.1)))
         let received ← exchange (echoOut i keys shared)
-        require (∀ j, j ≠ i → Msg.hashesOf (received j) = echoOf keys shared j)
+        require (∀ j, j ≠ i → Msg.hashesOf (received j) = echoOf .seedGen keys shared j)
         pure (keysOf keys, viewOf i (own i) revealed) :
           PartyM (StreamWorld HashSpec C) C E RealSpec _) := by
   rw [← simulateQ_cachedImpl_commitments aes D own v0 hi]
@@ -488,7 +488,7 @@ theorem mapParty_seedGenIdeal (D : Coalition C) (own : C.Party → Parts C)
           (C.parties.mapM fun j => (hiddenHash (romHash C aes) D).sharedKeys .seedGen
             ((sharedTerms i j).map keys.2.1)))
         let received ← exchange (echoOut i keys shared)
-        require (∀ j, j ≠ i → Msg.hashesOf (received j) = echoOf keys shared j)
+        require (∀ j, j ≠ i → Msg.hashesOf (received j) = echoOf .seedGen keys shared j)
         pure (keysOf keys, viewOf i (own i) revealed) :
           PartyM (StreamWorld HashSpec C) C E RealSpec _) := by
   simp only [seedGenIdeal, idealCommit, idealReveal, idealEcho, mapParty_bind, mapParty_localStep,

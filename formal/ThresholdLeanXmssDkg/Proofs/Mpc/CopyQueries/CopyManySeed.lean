@@ -182,7 +182,7 @@ theorem seedPhase_bound_of_free (net : NetAdversary HashSpec C E) (start step : 
   refine (isQueryBoundP_bind (n := start) (m := (setupRounds + 1) * step)
     (liftStreams_bound (hstart.of_imp counted)) fun state _ => ?_).mono (by omega)
   refine (isQueryBoundP_bind (n := setupRounds * step + ∑ _j : C.Party, (0 : ℕ)) (m := step)
-    (executePhase_bound_steps Pd D (liftNet net) step hr
+    (AnySpec.executePhase_bound_steps (WorldCounted Pd) D (liftNet net) step hr
     setupRounds state _ (fun _ => 0) fun j _ => seedGen_free free aes D j) fun r _ => ?_).mono
     (by rw [sum, Nat.add_one_mul]; omega)
   obtain ⟨state, keys⟩ := r

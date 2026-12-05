@@ -1,6 +1,6 @@
 module
 
-public import ThresholdLeanXmssDkg.Proofs.Dealer.HybridMain
+public import ThresholdLeanXmssDkg.Proofs.Dealer.GuardedContinuation
 
 /-!
 # The auxiliary oracle in the ideal process and the dealer hybrid

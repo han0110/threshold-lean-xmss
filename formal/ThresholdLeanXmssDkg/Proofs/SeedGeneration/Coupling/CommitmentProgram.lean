@@ -24,9 +24,6 @@ attribute [local instance] Classical.propDecidable
 attribute [local irreducible] LAYER_HEIGHT MAX_RANDOMIZER_TRIALS sampleSeeds samplePairKeys
 variable {C : Committee} {E : Type} (aes : Aes) (D : Coalition C)
 
-/-- An operator's seed generation step in the stream world. -/
-abbrev LocalStep (C : Committee) (E : Type) := Step (StreamWorld HashSpec C) C E RealSpec (Tsig.Keys C)
-
 /-- The operator waits for commitments with its own commit outbox. -/
 def commitStep (i : C.Party) (own : Parts C) (cs : List Seed) : LocalStep C E :=
   .wait (commitOutbox i cs) (exchangeResume fun committed =>

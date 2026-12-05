@@ -168,7 +168,7 @@ theorem rowSteps_noCell (publicParam : PublicParam) (layer : Layer) (e : UInt32)
     exact isQueryBoundP_bind_zero _ _ (namedOver_chainStep_noHidden u _ _ _ _ _ _) fun _ =>
       isQueryBoundP_bind_zero _ _ (namedOver_chainStep_noHidden u _ _ _ _ _ _) fun _ =>
         isQueryBoundP_bind_zero _ _ (namedOver_chainStep_noHidden u _ _ _ _ _ _) fun _ => isQueryBoundP_pure _ _ _
-  convert Mpc.IsQueryBoundP.of_imp (fun t (ht : t = .inr y) => by subst ht; exact trivial)
+  convert OracleComp.IsQueryBoundP.of_imp (fun t (ht : t = .inr y) => by subst ht; exact trivial)
     (noHidden_restrict enc _ hsteps)
 
 /-- **Uniform masked values** arise from fresh cells of one hidden term at the masked positions.

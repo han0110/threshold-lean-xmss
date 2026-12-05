@@ -29,11 +29,11 @@ variable {C : Committee} {E : Type}
 
 /-- In the hidden stream model the difference between the real DKG game and the ideal process is
 at most `ceremonyIdealError`. -/
-theorem dkgSecurityHidden_proof [Fintype E] [DecidableEq E] [Field E] [Algebra Bit E]
+theorem dkgSecurityHidden [Fintype E] [DecidableEq E] [Field E] [Algebra Bit E]
     [SampleableType E] (aes : Aes) (Th : HashInput → HashOutput) (K : Constants C E)
     (circuits : TreeGeneration.RowCircuits) (settings : Settings) (ceremonies : ℕ) :
-    TreeGeneration.dkgSecurityHidden aes Th K circuits settings ceremonies :=
+    TreeGeneration.DkgSecurityHidden aes Th K circuits settings ceremonies :=
   dkgSecurityHidden_of_mpcSecurityHidden circuits settings aes Th K ceremonies fun _ =>
-    mpcSecurityHidden_proof aes Th K _ settings.mode ceremonies
+    mpcSecurityHidden aes Th K _ settings.mode ceremonies
 
 end ThresholdLeanXmss.Dkg

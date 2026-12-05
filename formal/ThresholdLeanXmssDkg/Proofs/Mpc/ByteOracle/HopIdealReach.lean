@@ -34,7 +34,7 @@ variable {ι : Type} {hs : OracleSpec ι} {C : Committee} {E : Type}
 
 /-- If the honest programs, dealer tree, votes, adversary rounds and auxiliary answers respect
 the query predicate, delivery preserves it through the adversary's main program. -/
-private theorem AnySpec.deliveredImpl_reach (hprog : AnySpec.ProgramOk D Pl program)
+private theorem AnySpec.deliveredImpl_reach (hprog : ProgramOk D Pl program)
     (hvote : ∀ publicParam tree t, Reach Pl (fun _ => True) (F.runVote hash publicParam tree t))
     (hdealer : ∀ publicParam seeds tree,
       Reach Pl (fun _ => True) (F.evaluate hash.toHash publicParam seeds tree))
@@ -133,14 +133,14 @@ private theorem reach_namedByteIn_idealKeysNamedPhase (D : Coalition C) (names :
     (A : MpcAdversary HashSpec F E (X.toAux (romHash C aes).toHash))
     (state : A.liftStreams.net.State) (dealer seeds : C.Term → Seed)
     (keys held : C.Party → Option (Tsig.Keys C)) (ok : Bool)
-    (hprog : AnySpec.ProgramOk D (NamedByteIn (Q := KeyCell C) names)
+    (hprog : ProgramOk D (NamedByteIn (Q := KeyCell C) names)
       (dealerSessionParties F (namedHash aes D p names) K mode D dealer seeds
         (committed ok keys))) :
     Reach (NamedByteIn (Q := KeyCell C) names) (fun _ => True)
       (idealKeysNamedPhase aes D names p K F mode sessions A state dealer seeds keys
         held ok) := by
   unfold idealKeysNamedPhase
-  exact reach_map _ (AnySpec.reach_simulateQ_run _ _ _ (fun t ht s =>
+  exact reach_map _ (reach_simulateQ_run _ _ (fun t ht s =>
     AnySpec.deliveredImpl_reach (namedHash aes D p names) F mode sessions _ hprog
       (reach_namedByteIn_genVote aes D p names) (reach_namedByteIn_evaluate aes D p names)
       (A.liftStreams.withNamed (namedAnswer aes D names p X))
@@ -181,7 +181,7 @@ private theorem dealerSessionParties_namedByteSome (D : Coalition C) {S : Type}
     (hfix : ∀ i k, x.2.1 i = some k → ∀ n ∈ names, (∀ T, p n ≠ k.seed T) ∧
       ∀ j, p n ≠ k.pairKey j)
     (hv : ∀ i k, x.2.1 i = some k → ∀ m, (∀ T, v m ≠ k.seed T) ∧ ∀ j, v m ≠ k.pairKey j) :
-    AnySpec.ProgramOk D (NamedByteSome (Q := KeyCell C))
+    ProgramOk D (NamedByteSome (Q := KeyCell C))
       (dealerSessionParties F (namedHash aes D p names) K mode D dealer seeds
         (committed x.2.2 (dealtOf D (x, fun T => p (.term T), fun q => p (.pair q))))) := by
   intro session tree

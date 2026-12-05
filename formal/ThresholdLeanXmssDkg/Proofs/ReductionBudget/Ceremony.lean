@@ -29,22 +29,19 @@ attribute [local irreducible] LAYER_HEIGHT MAX_RANDOMIZER_TRIALS sampleSeeds sam
 variable {C : Committee} {E : Type} (aes : Aes) (D : Coalition C)
 variable [Field E] [Algebra Bit E] (K : Constants C E) (circuits : RowCircuits) (settings : Settings)
 
-private abbrev CeremonyQueries.H := (byteWorld (C := C) aes).emulatedHash D
-
-open CeremonyQueries (H)
 /-- Stream-world queries that count as seed generation cell queries during delivery. -/
 abbrev CeremonyQueries.counted := WorldCounted (hs := HashSpec) (C := C) (SeedGenCell C)
 
 open CeremonyQueries (counted)
 
 private theorem dealerFree (p : PublicParam) (seeds : C.Term → Seed) (tree : Tree) :
-    IsQueryBoundP (dealerTree (H aes D).toHash p seeds tree) counted 0 := by
-  rw [show H aes D = hiddenHash (romHash C aes) D from rfl, dealerTree_hiddenHash]
+    IsQueryBoundP (dealerTree ((byteWorld (C := C) aes).emulatedHash D).toHash p seeds tree) counted 0 := by
+  rw [show (byteWorld (C := C) aes).emulatedHash D = hiddenHash (romHash C aes) D from rfl, dealerTree_hiddenHash]
   exact liftStreams_seedGen_of_noSetupCall (dealerTree_noSetupCall p seeds tree)
 
 variable (dealer seeds : C.Term → Seed) (keys : C.Party → Option (Tsig.Keys C))
 
-private abbrev CeremonyQueries.parties := dealerCeremonyParties (H aes D) K circuits settings D dealer seeds keys
+private abbrev CeremonyQueries.parties := dealerCeremonyParties ((byteWorld (C := C) aes).emulatedHash D) K circuits settings D dealer seeds keys
 
 open CeremonyQueries (parties)
 
@@ -72,11 +69,11 @@ private theorem partyFree (session : ℕ) (tree : Tree)
     (hp : ps ∈ support (parties aes D K circuits settings dealer seeds keys session tree)) (i : C.Party) :
     IsQueryBoundP (ps i).run (PartyCounted (hs := HashSpec) (C := C) (E := E) (SeedGenCell C)) 0 := by
   let draw := (treeGen (C := C) circuits settings.batchSize (gameParam D keys) tree
-    (2 ^ LAYER_HEIGHT)).clear (H aes D).toHash seeds ⟨[], none⟩
+    (2 ^ LAYER_HEIGHT)).clear ((byteWorld (C := C) aes).emulatedHash D).toHash seeds ⟨[], none⟩
   let result := fun (top : GenTree) (clear : ClearState GenPub) j =>
-    emulatedCeremonyParty (H aes D) K circuits settings D (List.zipWith (List.zipWith (· + ·))
+    emulatedCeremonyParty ((byteWorld (C := C) aes).emulatedHash D) K circuits settings D (List.zipWith (List.zipWith (· + ·))
       (genLeak settings.batchSize top) (clear.openings.map Prod.fst)) session j (keys j) tree
-  exact bindPureOutputs (dealerTree (H aes D).toHash (gameParam D keys) dealer tree) (fun _ => draw)
+  exact bindPureOutputs (dealerTree ((byteWorld (C := C) aes).emulatedHash D).toHash (gameParam D keys) dealer tree) (fun _ => draw)
     result (fun r => (r i).run) (fun m => IsQueryBoundP m (PartyCounted (hs := HashSpec)
       (C := C) (E := E) (SeedGenCell C)) 0)
     (fun top clear => emulatedCeremonyParty_seedGenFree aes D K circuits settings _ session i (keys i) tree)
@@ -88,7 +85,7 @@ variable (hr : ∀ state sent, IsQueryBoundP (net.round state sent) counted step
 include hr in
 private theorem requestCount {α : Type} (tree : Tree) (s : CeremonyState C net.State α)
     (hlt : s.held.kept.length < ceremonies) :
-    IsQueryBoundP ((ceremonyRequest publicRoles (H aes D) circuits settings D ceremonies
+    IsQueryBoundP ((ceremonyRequest publicRoles ((byteWorld (C := C) aes).emulatedHash D) circuits settings D ceremonies
       (parties aes D K circuits settings dealer seeds keys) noBaseMonitor.tree net tree).run s)
       counted ((baseTreeFuel C circuits settings + 1) * step) := by
   unfold ceremonyRequest
@@ -97,7 +94,7 @@ private theorem requestCount {α : Type} (tree : Tree) (s : CeremonyState C net.
     (partiesFree aes D K circuits settings dealer seeds keys _ _) fun ps hp => ?_).mono (by omega)
   refine (isQueryBoundP_bind (n := baseTreeFuel C circuits settings * step) (m := step) ?_
     fun out _ => ?_).mono (by rw [Nat.add_one_mul])
-  · simpa using executePhase_bound_steps (SeedGenCell C) D net step hr _ _ ps (fun _ => 0)
+  · simpa using AnySpec.executePhase_bound_steps (WorldCounted (SeedGenCell C)) D net step hr _ _ ps (fun _ => 0)
       fun j _ => partyFree aes D K circuits settings dealer seeds keys _ _ ps hp j
   · refine (isQueryBoundP_bind (p := counted) (n := 0) (m := step) (isQueryBoundP_pure _ _ _)
       fun _ _ => ?_).mono (by omega)

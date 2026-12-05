@@ -1,7 +1,7 @@
 module
 
 public import ThresholdLeanXmssDkg.Proofs.TopSigning.Rounds.Joint
-public import ThresholdLeanXmssDkg.Proofs.TopSigning.Rounds.Round2
+public import ThresholdLeanXmssDkg.Proofs.TopSigning.Rounds.SearchReplay
 
 /-!
 # Top session emulation from the game comparisons

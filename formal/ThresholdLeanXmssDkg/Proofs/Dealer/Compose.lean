@@ -1,6 +1,6 @@
 module
 
-public import ThresholdLeanXmssDkg.Proofs.Dealer.Split
+public import ThresholdLeanXmssDkg.Proofs.Dealer.SeedVoteHybrid
 
 /-!
 # Comparing the ideal continuation with the dealer hybrid

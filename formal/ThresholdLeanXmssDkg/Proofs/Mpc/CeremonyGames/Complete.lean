@@ -454,7 +454,7 @@ theorem MpcFamily.abortError_ne_top [Fintype E] (tree : F.Request) :
 /-- **Completeness with hidden streams.** For a separated family under the committee cap, the
 fixed error bounds both the probability of missing keys or outputs and the statistical distance of
 the honest outputs from the dealer. -/
-def mpcCompletenessHidden [Fintype E] : Prop :=
+def MpcCompletenessHidden [Fintype E] : Prop :=
   F.Separated → C.n ≤ 32 → ∀ tree : F.Request,
         (Pr{let r ← hiddenSessionOutputs aes Th K F mode tree}[∃ i,
               (r i).1 = none ∨ (r i).2 = none]).toReal ≤
@@ -464,7 +464,7 @@ def mpcCompletenessHidden [Fintype E] : Prop :=
               (dealerSessionOutputs F (C := C) aes Th tree) ≤
             mpcCompletenessError F E tree
 
-/-- The second conjunct of `mpcCompletenessHidden` says that the outputs are within the fixed error of the
+/-- The second conjunct of `MpcCompletenessHidden` says that the outputs are within the fixed error of the
 dealer in statistical distance. -/
 def HiddenSessionNearDealer [Fintype E] : Prop :=
   C.n ≤ 32 → ∀ tree : F.Request,
@@ -473,10 +473,10 @@ def HiddenSessionNearDealer [Fintype E] : Prop :=
             (dealerSessionOutputs F (C := C) aes Th tree) ≤
           mpcCompletenessError F E tree
 
-/-- `mpcCompletenessHidden` from the honest seed generation and the distance to the dealer. -/
+/-- `MpcCompletenessHidden` from the honest seed generation and the distance to the dealer. -/
 theorem mpcCompletenessHidden_of [Fintype E] (sep : F.Separated) (seed : HonestSeedPhase (C := C) E aes)
     (near : HiddenSessionNearDealer aes Th K F mode) :
-    mpcCompletenessHidden aes Th K F mode := by
+    MpcCompletenessHidden aes Th K F mode := by
   intro _ operators tree
   refine ⟨?_, near operators tree⟩
   have : CharP E 2 := charP_of_injective_algebraMap (algebraMap Bit E).injective 2

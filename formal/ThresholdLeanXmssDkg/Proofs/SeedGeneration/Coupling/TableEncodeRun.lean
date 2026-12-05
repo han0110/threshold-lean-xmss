@@ -29,6 +29,10 @@ attribute [local irreducible] LAYER_HEIGHT MAX_RANDOMIZER_TRIALS sampleSeeds sam
 
 variable {C : Committee} {E : Type}
 
+/-- A seed generation step whose output is the operator's keys. -/
+abbrev LocalStep (C : Committee) (E : Type) :=
+  Step (StreamWorld HashSpec C) C E RealSpec (Tsig.Keys C)
+
 section Rel
 
 variable (D : Coalition C) (hn : C.n ≤ 256) (own : C.Party → Parts C)

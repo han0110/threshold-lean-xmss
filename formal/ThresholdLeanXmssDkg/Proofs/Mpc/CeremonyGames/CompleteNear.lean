@@ -287,7 +287,7 @@ private theorem seedRounds_seedCount
           (seedGen (hiddenHash (romHash C aes) noCoalition) i :
             PartyM (StreamWorld HashSpec C) C E RealSpec (Tsig.Keys C)))
       (WorldCounted (hs := HashSpec) (C := C) fun b => ¬ SeedGenCell C b) 0 := by
-  simpa using executePhase_bound_steps (fun b => ¬ SeedGenCell C b) noCoalition
+  simpa using AnySpec.executePhase_bound_steps (WorldCounted (fun b => ¬ SeedGenCell C b)) noCoalition
     (honestNet : NetAdversary (StreamWorld HashSpec C) C E) 0
     (fun _ _ => isQueryBoundP_pure _ _ _) setupRounds state _ (fun _ => 0)
     fun j _ => seedGen_seedCount aes j
@@ -541,9 +541,9 @@ private theorem hiddenSessionNearDealer_of_seed [Fintype E] (sep : F.Separated) 
   unfold mpcCompletenessError
   linarith
 
-/-- `mpcCompletenessHidden` from the distance of the seed generation to the dealer. -/
+/-- `MpcCompletenessHidden` from the distance of the seed generation to the dealer. -/
 private theorem mpcCompletenessHidden_of_seed [Fintype E] (sep : F.Separated) (seed : HiddenSeedNearDealer (C := C) (F := F) E aes Th) :
-    mpcCompletenessHidden aes Th K F mode :=
+    MpcCompletenessHidden aes Th K F mode :=
   mpcCompletenessHidden_of_near (sep := sep) aes Th K F mode
     (hiddenSessionNearDealer_of_seed (sep := sep) aes Th K F mode seed)
 
@@ -843,9 +843,9 @@ private theorem hiddenSeedNearDealer_of_keys (keys : SeedKeysNearDealer (C := C)
     (dealerSeedKeys (C := C) Th >>= seedKernel aes Th tree) (dealerSessionOutputs F (C := C) aes Th tree)
   linarith
 
-/-- `mpcCompletenessHidden` from the distance of the keys of the seed generation. -/
+/-- `MpcCompletenessHidden` from the distance of the keys of the seed generation. -/
 theorem mpcCompletenessHidden_of_keys [Fintype E] (sep : F.Separated) (keys : SeedKeysNearDealer (C := C) E aes Th) :
-    mpcCompletenessHidden aes Th K F mode :=
+    MpcCompletenessHidden aes Th K F mode :=
   mpcCompletenessHidden_of_seed (sep := sep) aes Th K F mode
     (hiddenSeedNearDealer_of_keys (C := C) (F := F) aes Th keys)
 

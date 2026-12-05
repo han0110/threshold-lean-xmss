@@ -1,6 +1,6 @@
 module
 
-public import ThresholdLeanXmssDkg.Proofs.TopSigning.Shares.Steps
+public import ThresholdLeanXmssDkg.Proofs.TopSigning.Shares.SigningPartsLaw
 
 /-!
 # Simulated parts of honest quorum operators

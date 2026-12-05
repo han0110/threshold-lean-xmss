@@ -24,121 +24,31 @@ attribute [local instance] Classical.propDecidable
 
 variable {C : Committee} {E : Type} [Field E]
 
-/-- A halving step of `check` with no errors keeps the claim `D = ∑ A k B k + ∑ A' k B' k` for the
-low halves `A`, `B` and the high halves `A'`, `B'` (Goyal and Song, Protocol 14). -/
-theorem sum_range_halving_fold [CharP E 2] (A B A' B' : ℕ → E) (n : ℕ) (ρ : E) :
-    ∑ k ∈ range n, (A k + ρ * (A k + A' k)) * (B k + ρ * (B k + B' k)) =
-      ∑ k ∈ range n, A k * B k +
-        (∑ k ∈ range n, A k * B k + ∑ k ∈ range n, A' k * B' k +
-          ∑ k ∈ range n, (A k + A' k) * (B k + B' k)) * ρ +
-        (∑ k ∈ range n, (A k + A' k) * (B k + B' k)) * ρ ^ 2 := by
-  have two : (2 : E) = 0 := CharTwo.two_eq_zero
-  simp only [add_mul, Finset.sum_mul, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  linear_combination (-(A' k * B' k * ρ)) * two
-
-/-- A slice step of `check` with no errors keeps the claim `D = t(0) + c t(1)` (Gruen, Section 3). -/
-theorem sum_range_slice_fold [CharP E 2] (rest xs ys : ℕ → E) (n : ℕ) (ρ c D : E) (hc : c ≠ 0)
-    (hD : D = ∑ k ∈ range n, rest k * xs k * ys k +
-      c * ∑ k ∈ range n, rest k * xs (k + n) * ys (k + n)) :
-    (1 + ρ) * ∑ k ∈ range n, rest k * xs k * ys k +
-        ρ * ((D + ∑ k ∈ range n, rest k * xs k * ys k) / c) +
-        ρ * (1 + ρ) * ∑ k ∈ range n, rest k * (xs k + xs (k + n)) * (ys k + ys (k + n)) =
-      ∑ k ∈ range n, rest k * (xs k + ρ * (xs k + xs (k + n))) *
-        (ys k + ρ * (ys k + ys (k + n))) := by
-  have two : (2 : E) = 0 := CharTwo.two_eq_zero
-  have ht1 : (D + ∑ k ∈ range n, rest k * xs k * ys k) / c =
-      ∑ k ∈ range n, rest k * xs (k + n) * ys (k + n) := by
-    rw [div_eq_iff hc, hD]
-    linear_combination (∑ k ∈ range n, rest k * xs k * ys k) * two
-  rw [ht1]
-  simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  linear_combination (ρ * rest k * xs (k + n) * ys (k + n)) * two
-
-omit [Field E] in
-/-- A halving step keeps the low half and pads the high half, so the length shrinks at most by
-half. -/
-private theorem halvedLength_le (length : ℕ) :
-    halvedLength length ≤ length ∧ length ≤ 2 * halvedLength length := by
-  unfold halvedLength; split_ifs <;> omega
-
-/-- The inner product of a vector of `length` elements is the inner product of its low halves plus
-that of its high halves, which read the padding as zeros. -/
-theorem sum_range_padded (A B : ℕ → E) (length : ℕ) :
-    let half := halvedLength length
-    let hi := fun (v : ℕ → E) k => if k + half < length then v (k + half) else 0
-    ∑ k ∈ range length, A k * B k =
-      ∑ k ∈ range half, A k * B k + ∑ k ∈ range half, hi A k * hi B k := by
-  intro half hi
-  obtain ⟨h1, h2⟩ := halvedLength_le length
-  have hsplit := Finset.sum_range_add (fun k => A k * B k) half (length - half)
-  rw [show half + (length - half) = length by omega] at hsplit
-  rw [hsplit]
-  congr 1
-  have hfilter : (range half).filter (fun k => k + half < length) = range (length - half) := by
-    ext k; simp only [mem_filter, mem_range]; omega
-  rw [← hfilter, Finset.sum_filter]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  simp only [hi]
-  split_ifs <;> simp [add_comm half k]
-
-private theorem coinProduct_succ_low (τ : List E) (w a : ℕ) (ha : a < 2 ^ w) :
-    coinProduct τ 0 (w + 1) a = coinProduct τ 0 w a := by
-  unfold coinProduct
-  rw [Finset.prod_range_succ, Nat.testBit_lt_two_pow ha]
-  simp
-
-private theorem coinProduct_succ_high (τ : List E) (w a : ℕ) (ha : a < 2 ^ w) :
-    coinProduct τ 0 (w + 1) (2 ^ w + a) = coinProduct τ 0 w a * τ.getD w 0 := by
-  unfold coinProduct
-  rw [Finset.prod_range_succ, Nat.testBit_two_pow_add_eq, Nat.testBit_lt_two_pow ha]
-  simp only [Bool.not_false, ite_true, zero_add]
-  congr 1
-  refine Finset.prod_congr rfl fun b hb => ?_
-  rw [Nat.testBit_two_pow_add_gt (Finset.mem_range.1 hb)]
-
-/-- The claim of a slice step splits at the top bit of the slice. -/
-theorem slice_sum_split (τ : List E) (width w : ℕ) (hw : 0 < width) (X Y : ℕ → E) :
-    ∑ k ∈ range (width * 2 ^ (w + 1)), coinProduct τ 0 (w + 1) (k / width) * X k * Y k =
-      ∑ k ∈ range (width * 2 ^ w), coinProduct τ 0 w (k / width) * X k * Y k +
-        τ.getD w 0 * ∑ k ∈ range (width * 2 ^ w),
-          coinProduct τ 0 w (k / width) * X (k + width * 2 ^ w) * Y (k + width * 2 ^ w) := by
-  rw [show width * 2 ^ (w + 1) = width * 2 ^ w + width * 2 ^ w by ring, Finset.sum_range_add]
-  have hlt : ∀ k ∈ range (width * 2 ^ w), k / width < 2 ^ w := fun k hk =>
-    (Nat.div_lt_iff_lt_mul hw).2 (by rw [mul_comm]; exact Finset.mem_range.1 hk)
-  congr 1
-  · exact Finset.sum_congr rfl fun k hk => by rw [coinProduct_succ_low τ w _ (hlt k hk)]
-  · rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun k hk => ?_
-    rw [Nat.mul_add_div hw, coinProduct_succ_high τ w _ (hlt k hk), add_comm k]
-    ring
-
 section Shares
 
 variable [Algebra Bit E] (K : Constants C E)
 
 variable {K} in
 /-- Adding Shamir shares gives shares of the sum. -/
-theorem IsShamir.add {f g : C.Party → E} {a b : E} (hf : IsShamir K f a) (hg : IsShamir K g b) :
+theorem _root_.ThresholdLeanXmss.Dkg.IsShamir.add {f g : C.Party → E} {a b : E} (hf : IsShamir K f a) (hg : IsShamir K g b) :
     IsShamir K (fun i => f i + g i) (a + b) :=
   (hf.lin hg 1 1).congr (fun i => by ring) (by ring)
 
 variable {K} in
 /-- Left multiplication by a scalar scales the shared value. -/
-theorem IsShamir.mul_left {f : C.Party → E} {a : E} (hf : IsShamir K f a) (c : E) :
+theorem _root_.ThresholdLeanXmss.Dkg.IsShamir.mul_left {f : C.Party → E} {a : E} (hf : IsShamir K f a) (c : E) :
     IsShamir K (fun i => c * f i) (c * a) :=
   (hf.lin (IsShamir.const K 0) c 0).congr (fun i => by ring) (by ring)
 
 variable {K} in
 /-- Right multiplication by a scalar scales the shared value. -/
-theorem IsShamir.mul_right {f : C.Party → E} {a : E} (hf : IsShamir K f a) (c : E) :
+theorem _root_.ThresholdLeanXmss.Dkg.IsShamir.mul_right {f : C.Party → E} {a : E} (hf : IsShamir K f a) (c : E) :
     IsShamir K (fun i => f i * c) (a * c) :=
   (hf.mul_left c).congr (fun i => by ring) (by ring)
 
 variable {K} in
 /-- Dividing each Shamir share by a scalar divides the shared value by that scalar. -/
-theorem IsShamir.div {f : C.Party → E} {a : E} (hf : IsShamir K f a) (c : E) :
+theorem _root_.ThresholdLeanXmss.Dkg.IsShamir.div {f : C.Party → E} {a : E} (hf : IsShamir K f a) (c : E) :
     IsShamir K (fun i => f i / c) (a / c) :=
   (hf.mul_left c⁻¹).congr (fun i => by ring) (by ring)
 

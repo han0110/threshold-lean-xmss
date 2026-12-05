@@ -1,7 +1,6 @@
 module
 
-import all Init.Control.State
-public import ThresholdLeanXmssDkg.Proofs.Mpc.Rest
+public import ThresholdLeanXmssDkg.Proofs.Mpc.AdversaryRound
 
 /-!
 # The contract of a public step
@@ -136,7 +135,9 @@ theorem exec_public (hash : Hash C (OracleComp (unifSpec + hs))) (mode : Reshare
   simp only [Program.exec, Instr.exec, ExecM.runFrom, party]
   simp
   refine bind_congr fun r => ?_
-  cases r <;> rfl
+  cases r with
+  | none => simp only [StateT.run_failure, OptionT.map_failure]; rfl
+  | some pub => rfl
 
 end Public
 

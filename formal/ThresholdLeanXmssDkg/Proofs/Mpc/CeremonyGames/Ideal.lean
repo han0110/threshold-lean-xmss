@@ -76,12 +76,12 @@ def MpcDeliveredIdeal : Prop :=
             mpcEmulationError F E sessions q
 
 omit [DecidableEq E] in
-/-- `mpcSecurityHidden` from the gap of the delivery, the emulation of the delivered games and
-`mpcCorrectnessHidden`. -/
-theorem mpcSecurityHidden.of_parts (gap : MpcDeliveryGap aes Th K F mode sessions)
+/-- `MpcSecurityHidden` from the gap of the delivery, the emulation of the delivered games and
+`MpcCorrectnessHidden`. -/
+theorem MpcSecurityHidden.of_parts (gap : MpcDeliveryGap aes Th K F mode sessions)
     (emulation : MpcDeliveredIdeal aes Th K F mode sessions)
-    (correct : mpcCorrectnessHidden F aes Th K mode sessions) :
-    mpcSecurityHidden F aes Th K mode sessions := by
+    (correct : MpcCorrectnessHidden F aes Th K mode sessions) :
+    MpcSecurityHidden F aes Th K mode sessions := by
   intro sep _ operators D X A q budget
   have h₁ := gap D X A
   have h₂ := emulation operators D X A q budget

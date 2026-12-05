@@ -116,11 +116,6 @@ def receivedDigests (W : World hs C) (j : C.Party) (copy : Shares C Bit) (count 
   C.terms.map fun T => settledValue W (Dkg.liftStreams (C := C)
     (if j ∈ C.holders T then pure zeroSeed else real.copy (vector count (copy T)))) zeroSeed
 
-omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] [Field E] [Algebra Bit E] in
-/-- The committee's list of terms contains every term. -/
-theorem mem_terms (T : C.Term) : T ∈ C.terms := by
-  simp [Committee.terms]
-
 /-- When each holder of a term has one copy and each other operator sends its outbox of `open`,
 operator `j` receives the copy of each term from its owner. -/
 private theorem openCopy_honest (j : C.Party) (inbox : Mail C E) (V : C.Party → Shares C Bit)

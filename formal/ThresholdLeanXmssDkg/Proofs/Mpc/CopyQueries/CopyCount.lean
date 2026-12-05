@@ -1,6 +1,5 @@
 module
 
-import all Init.Control.State
 public import ThresholdLeanXmssDkg.Proofs.Mpc.CopyQueries.CopyBirthday
 
 /-!
@@ -35,21 +34,6 @@ def CountsTo {α : Type} (oa : OracleComp spec α) (n : ℕ) (rest : α → ℕ)
 
 variable {p}
 
-/-- A bound on the calls at `p` bounds the calls at each predicate below `p`. -/
-theorem IsQueryBoundP.of_imp {p' : κ → Prop} (hp : ∀ t, p' t → p t) {α : Type} :
-    ∀ {oa : OracleComp spec α} {n : ℕ}, IsQueryBoundP oa p n → IsQueryBoundP oa p' n := by
-  intro oa
-  induction oa using OracleComp.inductionOn with
-  | pure a => exact fun _ => isQueryBoundP_pure _ _ _
-  | query_bind t f ih =>
-    intro n h
-    rw [isQueryBoundP_query_bind_iff] at h ⊢
-    refine ⟨h.1.imp (fun hn hp' => hn (hp t hp')) id, fun u => (ih u (h.2 u)).mono ?_⟩
-    by_cases hq : p' t
-    · simp [hq, hp t hq]
-    · simp only [hq, ite_false]
-      split_ifs <;> omega
-
 /-- A computation with a fixed query bound leaves any additional budget for its continuation. -/
 theorem countsTo_of_isQueryBoundP {α : Type} {oa : OracleComp spec α} {n m : ℕ}
     (h : IsQueryBoundP oa p n) : CountsTo p oa (n + m) fun _ => m := fun _ hp _ ob L hob => by
@@ -58,54 +42,46 @@ theorem countsTo_of_isQueryBoundP {α : Type} {oa : OracleComp spec α} {n m : �
 
 end Budget
 
-section Walk
+namespace AnySpec
 
-variable {ι : Type} {hs : OracleSpec ι} {C : Committee} {E : Type} (Pd : ι → Prop)
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} {E : Type} (Pd : (unifSpec + hs).Domain → Prop)
 
-/-- The calls of an operator program that can add a cell of `Pd`. -/
-def PartyCounted : (PartySpec (StreamWorld hs C) C E RealSpec).Domain → Prop
-  | .inl (.inl t) => WorldCounted (hs := hs) (C := C) Pd t
+/-- The calls of an operator program that can add a call of `Pd`. -/
+def PartyCounted : (PartySpec hs C E RealSpec).Domain → Prop
+  | .inl (.inl t) => Pd t
   | _ => False
 
 /-- The bound `n` of the counted calls of a stopped program from its next round on. -/
-private def StepBound {α : Type} (st : Step (StreamWorld hs C) C E RealSpec α) (n : ℕ) : Prop :=
+private def StepBound {α : Type} (st : Step hs C E RealSpec α) (n : ℕ) : Prop :=
   match st with
   | .done _ => True
   | .wait _ k => ∀ inbox, IsQueryBoundP (k inbox) (PartyCounted (hs := hs) (C := C) (E := E) Pd) n
   | .call _ k => ∀ out, IsQueryBoundP (k out) (PartyCounted (hs := hs) (C := C) (E := E) Pd) n
 
-private theorem advance_query_bind' {α : Type} (t : (unifSpec + StreamWorld hs C).Domain)
-    (f : (unifSpec + StreamWorld hs C).Range t →
-      OracleComp (PartySpec (StreamWorld hs C) C E RealSpec) (Option α)) :
-    advance (OracleComp.lift (OracleSpec.query (spec := PartySpec (StreamWorld hs C) C E RealSpec)
-        (Sum.inl (Sum.inl t))) >>= f) =
-      OracleComp.lift (OracleSpec.query (spec := unifSpec + StreamWorld hs C) t) >>= fun r =>
-        advance (f r) := rfl
-
 /-- The local steps of a program spend only its own budget, and leave the rest for the stopped
 program. -/
 private theorem advance_bind_bound {α β : Type}
-    (oa : OracleComp (PartySpec (StreamWorld hs C) C E RealSpec) (Option α))
-    (k : Step (StreamWorld hs C) C E RealSpec α → OracleComp (unifSpec + StreamWorld hs C) β)
+    (oa : OracleComp (PartySpec hs C E RealSpec) (Option α))
+    (k : Step hs C E RealSpec α → OracleComp (unifSpec + hs) β)
     (extra : ℕ) :
     ∀ n, IsQueryBoundP oa (PartyCounted (hs := hs) (C := C) (E := E) Pd) n →
       (∀ st b, b ≤ n → StepBound Pd st b →
-        IsQueryBoundP (k st) (WorldCounted (hs := hs) (C := C) Pd) (extra + b)) →
-      IsQueryBoundP (advance oa >>= k) (WorldCounted (hs := hs) (C := C) Pd) (extra + n) := by
+        IsQueryBoundP (k st) Pd (extra + b)) →
+      IsQueryBoundP (advance oa >>= k) Pd (extra + n) := by
   induction oa using OracleComp.inductionOn with
   | pure a =>
     intro n _ hk
-    rw [show advance (pure a : OracleComp (PartySpec (StreamWorld hs C) C E RealSpec) _) =
+    rw [show advance (pure a : OracleComp (PartySpec hs C E RealSpec) _) =
       pure (.done a) from rfl, pure_bind]
     exact hk (.done a) n le_rfl trivial
   | query_bind t f ih =>
     intro n h hk
     rw [isQueryBoundP_query_bind_iff] at h
     rcases t with (q | outbox) | input
-    · rw [advance_query_bind', bind_assoc, isQueryBoundP_query_bind_iff]
-      have same : PartyCounted (hs := hs) (C := C) (E := E) Pd (.inl (.inl q)) = WorldCounted (hs := hs) (C := C) Pd q := rfl
+    · rw [advance_local_bind, bind_assoc, isQueryBoundP_query_bind_iff]
+      have same : PartyCounted (hs := hs) (C := C) (E := E) Pd (.inl (.inl q)) = Pd q := rfl
       refine ⟨?_, fun u => ?_⟩
-      · by_cases hc : WorldCounted (hs := hs) (C := C) Pd q
+      · by_cases hc : Pd q
         · right
           have hn := h.1.resolve_left (not_not.mpr (same ▸ hc))
           omega
@@ -119,21 +95,21 @@ private theorem advance_bind_bound {α β : Type}
         · have hn := h.1.resolve_left (not_not.mpr (same ▸ hc))
           omega
         · exact le_rfl
-    · change IsQueryBoundP (k (.wait outbox f)) (WorldCounted (hs := hs) (C := C) Pd) (extra + n)
+    · change IsQueryBoundP (k (.wait outbox f)) Pd (extra + n)
       exact hk _ n le_rfl fun inbox => by simpa [PartyCounted] using h.2 inbox
-    · change IsQueryBoundP (k (.call input f)) (WorldCounted (hs := hs) (C := C) Pd) (extra + n)
+    · change IsQueryBoundP (k (.call input f)) Pd (extra + n)
       exact hk _ n le_rfl fun out => by simpa [PartyCounted] using h.2 out
 
 /-- The local steps of the operators in order spend the sum of their budgets. -/
 private theorem sequenceFin_advance_bind_bound {α β : Type} : ∀ {N : ℕ}
-    (oa : Fin N → OracleComp (PartySpec (StreamWorld hs C) C E RealSpec) (Option α))
+    (oa : Fin N → OracleComp (PartySpec hs C E RealSpec) (Option α))
     (budget : Fin N → ℕ)
     (_h : ∀ i, IsQueryBoundP (oa i) (PartyCounted (hs := hs) (C := C) (E := E) Pd) (budget i))
-    (k : (Fin N → Step (StreamWorld hs C) C E RealSpec α) →
-      OracleComp (unifSpec + StreamWorld hs C) β) (extra : ℕ),
+    (k : (Fin N → Step hs C E RealSpec α) →
+      OracleComp (unifSpec + hs) β) (extra : ℕ),
     (∀ st (b : Fin N → ℕ), (∀ i, b i ≤ budget i) → (∀ i, StepBound Pd (st i) (b i)) →
-      IsQueryBoundP (k st) (WorldCounted (hs := hs) (C := C) Pd) (extra + ∑ i, b i)) →
-    IsQueryBoundP ((OverPermutation.sequenceFin fun i => advance (oa i)) >>= k) (WorldCounted (hs := hs) (C := C) Pd)
+      IsQueryBoundP (k st) Pd (extra + ∑ i, b i)) →
+    IsQueryBoundP ((OverPermutation.sequenceFin fun i => advance (oa i)) >>= k) Pd
       (extra + ∑ i, budget i)
   | 0, oa, budget, h, k, extra, hk => by
     simp only [OverPermutation.sequenceFin, pure_bind, Finset.univ_eq_empty, Finset.sum_empty,
@@ -157,8 +133,8 @@ private theorem sequenceFin_advance_bind_bound {α β : Type} : ∀ {N : ℕ}
 
 /-- The program of operator `j` after a round with the messages `sent` of the coalition. -/
 private def roundResume {α : Type} (D : Coalition C) (sent : C.Party → C.Party → Option (Msg E))
-    (steps : C.Party → Step (StreamWorld hs C) C E RealSpec α) (j : C.Party) :
-    OracleComp (PartySpec (StreamWorld hs C) C E RealSpec) (Option α) :=
+    (steps : C.Party → Step hs C E RealSpec α) (j : C.Party) :
+    OracleComp (PartySpec hs C E RealSpec) (Option α) :=
   match steps j with
   | .done out => pure out
   | .wait _ resume => if j ∈ D.1 then pure none else
@@ -166,7 +142,7 @@ private def roundResume {α : Type} (D : Coalition C) (sent : C.Party → C.Part
   | .call _ _ => pure none
 
 private theorem roundResume_bound {α : Type} (D : Coalition C) (sent : C.Party → C.Party → Option (Msg E))
-    (steps : C.Party → Step (StreamWorld hs C) C E RealSpec α) (budget : C.Party → ℕ)
+    (steps : C.Party → Step hs C E RealSpec α) (budget : C.Party → ℕ)
     (h : ∀ j, StepBound Pd (steps j) (budget j)) (j : C.Party) :
     IsQueryBoundP (roundResume D sent steps j) (PartyCounted (hs := hs) (C := C) (E := E) Pd) (budget j) := by
   have hj := h j
@@ -181,17 +157,17 @@ private theorem roundResume_bound {α : Type} (D : Coalition C) (sent : C.Party 
       exact hj _
 
 private theorem stepRound_bind_bound {α β : Type} (D : Coalition C)
-    (net : NetAdversary (StreamWorld hs C) C E) (state : net.State) (n : ℕ) (rest : net.State → ℕ)
-    (hr : ∀ sent, CountsTo (WorldCounted (hs := hs) (C := C) Pd) (net.round state sent) n
+    (net : NetAdversary hs C E) (state : net.State) (n : ℕ) (rest : net.State → ℕ)
+    (hr : ∀ sent, CountsTo Pd (net.round state sent) n
       fun r => rest r.1)
-    (steps : C.Party → Step (StreamWorld hs C) C E RealSpec α)
+    (steps : C.Party → Step hs C E RealSpec α)
     (b : C.Party → ℕ) (h : ∀ j, StepBound Pd (steps j) (b j))
-    (k : (net.State × (C.Party → Step (StreamWorld hs C) C E RealSpec α) ×
-        (C.Party → C.Party → Option (Msg E))) → OracleComp (unifSpec + StreamWorld hs C) β)
+    (k : (net.State × (C.Party → Step hs C E RealSpec α) ×
+        (C.Party → C.Party → Option (Msg E))) → OracleComp (unifSpec + hs) β)
     (extra : ℕ)
     (hk : ∀ st (b' : C.Party → ℕ), (∀ j, b' j ≤ b j) → (∀ j, StepBound Pd (st.2.1 j) (b' j)) →
-      IsQueryBoundP (k st) (WorldCounted (hs := hs) (C := C) Pd) (rest st.1 + extra + ∑ j, b' j)) :
-    IsQueryBoundP (stepRound publicRoles D net state steps >>= k) (WorldCounted (hs := hs) (C := C) Pd)
+      IsQueryBoundP (k st) Pd (rest st.1 + extra + ∑ j, b' j)) :
+    IsQueryBoundP (stepRound publicRoles D net state steps >>= k) Pd
       (n + (extra + ∑ j, b j)) := by
   unfold stepRound
   simp only [publicRoles, bind_assoc, pure_bind]
@@ -211,24 +187,24 @@ private theorem stepRound_bind_bound {α β : Type} (D : Coalition C)
     (roundResume_bound Pd D result.2 steps b h) (fun st => k (result.1, st, result.2))
     (rest result.1 + extra) (fun st b' hb hs => hk (result.1, st, result.2) b' hb hs)
   rw [← Nat.add_assoc]
-  convert (congrArg (fun f : C.Party → OracleComp (unifSpec + StreamWorld hs C) (Step
-      (StreamWorld hs C) C E RealSpec α) =>
+  convert (congrArg (fun f : C.Party → OracleComp (unifSpec + hs) (Step
+      hs C E RealSpec α) =>
     IsQueryBoundP (OverPermutation.sequenceFin f >>= fun st => k (result.1, st, result.2))
-      (WorldCounted (hs := hs) (C := C) Pd) (rest result.1 + extra + ∑ j, b j)) he).mpr hseq using 1
+      Pd (rest result.1 + extra + ∑ j, b j)) he).mpr hseq using 1
   congr 2
   funext j
   cases steps j <;> rfl
 
-/-- The cost of the adversary's rounds is at most the number of rounds times its budget per
-round. -/
+/-- At most `step` counted adversary calls per round give at most `fuel * step` calls over the
+rounds. -/
 private theorem executeRounds_bound_steps {α : Type} (D : Coalition C)
-    (net : NetAdversary (StreamWorld hs C) C E) (step : ℕ)
-    (hr : ∀ state sent, IsQueryBoundP (net.round state sent) (WorldCounted (hs := hs) (C := C) Pd)
+    (net : NetAdversary hs C E) (step : ℕ)
+    (hr : ∀ state sent, IsQueryBoundP (net.round state sent) Pd
       step) :
-    ∀ fuel state (steps : C.Party → Step (StreamWorld hs C) C E RealSpec α) (b : C.Party → ℕ),
+    ∀ fuel state (steps : C.Party → Step hs C E RealSpec α) (b : C.Party → ℕ),
       (∀ j, StepBound Pd (steps j) (b j)) →
       IsQueryBoundP (executeRounds publicRoles D net fuel state steps)
-        (WorldCounted (hs := hs) (C := C) Pd) (fuel * step + ∑ j, b j)
+        Pd (fuel * step + ∑ j, b j)
   | 0, state, steps, b, h => isQueryBoundP_pure _ _ _
   | fuel + 1, state, steps, b, h => by
     unfold executeRounds
@@ -243,13 +219,13 @@ private theorem executeRounds_bound_steps {α : Type} (D : Coalition C)
 
 /-- The count of a phase with a bound for each round of the adversary. -/
 theorem executePhase_bound_steps {α : Type} (D : Coalition C)
-    (net : NetAdversary (StreamWorld hs C) C E) (step : ℕ)
-    (hr : ∀ state sent, IsQueryBoundP (net.round state sent) (WorldCounted (hs := hs) (C := C) Pd)
+    (net : NetAdversary hs C E) (step : ℕ)
+    (hr : ∀ state sent, IsQueryBoundP (net.round state sent) Pd
       step)
     (fuel : ℕ) (state : net.State)
-    (program : C.Party → PartyM (StreamWorld hs C) C E RealSpec α) (b : C.Party → ℕ)
+    (program : C.Party → PartyM hs C E RealSpec α) (b : C.Party → ℕ)
     (hp : ∀ j, j ∉ D.1 → IsQueryBoundP (program j).run (PartyCounted (hs := hs) (C := C) (E := E) Pd) (b j)) :
-    IsQueryBoundP (executePhase publicRoles D net fuel state program) (WorldCounted (hs := hs) (C := C) Pd)
+    IsQueryBoundP (executePhase publicRoles D net fuel state program) Pd
       (fuel * step + ∑ j, b j) := by
   unfold executePhase startSteps
   simp only [publicRoles]
@@ -264,6 +240,16 @@ theorem executePhase_bound_steps {α : Type} (D : Coalition C)
     · exact isQueryBoundP_pure _ _ _
     · exact hp j hj
   · exact executeRounds_bound_steps Pd D net step hr fuel state st b' hs
+
+end AnySpec
+
+section Walk
+
+variable {ι : Type} {hs : OracleSpec ι} {C : Committee} {E : Type} (Pd : ι → Prop)
+
+/-- The calls of an operator program that can add a cell of `Pd`. -/
+abbrev PartyCounted : (PartySpec (StreamWorld hs C) C E RealSpec).Domain → Prop :=
+  AnySpec.PartyCounted (WorldCounted (hs := hs) (C := C) Pd)
 
 end Walk
 
@@ -321,7 +307,7 @@ theorem exchange_bound (outbox : Mail C E) :
   refine optionT_bind_bound (n := 0) (m := 0) ?_ (fun inbox => ?_) le_rfl
   · simp only [OptionT.run_lift]
     refine (isQueryBoundP_bind ?_ fun _ _ => isQueryBoundP_pure _ _ 0).mono le_rfl
-    exact (isQueryBoundP_query_iff _ _ 0).2 fun h => absurd h (by simp [PartyCounted])
+    exact (isQueryBoundP_query_iff _ _ 0).2 fun h => (show False from h).elim
   · split_ifs
     · exact isQueryBoundP_pure _ _ _
     · exact isQueryBoundP_pure _ _ _
@@ -370,8 +356,10 @@ theorem execBound_set (s : σ) :
 
 /-- An immediate abort spends no queries. -/
 theorem execBound_failure {α : Type} :
-    ExecBound Pd (failure : StateT σ (PartyM (StreamWorld hs C) C E RealSpec) α) 0 :=
-  fun _ => isQueryBoundP_pure _ _ _
+    ExecBound Pd (failure : StateT σ (PartyM (StreamWorld hs C) C E RealSpec) α) 0 := by
+  intro s
+  rw [StateT.run_failure, OptionT.run_failure]
+  exact isQueryBoundP_pure _ _ _
 
 /-- Lifting an operator computation into a stateful program preserves its query budget. -/
 theorem execBound_lift {α : Type} {p : PartyM (StreamWorld hs C) C E RealSpec α} {n : ℕ}
@@ -572,8 +560,7 @@ theorem sum_const_party (B : ℕ) : ∑ _j : C.Party, B = C.n * B := by
 /-- The honest query budget sums the held-copy and received-copy hashes for each term and
 opening across operators. -/
 theorem terms_length_mul : C.terms.length * (2 * C.n) = termHashes C := by
-  simp only [termHashes, termCount, Committee.terms, Finset.length_toList, Finset.card_univ,
-    Fintype.card_finset_len, Fintype.card_fin]
+  rw [terms_length_eq, termHashes]
   ring
 
 /-- At each opening, an operator hashes at most one held and one received copy per term. -/

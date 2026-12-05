@@ -1,6 +1,5 @@
 module
 
-import all VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import ThresholdLeanXmssDkg.Proofs.SeedGeneration.Coupling.IdealCount
 
 /-!
@@ -39,11 +38,13 @@ private theorem liftSafe {α : Type} (oa : OracleComp (unifSpec + HashSpec) α)
   | query_bind t k ih =>
     rw [allQueriesSatisfy_query_bind_iff] at h
     unfold KeyM.lift
-    rw [liftComp_bind, liftComp_query]
-    refine allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 ?_) fun u => ih u (h.2 u)
+    rw [liftComp_bind, liftComp_liftM_query]
+    refine allQueriesSatisfy_bind ?_ fun u => ih u (h.2 u)
     cases t with
-    | inl n => trivial
-    | inr x => exact h.1
+    | inl n =>
+      exact (allQueriesSatisfy_query_iff (spec := (unifSpec + HashSpec) + KeySpec C) (.inl (.inl n)) _).2 trivial
+    | inr x =>
+      exact (allQueriesSatisfy_query_iff (spec := (unifSpec + HashSpec) + KeySpec C) (.inl (.inr x)) _).2 h.1
 
 private theorem lanesSafe (aes : Aes) (x : Array UInt64) :
     AllQueriesSatisfy ((romHash C aes).lanes x) (fun t => ¬ HashCounted (SeedGenCell C) t) := by

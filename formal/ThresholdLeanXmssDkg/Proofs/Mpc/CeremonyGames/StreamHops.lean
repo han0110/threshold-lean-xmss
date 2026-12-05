@@ -102,7 +102,7 @@ private theorem honest_streamGap_le (gap : HonestKeyGapBounded aes Th K F mode) 
 hidden-stream error, key collision bound and AES PRF advantage bound missing keys or outputs. For
 any output test they also bound its acceptance gap from the dealer, with the PRF advantage for
 that test. -/
-def mpcCompletenessByte : Prop :=
+def MpcCompletenessByte : Prop :=
   F.Separated → C.n ≤ 32 →
     ∀ request : F.Request,
       (Pr{let r ← honestSessionOutputs F aes Th K mode request}[∃ i,
@@ -119,12 +119,12 @@ def mpcCompletenessByte : Prop :=
                 (fun h => test <$> honestSession F h K mode request)
 
 omit [DecidableEq E] in
-/-- `mpcCompletenessByte` from the bound on the key gap of the honest run, with
-`mpcCompletenessHidden` in the world with the hidden streams. -/
+/-- `MpcCompletenessByte` from the bound on the key gap of the honest run, with
+`MpcCompletenessHidden` in the world with the hidden streams. -/
 theorem mpcCompletenessByte_of_keyGap (gap : HonestKeyGapBounded aes Th K F mode) :
-    mpcCompletenessByte aes Th K F mode := by
+    MpcCompletenessByte aes Th K F mode := by
   intro sep operators request
-  have hidden := mpcCompletenessHidden_proof aes Th K F mode sep sep operators request
+  have hidden := mpcCompletenessHidden aes Th K F mode sep sep operators request
   refine ⟨?_, fun test => ?_⟩
   · have stream := honest_streamGap_le aes Th K F mode gap request
       fun r => decide (∃ i, (r i).1 = none ∨ (r i).2 = none)

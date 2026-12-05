@@ -321,9 +321,9 @@ variable (aes : Aes) (Th : HashInput → HashOutput) (K : Constants C E) (F : Mp
   (mode : ReshareMode) (sessions : ℕ)
 
 omit [DecidableEq E] in
-/-- `mpcCompletenessByte` from the bound of the flag of the honest run. -/
+/-- `MpcCompletenessByte` from the bound of the flag of the honest run. -/
 theorem mpcCompletenessByte_of_keyBad (bad : HonestKeyBadBounded aes Th K F mode) :
-    mpcCompletenessByte aes Th K F mode :=
+    MpcCompletenessByte aes Th K F mode :=
   mpcCompletenessByte_of_natural aes Th K F mode
     (honestByteNatural aes Th K F mode) bad
 

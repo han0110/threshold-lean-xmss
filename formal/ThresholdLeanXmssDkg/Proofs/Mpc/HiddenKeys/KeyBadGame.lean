@@ -150,13 +150,6 @@ private theorem sessionParty_ok (F : MpcFamily C) (keyed : F.KeyCellsFree) (mode
     · exact pOk_pure _
     · exact pOk_failure
 
-variable {F : MpcFamily C} in
-/-- The honest programs of a ceremony make only local calls with `Pl`. -/
-def ProgramOk
-    (program : ℕ → F.Request → OracleComp (unifSpec + StreamWorld HashSpec C)
-      (C.Party → PartyM (StreamWorld HashSpec C) C E RealSpec F.Out)) : Prop :=
-  ∀ session tree, Reach Pl (fun ps => ∀ i, i ∉ D.1 → POk Pl (ps i)) (program session tree)
-
 include hok in
 /-- Honest ceremony programs respect the local query predicate when their keys satisfy the
 context condition and clear inputs avoid stream cells. -/
@@ -208,27 +201,6 @@ private theorem sessionRequest_ok
     exact reach_pure trivial
 
 end Main
-
-/-- A simulation of a computation whose calls have `Pout` makes only calls with `Pl`, when each
-answer to a call with `Pout` does, from each state. -/
-theorem reach_simulateQ_run {κ σ α : Type} {spec' : OracleSpec κ}
-    {Pl : (unifSpec + StreamWorld HashSpec C).Domain → Prop} (Pout : κ → Prop)
-    (impl : QueryImpl spec' (StateT σ (OracleComp (unifSpec + StreamWorld HashSpec C))))
-    (himpl : ∀ t, Pout t → ∀ s, Reach Pl (fun _ => True) ((impl t).run s)) :
-    ∀ (oa : OracleComp spec' α), Reach Pout (fun _ => True) oa →
-      ∀ s, Reach Pl (fun _ => True) ((simulateQ impl oa).run s) := by
-  intro oa
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-    intro _ s
-    simp only [simulateQ_pure, StateT.run_pure]
-    exact reach_pure trivial
-  | query_bind t k ih =>
-    intro h s
-    obtain ⟨ht, hk⟩ : Pout t ∧ ∀ u, Reach Pout (fun _ => True) (k u) := h
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query,
-      id_map, StateT.run_bind]
-    exact reach_bind _ _ (himpl t ht s) fun p _ => ih p.1 (hk p.1) p.2
 
 variable {F : MpcFamily C} in
 /-- A call of `main` that is no stream. -/

@@ -122,15 +122,15 @@ private theorem mpcDeliveredEmulation_of_seedPhase (sep : F.Separated) (Th : Has
     (postLifts_deliverPost (romHash C aes) D) (postCounted_deliverPost aes D)
 
 omit [DecidableEq E] in
-/-- `mpcSecurityHidden` from the contract of the check, the claim on the seed generation and
-`mpcCorrectnessHidden`. -/
-theorem mpcSecurityHidden.of_seedPhase (sep : F.Separated) (Th : HashInput → HashOutput)
+/-- `MpcSecurityHidden` from the contract of the check, the claim on the seed generation and
+`MpcCorrectnessHidden`. -/
+theorem MpcSecurityHidden.of_seedPhase (sep : F.Separated) (Th : HashInput → HashOutput)
     (law : HiddenPartiesLawEq aes Th K F mode)
     (check : CheckContract (romHash C aes) K mode F.Pub)
     (phase : SeedPhaseResamples C E aes Th)
-    (correct : mpcCorrectnessHidden F aes Th K mode sessions) :
-    mpcSecurityHidden F aes Th K mode sessions :=
-  mpcSecurityHidden.of_mpcDeliveredEmulation_correct aes Th K F mode sessions law
+    (correct : MpcCorrectnessHidden F aes Th K mode sessions) :
+    MpcSecurityHidden F aes Th K mode sessions :=
+  MpcSecurityHidden.of_mpcDeliveredEmulation_correct aes Th K F mode sessions law
     (mpcDeliveredEmulation_of_seedPhase (sep := sep) aes K F mode sessions Th check phase) correct
 
 end Claims

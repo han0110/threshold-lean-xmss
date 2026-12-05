@@ -76,6 +76,12 @@ def Instr.Admissible (ok : Array UInt64 → Prop) : Instr P → Prop
   | .public step => ∀ pub, IsQueryBound (step pub) () (fun input _ => ok input) (fun _ b => b)
   | _ => True
 
+/-- At each public state, an admissible public step queries only allowed lane inputs. -/
+theorem Instr.Admissible.publicQueries {ok : Array UInt64 → Prop}
+    {step : P → OracleComp PublicSpec (Option P)} (h : (Instr.public step).Admissible ok) (pub : P) :
+    AllQueriesSatisfy (step pub) ok :=
+  (allQueriesSatisfy_def _ _).mpr (h pub)
+
 section Generic
 
 variable (hash : Hash C (OracleComp (unifSpec + hs))) [Field E] [Algebra Bit E] (K : Constants C E)

@@ -136,7 +136,8 @@ def Step.mapImpl {α : Type} : Step hs' C E G α → Step hs C E G α
   | .wait outbox resume => .wait outbox fun inbox => simulateQ (partyImpl φ) (resume inbox)
   | .call input resume => .call input fun r => simulateQ (partyImpl φ) (resume r)
 
-private theorem liftM_query_party (t : (unifSpec + hs).Domain) :
+/-- Lifting a local query places it in the local branch of the operator oracle. -/
+theorem liftM_query_party (t : (unifSpec + hs).Domain) :
     (liftM (OracleSpec.query t) : OracleComp (PartySpec hs C E G) _) =
       OracleComp.lift (OracleSpec.query (spec := PartySpec hs C E G) (Sum.inl (Sum.inl t))) := by
   rcases t with n | x <;> rfl
@@ -148,16 +149,8 @@ theorem advance_liftComp_bind {α β : Type} (oa : OracleComp (unifSpec + hs) β
   induction oa using OracleComp.inductionOn with
   | pure b => simp
   | query_bind t k ih =>
-    simp only [liftComp_bind, liftComp_query, bind_assoc]
-    have hq : ((OracleSpec.query t).cont <$> liftM (OracleSpec.query (OracleSpec.query t).input) :
-        OracleComp (PartySpec hs C E G) _) =
-        OracleComp.lift (OracleSpec.query (spec := PartySpec hs C E G) (Sum.inl (Sum.inl t))) := by
-      rw [← liftM_query_party]; rfl
-    rw [hq]
-    refine (show advance (OracleComp.lift (OracleSpec.query (spec := PartySpec hs C E G)
-        (Sum.inl (Sum.inl t))) >>= fun x => (k x).liftComp (PartySpec hs C E G) >>= f) =
-      OracleComp.lift (OracleSpec.query (spec := unifSpec + hs) t) >>= fun r =>
-        advance ((k r).liftComp (PartySpec hs C E G) >>= f) from rfl).trans ?_
+    simp only [liftComp_bind, liftComp_liftM_query, bind_assoc, liftM_query_party]
+    refine (advance_local_bind t _).trans ?_
     simp only [ih]
 
 /-- The local steps of a program after `φ` are the local steps of the program, after `φ`. -/
@@ -217,6 +210,11 @@ theorem mapParty_bind {α β : Type} (x : PartyM hs' C E G α) (f : α → Party
   simp only [mapParty, OptionT.run_bind, OptionT.run_mk, simulateQ_bind, Option.elimM]
   refine bind_congr fun o => ?_
   cases o <;> simp
+
+/-- Mapping an operator program preserves its monad operations. -/
+theorem isMonadHom_mapParty :
+    Cslib.IsMonadHom (PartyM hs' C E G) (PartyM hs C E G) (mapParty φ) :=
+  Cslib.IsMonadHom.mk' (mapParty_pure φ) (mapParty_bind φ)
 
 /-- Changing the oracle of a local step simulates its oracle computation. -/
 theorem mapParty_localStep {β : Type} (oa : OracleComp (unifSpec + hs') β) :

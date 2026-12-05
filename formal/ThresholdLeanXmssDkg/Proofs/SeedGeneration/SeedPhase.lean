@@ -1,6 +1,6 @@
 module
 
-public import ThresholdLeanXmssDkg.Proofs.Mpc.CeremonyGames.Main
+public import ThresholdLeanXmssDkg.Proofs.Mpc.CeremonyGames.MainOracleRelation
 
 /-!
 # The seed phase in the proof world

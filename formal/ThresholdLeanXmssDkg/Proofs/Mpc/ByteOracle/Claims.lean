@@ -21,10 +21,10 @@ open EthLib.Cryptography.HashSig (HashSpec HashInput HashOutput)
 
 variable {C : Committee} {E : Type} [Field E] [Fintype E] [Algebra Bit E]
 
-/-- **`mpcCompletenessByte`** for each family that calls no stream cell in the clear. -/
-theorem mpcCompletenessByte_proof (aes : Aes) (Th : HashInput → HashOutput) (K : Constants C E)
+/-- **`MpcCompletenessByte`** for each family that calls no stream cell in the clear. -/
+theorem mpcCompletenessByte (aes : Aes) (Th : HashInput → HashOutput) (K : Constants C E)
     (F : MpcFamily C) (keyed : F.KeyCellsFree) (mode : ReshareMode) :
-    mpcCompletenessByte aes Th K F mode :=
+    MpcCompletenessByte aes Th K F mode :=
   mpcCompletenessByte_of_keyBad aes Th K F mode (honestKeyBadBounded aes Th K F mode keyed)
 
 section Keyed
@@ -35,7 +35,7 @@ variable [DecidableEq E] [SampleableType E] (aes : Aes) (Th : HashInput → Hash
 /-- **Security on the byte oracle**. For a separated family that opens its output, the gap under
 the committee and query bounds is at most the emulation error plus the key-hit and AES terms of
 both games. -/
-def mpcSecurityByte : Prop :=
+def MpcSecurityByte : Prop :=
   F.Separated → F.OpensOutput Th → C.n ≤ 32 →
     ∀ (D : Coalition C) (X : KeyedAux HashSpec F)
       (A : MpcAdversary HashSpec F E (X.toAux (romHash C aes).toHash)) (q : ℕ),
@@ -51,7 +51,7 @@ def mpcSecurityByte : Prop :=
 /-- **Correctness on the byte oracle**. For a separated family under the committee and query
 bounds, the probability of a wrong output or split vote is at most the correctness error plus
 the key-hit and AES terms. -/
-def mpcCorrectnessByte : Prop :=
+def MpcCorrectnessByte : Prop :=
   F.Separated → C.n ≤ 32 →
     ∀ (D : Coalition C) (X : KeyedAux HashSpec F)
       (A : MpcAdversary HashSpec F E (X.toAux (romHash C aes).toHash)) (q : ℕ),
@@ -61,16 +61,16 @@ def mpcCorrectnessByte : Prop :=
             streamAdvantage aes (romHash C aes) (baseCache Th) D
               (fun h => mpcFaultGame F h K mode D sessions A.liftStreams)
 
-/-- **`mpcSecurityByte`** for each family that calls no keyed cell in the clear. -/
-theorem mpcSecurityByte_proof (unkeyed : F.KeyedCellsFree) :
-    mpcSecurityByte aes Th K F mode sessions := fun sep opens operators D X A q budget =>
+/-- **`MpcSecurityByte`** for each family that calls no keyed cell in the clear. -/
+theorem mpcSecurityByte (unkeyed : F.KeyedCellsFree) :
+    MpcSecurityByte aes Th K F mode sessions := fun sep opens operators D X A q budget =>
   mpcSecurity_keyedHit_of_seedHides aes K F unkeyed mode sessions Th
     (mpcSeedHides_noMonitor aes Th K F sep mode sessions)
     (idealSeedHides aes Th K F sep mode sessions) sep opens operators D X A q budget
 
-/-- **`mpcCorrectnessByte`** for each family that calls no keyed cell in the clear. -/
-theorem mpcCorrectnessByte_proof (unkeyed : F.KeyedCellsFree) :
-    mpcCorrectnessByte aes Th K F mode sessions := fun sep operators D X A q budget =>
+/-- **`MpcCorrectnessByte`** for each family that calls no keyed cell in the clear. -/
+theorem mpcCorrectnessByte (unkeyed : F.KeyedCellsFree) :
+    MpcCorrectnessByte aes Th K F mode sessions := fun sep operators D X A q budget =>
   mpcCorrectness_keyedHit_of_seedHides aes K F unkeyed mode sessions Th
     (mpcSeedHides_wrongOutput aes Th K F sep mode sessions) sep operators D X A q budget
 

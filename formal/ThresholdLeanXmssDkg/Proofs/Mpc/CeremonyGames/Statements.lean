@@ -183,7 +183,7 @@ variable (aes : Aes) (Th : HashInput → HashOutput) (K : Constants C E) (mode :
 error bounds the gap between real and ideal acceptance for a static coalition, any auxiliary
 oracle and a hash-bounded adversary under the committee cap. This adapts Goldwasser and Lindell's
 unanimous abort without fairness and the output simulator of Goyal and Song. -/
-def mpcSecurityHidden : Prop :=
+def MpcSecurityHidden : Prop :=
   F.Separated → F.OpensOutput Th → C.n ≤ 32 →
     ∀ (D : Coalition C) (X : MpcAux HashSpec F) (A : MpcAdversary HashSpec F E X) (q : ℕ),
       MpcHashBounded mode sessions A q →
@@ -197,7 +197,7 @@ def mpcSecurityHidden : Prop :=
 budgets, the fixed error bounds inconsistent honest seeds, an incorrect honest output or
 disagreement after a vote. The abort model follows Goyal and Song and the broadcast vote of
 Goldwasser and Lindell. -/
-def mpcCorrectnessHidden : Prop :=
+def MpcCorrectnessHidden : Prop :=
   F.Separated → C.n ≤ 32 →
     ∀ (D : Coalition C) (X : MpcAux HashSpec F) (A : MpcAdversary HashSpec F E X) (q : ℕ),
       MpcHashBounded mode sessions A q →

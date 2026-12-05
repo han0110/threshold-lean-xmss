@@ -57,7 +57,7 @@ private theorem dkgForgeryGame_le_idealHidden [SampleableType E]
   set Q := signBudget C q (r + s)
   have budget : CeremonyHashBounded circuits settings ceremonies B Q :=
     forgerBudgetLifts aes circuits settings ceremonies D A q r s hq hr hs
-  have hhidden := dkgSecurityHidden_proof aes Th K circuits settings ceremonies computes bounded
+  have hhidden := dkgSecurityHidden aes Th K circuits settings ceremonies computes bounded
     operators size D _ B Q budget
   have hb := (treeGenProgram_hashBounded circuits bounded settings B ceremonies Q).1 budget
   have unkeyed := treeGenProgram_keyedCellsFree (C := C) circuits settings.batchSize bounded

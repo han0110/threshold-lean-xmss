@@ -29,20 +29,20 @@ variable {C : Committee} {E : Type} [Field E] [Fintype E] [DecidableEq E] [Algeb
 
 /-- For a separated family with hidden streams, the correctness error bounds the probability that
 the fault game detects inconsistent seeds, a wrong output or disagreement after a vote. -/
-theorem mpcCorrectnessHidden_proof (aes : Aes)
+theorem mpcCorrectnessHidden (aes : Aes)
     (Th : HashInput → HashOutput) (K : Constants C E) (F : MpcFamily C) (sep : F.Separated)
     (mode : ReshareMode) (sessions : ℕ) :
-    mpcCorrectnessHidden F aes Th K mode sessions :=
+    MpcCorrectnessHidden F aes Th K mode sessions :=
   fun _ => mpcCorrectnessHidden_tight aes Th K F sep mode sessions (two_lt_card K)
 
 /-- For a separated family that opens only its output, the security error bounds the real-to-ideal
 acceptance gap with hidden streams, a static coalition and a hash-bounded adversary under the
 committee cap. -/
-theorem mpcSecurityHidden_proof (aes : Aes) (Th : HashInput → HashOutput) (K : Constants C E)
+theorem mpcSecurityHidden (aes : Aes) (Th : HashInput → HashOutput) (K : Constants C E)
     (F : MpcFamily C) (mode : ReshareMode) (sessions : ℕ) :
-    mpcSecurityHidden F aes Th K mode sessions := fun sep opens =>
-  mpcSecurityHidden.of_seedPhase aes K F mode sessions sep Th (sep.hiddenPartiesLawEq opens aes K mode)
+    MpcSecurityHidden F aes Th K mode sessions := fun sep opens =>
+  MpcSecurityHidden.of_seedPhase aes K F mode sessions sep Th (sep.hiddenPartiesLawEq opens aes K mode)
     (checkContract K (romHash C aes) (two_lt_card K) mode) (seedPhaseResamples aes Th)
-    (mpcCorrectnessHidden_proof aes Th K F sep mode sessions) sep opens
+    (mpcCorrectnessHidden aes Th K F sep mode sessions) sep opens
 
 end ThresholdLeanXmss.Mpc

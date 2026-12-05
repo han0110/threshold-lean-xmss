@@ -1,7 +1,7 @@
 module
 
 public import ThresholdLeanXmssDkg.Proofs.TopSigning.Simulation.Count
-public import ThresholdLeanXmssDkg.Proofs.TopSigning.Simulation.Steps
+public import ThresholdLeanXmssDkg.Proofs.TopSigning.Simulation.FixedDrawComparison
 
 /-!
 # Uncharged hash calls of honest operators

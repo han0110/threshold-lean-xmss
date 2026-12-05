@@ -1,5 +1,6 @@
 module
 
+public import ThresholdLeanXmssDkg.Proofs.SeedGeneration.CommitRevealEcho
 public import ThresholdLeanXmssDkg.Proofs.Vote
 public import ThresholdLeanXmssDkg.Proofs.SeedGeneration.SeedCollision
 
@@ -123,11 +124,6 @@ variable (hash : Hash C (OracleComp (unifSpec + StreamWorld hs C))) (c : hs.Quer
 def keysOf (k : Seed × (C.Term → Seed) × (C.Party → Seed)) : Tsig.Keys C :=
   ⟨halfOf 0 k.1, k.2.1, k.2.2⟩
 
-/-- The echo of operator `i` to operator `j` in the seed generation. -/
-def echoOf (k : Seed × (C.Term → Seed) × (C.Party → Seed)) (shared : List Seed) (j : C.Party) :
-    List Seed :=
-  [k.1] ++ [shared.getD j.val zeroSeed]
-
 /-- The view of operator `i` after the reveal round with the inbox `inbox`. -/
 def viewOf (i : C.Party) (own : Parts C) (inbox : Mail C E) (j : C.Party) : Parts C :=
   if j = i then own else readReveal .seedGen (Msg.hashesOf (inbox j)) i j
@@ -136,9 +132,9 @@ def viewOf (i : C.Party) (own : Parts C) (inbox : Mail C E) (j : C.Party) : Part
 -/
 private def EchoStage (i : C.Party) (k : Seed × (C.Term → Seed) × (C.Party → Seed)) (shared : List Seed)
     (step : Step (StreamWorld hs C) C E RealSpec (Tsig.Keys C)) : Prop :=
-  ∃ resume, step = .wait (fun j => if j = i then none else some (.hashes (echoOf k shared j))) resume ∧
+  ∃ resume, step = .wait (fun j => if j = i then none else some (.hashes (echoOf .seedGen k shared j))) resume ∧
     ∀ inbox next K, next ∈ simulateQ (cacheAnswer c) (advance (resume inbox)) →
-      next.output = some K → K = keysOf k ∧ ∀ j, j ≠ i → Msg.hashesOf (inbox j) = echoOf k shared j
+      next.output = some K → K = keysOf k ∧ ∀ j, j ≠ i → Msg.hashesOf (inbox j) = echoOf .seedGen k shared j
 
 /-- Before the reveal round, an operator sends its reveals. It then derives keys from its view and
 hashes its shared seeds. -/
@@ -334,9 +330,9 @@ private theorem stage_chain (x : C.Party) (s0 s1 s2 s3 : Step (StreamWorld hs C)
     (h2 : NextIn c in2 s1 s2) (h3 : NextIn c in3 s2 s3) {K : Tsig.Keys C} (hK : s3.output = some K) :
     ∃ own k shared,
       s1.delivered = (fun j => if j = x then none else some (.hashes (revealTo .seedGen own x j))) ∧
-      s2.delivered = (fun j => if j = x then none else some (.hashes (echoOf k shared j))) ∧
+      s2.delivered = (fun j => if j = x then none else some (.hashes (echoOf .seedGen k shared j))) ∧
       Derived hash c x own in2 k shared ∧ K = keysOf k ∧
-      ∀ j, j ≠ x → Msg.hashesOf (in3 j) = echoOf k shared j := by
+      ∀ j, j ≠ x → Msg.hashesOf (in3 j) = echoOf .seedGen k shared j := by
   obtain ⟨own, outbox, resume, rfl, hc⟩ := h0
   rcases hc in1 s1 h1 with rfl | ⟨resume1, rfl, hr⟩
   · cases h2
@@ -393,7 +389,7 @@ theorem executePhase_seedGen_pair (A : NetAdversary (StreamWorld hs C) C E) (sta
       Ki = keysOf (k i) ∧ Kj = keysOf (k j) ∧
       Msg.hashesOf (inbox i j) = revealTo .seedGen (own j) j i ∧
       Msg.hashesOf (inbox j i) = revealTo .seedGen (own i) i j ∧
-      echoOf (k j) (shared j) i = echoOf (k i) (shared i) j := by
+      echoOf .seedGen (k j) (shared j) i = echoOf .seedGen (k i) (shared i) j := by
   unfold executePhase startSteps at h
   obtain ⟨s0, hs0, h⟩ := mem_setBind.1 h
   have h0 : ∀ x, x ∉ D.1 → ∃ own, CommitStage hash c x own (s0 x) := fun x hx => by
@@ -630,7 +626,7 @@ private theorem seedPhase_agree (aes : Aes) (D : Coalition C) (A : NetAdversary 
   obtain ⟨own, inbox, k, shared, der_i, der_j, eq_i, eq_j, rev_i, rev_j, echo⟩ :=
     executePhase_seedGen_pair (hiddenHash (romHash C aes) D) c D A st0 (st1, keys)
       hphase hi hj hij hki' hkj'
-  simp only [echoOf, List.cons_append, List.nil_append, List.cons.injEq, and_true] at echo
+  simp only [echoOf, ↓reduceIte, List.cons_append, List.nil_append, List.cons.injEq, and_true] at echo
   subst eq_i eq_j
   rcases hdiff with hpar | ⟨T, hTi, hTj, hseed⟩ | ⟨-, hpair⟩
   · exact absurd (by simp only [keysOf, echo.1]) hpar

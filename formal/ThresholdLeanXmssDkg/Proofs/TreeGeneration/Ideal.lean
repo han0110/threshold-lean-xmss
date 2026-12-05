@@ -107,7 +107,7 @@ def ceremonyIdealError (C : Committee) (E : Type) [Field E] [Fintype E] (circuit
 games for a static coalition, an auxiliary oracle and a hash-bounded adversary. It adapts
 unanimous abort without fairness from Goldwasser and Lindell, Definitions 3 and 7, to a game for
 one key set. -/
-def dkgSecurityHidden : Prop :=
+def DkgSecurityHidden : Prop :=
   RowCircuitsCompute circuits (fixedHash C Th) → RowCircuitsBounded circuits →
     C.n ≤ 32 → 0 < settings.batchSize →
       ∀ (D : Coalition C) (X : AuxOracle HashSpec C) (A : CeremonyAdversary HashSpec C E X)

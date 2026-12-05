@@ -1,5 +1,6 @@
 module
 
+public import ThresholdLeanXmssDkg.Proofs.Mpc.Check.Shares
 public import ThresholdLeanXmssDkg.Proofs.Mpc.Instr
 
 /-!
@@ -29,15 +30,6 @@ variable {ι : Type} {hs : OracleSpec ι} {C : Committee} {E : Type} [Field E] [
 def liftedPart (tuples : List (Tuple C)) (part : Tuple C → Shares C Bit) : Shares C E :=
   fun T k =>
     (tuples.flatMap fun τ => vector τ.count fun g => algebraMap Bit E (part τ T g)).getD k 0
-
-/-- The weight of tuple `k` that `x` keeps. -/
-def wordWeightOf (τ : List E) (count k : ℕ) : E :=
-  coinProduct τ sliceBits (coins count - sliceBits) (wordOf count k) * K.weight (bitOf k)
-
-/-- The claim of the check, as a sharing with the same value at every position. -/
-def claimOf (τ : List E) (count : ℕ) (Z : Shares C E) : Shares C E := fun T _ =>
-  ∑ k ∈ Finset.range (2 ^ sliceBits * sliceWidth count),
-    coinProduct τ 0 sliceBits (sliceOf count k) * wordWeightOf K τ count k * Z T k
 
 /-- One slice step of the check. The reshare of the first step has the comparison of the views in its
 frame. -/

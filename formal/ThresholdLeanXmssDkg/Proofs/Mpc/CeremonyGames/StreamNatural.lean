@@ -143,9 +143,9 @@ private theorem honestKeyGapBounded_of_natural (natural : HonestByteNatural aes 
   exact h.trans (bad tree test)
 
 omit [DecidableEq E] in
-/-- `mpcCompletenessByte` from the naturality and the bound of the flag of the honest run. -/
+/-- `MpcCompletenessByte` from the naturality and the bound of the flag of the honest run. -/
 theorem mpcCompletenessByte_of_natural (natural : HonestByteNatural aes Th K F mode)
-    (bad : HonestKeyBadBounded aes Th K F mode) : mpcCompletenessByte aes Th K F mode :=
+    (bad : HonestKeyBadBounded aes Th K F mode) : MpcCompletenessByte aes Th K F mode :=
   mpcCompletenessByte_of_keyGap aes Th K F mode
     (honestKeyGapBounded_of_natural aes Th K F mode natural bad)
 

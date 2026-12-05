@@ -88,7 +88,7 @@ theorem topTree_topMask_fresh (enc : TopX C D → HashInput) (Dset : Set HashInp
         (simulateQ deriveOverImpl (Tsig.topTree (namedOver D u) publicParam seeds)))).run ⟨cache, ∅, log⟩),
       z.2.table y = none := by
   intro z hz
-  have hcall := Mpc.IsQueryBoundP.of_imp (fun t (ht : t = .inr y) => by subst ht; exact hy)
+  have hcall := OracleComp.IsQueryBoundP.of_imp (fun t (ht : t = .inr y) => by subst ht; exact hy)
     (noTopMaskRead_restrict enc _ (namedOver_topTree_noTopMask D u publicParam seeds))
   rw [deriveIdeal_run_table_noCall y _ (by convert hcall) _ z hz]
   rfl

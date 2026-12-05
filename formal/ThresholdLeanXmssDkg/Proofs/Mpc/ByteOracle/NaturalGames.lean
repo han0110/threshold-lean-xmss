@@ -133,10 +133,10 @@ the coins. -/
 theorem simulateQ_seedPhase (coins : ∀ n, impl (.inl n) = query (spec := unifSpec + hs') (.inl n))
     (D : Coalition C) (A : NetAdversary hs C E) :
     simulateQ impl (seedPhase hash D A) = seedPhase (mapDkgHash (simulateQ impl) hash) D
-      (mapNet impl A) := by
+      (NetAdversary.mapImpl impl A) := by
   unfold seedPhase
-  simp only [simulateQ_bind, simulateQ_executePhase, mapParty_seedGen impl hash coins,
-    simulateQ_voteRound, simulateQ_pure]
+  simp only [simulateQ_bind, simulateQ_executePhase_mapImpl, mapParty_seedGen impl hash coins,
+    simulateQ_voteRound_mapImpl, simulateQ_pure]
   refine bind_congr fun state => bind_congr fun r => ?_
   have e : (fun j => Option.map (simulateQ impl)
       (Option.map (fun k => hash.voteSeed k.publicParam) (r.2 j))) =
@@ -210,7 +210,7 @@ theorem mapState_sessionRequest {α : Type} (A : NetAdversary hs C E) (tree : F.
         monitor A tree) =
       sessionRequest publicRoles (mapDkgHash (simulateQ impl) hash) mode D sessions
         (fun session tree => mapParties impl <$> simulateQ impl (program session tree))
-        (fun keys tree outputs => simulateQ impl (monitor keys tree outputs)) (mapNet impl A)
+        (fun keys tree outputs => simulateQ impl (monitor keys tree outputs)) (NetAdversary.mapImpl impl A)
         tree := by
   apply StateT.ext
   intro s
@@ -218,7 +218,7 @@ theorem mapState_sessionRequest {α : Type} (A : NetAdversary hs C E) (tree : F.
   split_ifs
   · simp only [publicRoles_honest, StateT.run_bind, StateT.run_lift,
       StateT.run_set, StateT.run_pure, simulateQ_bind, simulateQ_pure, bind_assoc, pure_bind,
-      bind_map_left, simulateQ_executePhase, simulateQ_voteRound, option_map_genVote]
+      bind_map_left, simulateQ_executePhase_mapImpl, simulateQ_voteRound_mapImpl, option_map_genVote]
     rfl
   · simp
 
@@ -241,7 +241,7 @@ theorem mapState_deliveredRequest {α : Type} (A : NetAdversary hs C E) (tree : 
         monitor A tree) =
       deliveredRequest publicRoles (mapDkgHash (simulateQ impl) hash) mode D sessions
         (fun session tree => mapParties impl <$> simulateQ impl (program session tree))
-        (fun keys tree outputs => simulateQ impl (monitor keys tree outputs)) (mapNet impl A)
+        (fun keys tree outputs => simulateQ impl (monitor keys tree outputs)) (NetAdversary.mapImpl impl A)
         tree := by
   simp only [deliveredRequest, mapState_bind, mapState_get, mapState_sessionRequest,
     apply_ite (mapState impl), mapState_lift, publicRoles_honest, mapDkgHash_toHash,

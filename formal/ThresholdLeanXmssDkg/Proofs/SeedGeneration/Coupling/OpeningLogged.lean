@@ -108,7 +108,7 @@ private theorem coupleOpen_isQueryBoundP_commitQueries (hn : C.n ≤ 256) (i : C
     IsQueryBoundP (commitQueries ((byteWorld (C := C) aes).emulatedHash D) .seedGen i own)
       (CoupleOpenTargetQuery (CoupleOpenCorruptCommit D)) 0 := by
   refine isQueryBoundP_mapM_zero _ (fun j => ?_) _
-  refine IsQueryBoundP.of_imp (p := CoupleOpenTargetQuery (CoupleOpenLateTarget D ∅))
+  refine IsQueryBoundP.of_imp (p' := CoupleOpenTargetQuery (CoupleOpenLateTarget D ∅))
     (fun t ht => ?_) (coupleOpen_isQueryBoundP_commit_honest aes D ∅ hn i j hi _)
   rcases t with n | x | x
   · exact ht.elim

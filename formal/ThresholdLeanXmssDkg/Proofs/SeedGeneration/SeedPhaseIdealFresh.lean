@@ -311,7 +311,7 @@ def pubSeeds (D : Coalition C) (k : Seed × (C.Term → Seed) × (C.Party → Se
 the hash of the shared keys, when the shared terms include a hidden term. -/
 def echoInputOf (D : Coalition C) (i : C.Party) (k : Seed × (C.Term → Seed) × (C.Party → Seed))
     (shared : List Seed) (j : C.Party) : List Seed :=
-  if HiddenList D i j then [k.1] ++ (sharedTerms i j).map (pubSeeds D k) else echoOf k shared j
+  if HiddenList D i j then [k.1] ++ (sharedTerms i j).map (pubSeeds D k) else echoOf .seedGen k shared j
 
 section EchoProgram
 
@@ -377,7 +377,7 @@ private theorem pubSeeds_fixKeys (D : Coalition C) (i : C.Party) (t : C.Term →
 private theorem echoInputOf_fixKeys (D : Coalition C) (i : C.Party) (t : C.Term → Seed) (pr : C.Pair → Seed)
     (k : Seed × (C.Term → Seed) × (C.Party → Seed)) (shared : List Seed) (j : C.Party) :
     echoInputOf D i (fixKeys D i t pr k) shared j = echoInputOf D i k shared j := by
-  simp only [echoInputOf, echoOf, pubSeeds_fixKeys]
+  simp only [echoInputOf, echoOf, ↓reduceIte, pubSeeds_fixKeys]
   rfl
 
 private theorem seedGenInput_keys_base (hash : Hash C (OracleComp (unifSpec + hs))) (D : Coalition C)
@@ -1166,7 +1166,7 @@ private theorem not_hiddenList_of_mem {i j : C.Party} (hj : j ∈ D.1) : ¬ Hidd
 
 private theorem echoOf_zeroHidden_of_not {i j : C.Party} (h : ¬ HiddenList D i j)
     (k : Seed × (C.Term → Seed) × (C.Party → Seed)) (l : List Seed) :
-    echoOf k (zeroHidden D i l) j = echoOf k l j := by
+    echoOf .seedGen k (zeroHidden D i l) j = echoOf .seedGen k l j := by
   unfold echoOf
   rw [getD_zeroHidden]
   simp only [h, ↓reduceIte]
@@ -1181,7 +1181,7 @@ private theorem echoInputOf_zeroHidden (i : C.Party) (k : Seed × (C.Term → Se
 
 private theorem echoInputOf_of_not_hiddenList {i j : C.Party} (h : ¬ HiddenList D i j)
     (k : Seed × (C.Term → Seed) × (C.Party → Seed)) (l : List Seed) :
-    echoInputOf D i k l j = echoOf k l j := by
+    echoInputOf D i k l j = echoOf .seedGen k l j := by
   simp [echoInputOf, h]
 
 /-- The reveal results with `zeroHidden` on the shared keys. -/
@@ -1195,7 +1195,7 @@ echoes on the inputs disagree. -/
 def EchoMismatch (ys : C.Party → Option ((Seed × (C.Term → Seed) × (C.Party → Seed)) × List Seed)) :
     Prop :=
   ∃ j k yj yk, j ∉ D.1 ∧ k ∉ D.1 ∧ k ≠ j ∧ ys j = some yj ∧ ys k = some yk ∧ HiddenList D k j ∧
-    ¬ (echoOf yk.1 yk.2 j = echoOf yj.1 yj.2 k ↔
+    ¬ (echoOf .seedGen yk.1 yk.2 j = echoOf .seedGen yj.1 yj.2 k ↔
       echoInputOf D k yk.1 yk.2 j = echoInputOf D j yj.1 yj.2 k)
 
 private theorem isAbort_echoInbox (sent : C.Party → C.Party → Option (Msg E)) (views : C.Party → C.Party → Parts C)
@@ -1246,7 +1246,7 @@ private theorem echoResult_eq_inputEchoResult (sent : C.Party → C.Party → Op
       refine List.any_eq_true.2 ⟨k, List.mem_finRange k, ?_⟩
       simp only [IE, roundInbox, hk, ↓reduceIte, echoSteps, echoStep, hn, Step.delivered]
       rfl
-    have hk : ∀ k, k ≠ j → (Msg.hashesOf (IE k) = echoOf yj.1 yj.2 k ↔
+    have hk : ∀ k, k ≠ j → (Msg.hashesOf (IE k) = echoOf .seedGen yj.1 yj.2 k ↔
         Msg.hashesOf (IM k) = echoInputOf D j yj.1 (zeroHidden D j yj.2) k) := by
       intro k hkj
       rw [echoInputOf_zeroHidden]
@@ -1254,7 +1254,7 @@ private theorem echoResult_eq_inputEchoResult (sent : C.Party → C.Party → Op
       · have e1 : IE k = IM k := by simp only [IE, IM, roundInbox, hkD, ↓reduceIte]
         rw [e1, echoInputOf_of_not_hiddenList D (not_hiddenList_of_mem D hkD)]
       · obtain ⟨yk, hyk⟩ := Option.ne_none_iff_exists'.1 (hlive k hkD)
-        have eE : Msg.hashesOf (IE k) = echoOf yk.1 yk.2 j := by
+        have eE : Msg.hashesOf (IE k) = echoOf .seedGen yk.1 yk.2 j := by
           simp only [IE, roundInbox, hkD, ↓reduceIte, echoSteps, echoStep, hyk, Step.delivered,
             echoOut, Ne.symm hkj, Msg.hashesOf]
         have eM : Msg.hashesOf (IM k) = echoInputOf D k yk.1 yk.2 j := by
@@ -1267,7 +1267,7 @@ private theorem echoResult_eq_inputEchoResult (sent : C.Party → C.Party → Op
           exact h ⟨j, k, yj, yk, hjD, hkD, hkj, hy, hyk, hh, hne⟩
         · have hh' : ¬ HiddenList D j k := fun h' => hh ((hiddenList_comm D j k).1 h')
           rw [echoInputOf_of_not_hiddenList D hh, echoInputOf_of_not_hiddenList D hh']
-    have hall : (∀ k, k ≠ j → Msg.hashesOf (IE k) = echoOf yj.1 yj.2 k) ↔
+    have hall : (∀ k, k ≠ j → Msg.hashesOf (IE k) = echoOf .seedGen yj.1 yj.2 k) ↔
         ∀ k, k ≠ j → Msg.hashesOf (IM k) = echoInputOf D j yj.1 (zeroHidden D j yj.2) k :=
       forall_congr' fun k => imp_congr_right fun hkj => hk k hkj
     split_ifs with h1 h2 h2

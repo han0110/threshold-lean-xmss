@@ -294,9 +294,6 @@ def CoupleRealIsTopUpToRaw : Prop :=
             accepts (baseCache Th)
               ((fun z => z.2.2) <$> topForgeryGameRaw aes K circuits settings ceremonies D A)
 
-/-- The top tree with zero values. The keys of an operator do not read the top tree of the dealer. -/
-def zeroTop : Tsig.TopTree := ⟨Vector.replicate _ (Vector.replicate _ ⟨0, 0⟩), ⟨0, 0⟩⟩
-
 /-- **Seed generation with a programmed dealer**. The simulator draws uniform dealer values and
 writes them after the commit round. Each honest operator then votes on its own parameter. -/
 def seedPhaseProgrammed (D : Coalition C) (A : NetAdversary (StreamWorld HashSpec C) C E) :

@@ -189,16 +189,13 @@ theorem isQueryBoundP_sequenceFin_zero {κ α : Type} {spec : OracleSpec κ} {p 
       (isQueryBoundP_sequenceFin_zero (fun i : Fin n => X i.succ) fun i => h i.succ)
       fun _ => isQueryBoundP_pure _ _ _
 
-/-- A vote round with votes that call no cell spends only the round of the adversary. -/
-theorem voteRound_bound {Pd : HashInput → Prop} (net : NetAdversary (StreamWorld HashSpec C) C E)
-    (step : ℕ)
-    (hr : ∀ state sent, IsQueryBoundP (net.round state sent)
-      (WorldCounted (hs := HashSpec) (C := C) Pd) step)
-    (state : net.State) (vote : C.Party → Option (OracleComp (unifSpec + StreamWorld HashSpec C) Seed))
-    (hv : ∀ j hashed, vote j = some hashed →
-      IsQueryBoundP hashed (WorldCounted (hs := HashSpec) (C := C) Pd) 0) :
-    IsQueryBoundP (voteRound publicRoles D net state vote)
-      (WorldCounted (hs := HashSpec) (C := C) Pd) step := by
+/-- A vote round with votes that call no counted cell spends only the round of the adversary. -/
+theorem voteRound_bound {ι : Type} {hs : OracleSpec ι} {Pd : (unifSpec + hs).Domain → Prop}
+    (D : Coalition C) (net : NetAdversary hs C E) (step : ℕ)
+    (hr : ∀ state sent, IsQueryBoundP (net.round state sent) Pd step)
+    (state : net.State) (vote : C.Party → Option (OracleComp (unifSpec + hs) Seed))
+    (hv : ∀ j hashed, vote j = some hashed → IsQueryBoundP hashed Pd 0) :
+    IsQueryBoundP (voteRound publicRoles D net state vote) Pd step := by
   unfold voteRound
   refine (isQueryBoundP_bind (n := 0) (m := step) (isQueryBoundP_sequenceFin_zero _ fun j => ?_)
     fun honest _ => ?_).mono (by omega)
@@ -232,7 +229,7 @@ theorem seedPhase_bound (net : NetAdversary HashSpec C E) (start step : ℕ)
   refine (isQueryBoundP_bind (n := start) (m := (setupRounds + 1) * step + C.n * C.n)
     (liftStreams_bound (hstart.of_imp counted)) fun state _ => ?_).mono (by omega)
   refine (isQueryBoundP_bind (n := setupRounds * step + ∑ _j : C.Party, C.n) (m := step)
-    (executePhase_bound_steps SharedKeysCell D (liftNet net) step hr
+    (AnySpec.executePhase_bound_steps (WorldCounted SharedKeysCell) D (liftNet net) step hr
     setupRounds state _ (fun _ => C.n) fun j _ => seedGen_bound aes D j) fun r _ => ?_).mono
     (by rw [sum, Nat.add_one_mul]; omega)
   obtain ⟨state, keys⟩ := r

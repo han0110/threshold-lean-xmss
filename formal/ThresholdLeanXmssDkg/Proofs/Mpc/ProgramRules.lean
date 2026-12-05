@@ -1,6 +1,5 @@
 module
 
-import all VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import ThresholdLeanXmssDkg.Proofs.Mpc.Check.CheckTiming
 public import ThresholdLeanXmssDkg.Proofs.Mpc.InputRel
 
@@ -108,11 +107,8 @@ omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 oracles. -/
 theorem allQueries_liftStreams {α : Type} {oa : OracleComp (unifSpec + hs) α}
     (h : AllQueriesSatisfy oa (IsHashOnly hs)) :
-    AllQueriesSatisfy (Dkg.liftStreams (C := C) oa) (IsWorldHash hs C) := by
-  refine AllQueriesSatisfy.simulateQ h fun t ht => ?_
-  rcases t with n | x
-  · exact (ht : False).elim
-  · exact (allQueriesSatisfy_query_iff (spec := unifSpec + StreamWorld hs C) _ _).2 trivial
+    AllQueriesSatisfy (Dkg.liftStreams (C := C) oa) (IsWorldHash hs C) :=
+  Dkg.allQueries_liftStreams h (fun _ hn => (show False from hn).elim) (fun _ _ => trivial)
 
 omit [DecidableEq ι] [∀ t, SampleableType (hs.Range t)] in
 /-- A list of computations that call only the queries `Q`. -/
@@ -199,7 +195,7 @@ theorem romHash_hashOnly (aes : Aes) :
   refine ⟨fun input => ?_, fun seed x => ?_⟩
   · show AllQueriesSatisfy ((romHash C aes).lanes input) _
     rw [romHash_lanes_eq, map_eq_bind_pure_comp]
-    exact (allQueriesSatisfy_query_bind_iff _ _ _).2 ⟨trivial, fun _ => trivial⟩
+    exact (allQueriesSatisfy_query_bind_iff _ _ _).2 ⟨trivial, fun _ => allQueriesSatisfy_pure _ _⟩
   · show AllQueriesSatisfy ((romHash C aes).prf seed x) _
     rw [romHash_prf_eq]
     exact allQueries_map _ ((allQueriesSatisfy_query_iff _ _).2 trivial)
