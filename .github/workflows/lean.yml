@@ -42,6 +42,12 @@ jobs:
           python3 -I .github/scripts/escape_scan.py \
             formal/ThresholdLeanXmss formal/ThresholdLeanXmss.lean formal/ThresholdLeanXmssTest \
             formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
+      # The library and proof modules have no raised limit, no silenced linter, no `bv_decide` and no command that
+      # only prints.
+      - name: Forbid raised limits, silenced linters and print commands
+        run: |
+          ! grep -rnE 'set_option +(maxHeartbeats|maxRecDepth|synthInstance\.maxHeartbeats|linter\.[A-Za-z.]+ +false)|bv_decide|^ *#(eval|check|print)' \
+            formal/ThresholdLeanXmss formal/ThresholdLeanXmss.lean formal/ThresholdLeanXmssDkg formal/ThresholdLeanXmssDkg.lean
       # Each declaration of the library, of its proofs and of the tests depends only on `propext`, `Classical.choice`
       # and `Quot.sound`. Lean collects the axioms through each dependency, as `#print axioms` does.
       - name: Check the axioms of each declaration

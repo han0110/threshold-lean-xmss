@@ -21,10 +21,11 @@ check_module() {
     if [[ "$kind" == module ]]; then
       echo "module"
       echo "import all $module"
+      echo "public meta import Lean.Elab.Command"
     else
       echo "import $module"
+      echo "import Lean.Elab.Command"
     fi
-    echo "import Lean.Elab.Command"
     sed "s/MODULE/$module/g" <<'LEAN'
 open Lean Elab Command in
 run_cmd do
