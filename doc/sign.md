@@ -189,16 +189,17 @@ Let $k$ be the number of chains with $p_l < 3$. Then $23 \le k \le 58$, and $k \
 
 ### 3.7 The top layer
 
-The key generation signs the root $r_b$ of bottom tree $b$ with top key $b$ by steps 2 to 10 at the top layer, after the vote of the tree in [`dkg.md`](dkg.md).
+The key generation signs the root $r_b$ of bottom tree $b$ with top key $b$ by steps 1 to 10 at the top layer, after the vote of the tree in [`dkg.md`](dkg.md).
 
 - $m = r_b$ has 16 bytes, and the masks take $r_b$ with 16 zero bytes.
-- $J$ is the first $t$ operators. Each other operator receives the parts of $J$ and combines them, so it stores the same signature.
+- $J$ is the first $t$ operators. Each other operator receives the parts of $J$ and combines them. So each operator stores the same signature, or it aborts when a member of $J$ sends it a wrong part.
+- A failed codeword search in step 5 comes after the parts of round 1 went out. The Lean oracle `topRequestAnswer` gives no part of round 1 for such a tree. One search fails with probability at most $(1 - \mathrm{CODE\_SIZE} / 2^{128})^{2^{32}}$, half the bound of `signingCorrectness` in [`formal/README.md`](../formal/README.md).
 - No agreement comes first, because each honest operator signs only the root of the first kept tree $b$.
 - The note, Section 2.1, signs the root in MPC with no masks on the top keys.
 
 ## 4. Security
 
-The signing targets the unforgeability of a threshold one-time signature, the game of [BBDLN26, Def. 3.2, Fig. 3](https://eprint.iacr.org/2026/2142). Lean proves the formal claim of 4.2 for the signing with a trusted dealer. No Lean claim covers the key generation of [`dkg.md`](dkg.md).
+The signing targets the unforgeability of a threshold one-time signature, the game of [BBDLN26, Def. 3.2, Fig. 3](https://eprint.iacr.org/2026/2142). Lean proves the formal claim of 4.2 for the signing with a trusted dealer. The four theorems of [`formal/ThresholdLeanXmssDkg/README.md`](../formal/ThresholdLeanXmssDkg/README.md) cover the key generation of the Lean model, as [`dkg.md`, 3.3](dkg.md#33-security) gives. They do not certify the Rust code.
 
 The reduction of [BBDLN26, Thm. 3.1](https://eprint.iacr.org/2026/2142) uses two properties.
 

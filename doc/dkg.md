@@ -550,13 +550,13 @@ In the honest case, $P_0$ outputs $1 + 2 + \dots + 10 = 11$. If $P_2$ is corrupt
 
 #### Syntax
 
-$\mathsf{OpenSh}(\langle v \rangle, \mathrm{payload}) \to v$ or abort. One round, $n(n-1)$ messages. It outputs the correct value or aborts.
+$\mathsf{OpenSh}(\langle v \rangle) \to v$ or abort. One round, $n(n-1)$ messages. It outputs the correct value or aborts.
 
 #### Protocol
 
-1. $P_i$ sends $v_i$ and a payload to all.
+1. $P_i$ sends $v_i$ to all.
 2. $P_j$ takes $V$ through $v_0, \dots, v_{t-1}$ and aborts unless $v_t, \dots, v_{n-1}$ lie on $V$.
-3. $P_j$ outputs $V(0)$ and the payloads.
+3. $P_j$ outputs $V(0)$.
 
 #### Correctness
 
@@ -614,6 +614,8 @@ Here $\mathsf{Rand}(\rho, 1)$ gives $k$ elements of $\mathbb F_{128}$, and $\mat
 
 The first coin of the check has $d + d'$ values, and each later coin has one value. An operator aborts when one of the 7 slice coins is $0$, and when the last coin $r$ is $0$ or $1$ [GS20, Prot. 15](https://eprint.iacr.org/2020/134), step 6.
 
+A halving coin can be $0$ or $1$, as in the Lean model. [GS20, Prot. 11 and 12](https://eprint.iacr.org/2020/134) take it outside these nodes, and this is a difference. A uniform coin still misses a wrong step with probability at most $2 / 2^{128}$.
+
 #### Security
 
 The opening securely computes $F_{\mathrm{coin}}$ with abort [GS20, Lemma 3](https://eprint.iacr.org/2020/134).
@@ -631,7 +633,7 @@ The view $h_T$ of a held term is the list of the bits that 1.6 appends to it. Th
 
 - An operator aborts at the end of that round unless each received value equals the value of its own view of $T$.
 - So two honest holders with different copies abort before any secret-dependent value opens, with the pair-wise consistency of [BGIN20, §2.3.1](https://eprint.iacr.org/2020/1451) and the order of [BGIN20, §4.2](https://eprint.iacr.org/2020/1451).
-- Two different views have the same value for at most $d' / 2^{128}$ of the weights, because the value is a multilinear polynomial in $r$.
+- Two views of the same length that differ in one bit have the same value for at most $d' / 2^{128}$ of the fresh weights, because the value is a multilinear polynomial in $r$. The honest holders of a term run the same public program, so their views of it have the same length.
 - [BGIN20, §2.3.1](https://eprint.iacr.org/2020/1451) and [CGH+18, Prot. 3.3](https://eprint.iacr.org/2018/570) compare a hash of the views. The value under the weights of a coin in place of the hash is a difference, and it needs no hash call.
 - Only the holders of $T$ get its value.
 
@@ -806,12 +808,13 @@ The seed generation and each whole run of a tree end with one vote on an assumed
 | bottom tree $b$ | $b$, the rows of `cpk`, the commitments, the root and a zero top signature |
 
 - The top signature follows the vote, so the vote has zero bytes in its place. No vote follows the top signature.
+- The top vote does not cover the rows and the commitments of the top tree, as `voteTopBytes` of the Lean model. The honest operators agree on them because the check and $\mathsf{OpenRep}$ give each honest operator the correct opened values or an abort.
 - The vote adapts [GL05, Section 1.5](https://eprint.iacr.org/2002/040), with a hash in the place of a bit, and the abort message of [GS20, Prot. 6](https://eprint.iacr.org/2020/134).
 - All operators of a ceremony must run the same version of the code. Two versions with different vote contents give different votes, so the ceremony aborts at the vote.
 
 #### Retry
 
-A failed run of a tree is run again, with the same files and the same count of keys. Then correct outputs give the same tree, and the top key signs one root. The code has no repair for different files, so all operators delete an `operator` file that only some hold.
+A failed run of a tree is run again, with the same files and the same count of keys. Then correct outputs give the same tree. Each operator records the root before its first top part and refuses another root, so the top key signs one root, as `signBottomOnce` of the Lean model. The code has no repair for different files, so all operators delete an `operator` file that only some hold.
 
 #### Fewer keys
 
@@ -833,7 +836,7 @@ A batch of 128 chains has $L = 72$ AND layers and $m = 24$ halvings. Its check c
 | open       | $\mathsf{OpenRep}$                                                                                                    | 1                             |
 | total      |                                                                                                                       | 126 (peer) or 198 (collector) |
 
-The coins of the check open $d + d' + m + 1 = 67$ values, for $d = 18$, $d' = 24$ and $m = 24$. So they send $16 \cdot 67 = 1072$ bytes from $P_i$ to each $P_j$ in each batch.
+The coins of the check open $d + d' + m + 1$ values. A batch of 128 chains has $(d, d', m) = (18, 24, 24)$, so its coins send $16 \cdot 67 = 1072$ bytes from $P_i$ to each $P_j$. A batch of 128 commitments has $(17, 23, 23)$ and sends $16 \cdot 64 = 1024$ bytes. A partial batch sends fewer.
 
 A commitment batch has 24 AND layers and 76 (peer) or 100 (collector) rounds. A ceremony has no PRSS setup. A setup with commit, reveal and echo in each ceremony would add 3 rounds and $32 (s + 4)$ bytes from $P_i$ to each $P_j$, for $s$ shared terms.
 
@@ -842,7 +845,7 @@ A commitment batch has 24 AND layers and 76 (peer) or 100 (collector) rounds. A 
 | top tree        | $126 + 1 = 127$ $(199)$                   | $2^{16} \cdot (3 \cdot 58 + 1)$        | rows and commitments of $2^{16} \cdot (48 \cdot 58 + 16)$ bytes, 184 MB, and the Merkle levels |
 | bottom tree $b$ | $126 + 1 + 2 = 129$ $(201)$               | $2^{16} \cdot (3 \cdot 58 + 1)$        | the same and the top signature             |
 
-The terms are a chain batch, the vote and the top signature. The top signature sends at most $16 (1 + 58)$ bytes from each signer to each other operator and calls $H$ in the clear, as [`sign.md`, 3.6](sign.md#36-cost) gives.
+The terms are a chain batch, the vote and the top signature. They assume that all batches of a tree run at the same time. With `--concurrency 1`, a full top tree in peer mode takes $29{,}696 \cdot 126 + 512 \cdot 76 + 1 = 3{,}780{,}609$ rounds. The parts of the top signature are at most $16 (1 + 58) = 944$ bytes from each signer to each other operator, and it calls $H$ in the clear, as [`sign.md`, 3.6](sign.md#36-cost) gives. Each message also has a length word of 8 bytes and a frame header of 16 bytes, and each operator outside the quorum sends an empty message in both rounds.
 
 The seed generation, the top tree and each bottom tree end with one vote round, as 3.1 describes. A vote is 40 bytes from $P_i$ to each $P_j$, and the two frame headers of its channel add 32 bytes. So the seed generation takes 4 rounds in the place of 3. The hash of the public result of a bottom tree, about 184 MB, takes about 0.2 s on the CPU of the benchmark, against about 1,100 s for the tree at 2-of-3.
 
@@ -866,7 +869,7 @@ A bottom tree is $2^{16} \cdot 58$ chains, 29,696 chain batches. Signing takes 2
 
 ### 3.3 Security
 
-The key generation targets the security of the trusted dealer of $\mathsf{KeyGen}$ [BBDLN26](https://eprint.iacr.org/2026/2142), with unanimous abort on an assumed broadcast channel for the vote, against a malicious adversary that statically corrupts up to $t - 1$ of the $n = 2t - 1$ operators. The Lean proofs in `formal/` cover the signing with a trusted dealer only, and no Lean claim covers the key generation.
+The key generation targets the security of the trusted dealer of $\mathsf{KeyGen}$ [BBDLN26](https://eprint.iacr.org/2026/2142), with unanimous abort on an assumed broadcast channel for the vote, against a malicious adversary that statically corrupts up to $t - 1$ of the $n = 2t - 1$ operators. The four theorems of [`formal/ThresholdLeanXmssDkg/README.md`](../formal/ThresholdLeanXmssDkg/README.md), `dkgTreeSecurity`, `dkgCorrectness`, `dkgCompleteness` and `dkgSecurityPreservation`, cover the key generation of the Lean model, with a static coalition, synchronous rounds, a new session for each ceremony and hypotheses on the row circuits. They do not certify the Rust code.
 
 The security argument follows the steps of [GS20](https://eprint.iacr.org/2020/134).
 
@@ -877,9 +880,9 @@ The security argument follows the steps of [GS20](https://eprint.iacr.org/2020/1
 | check     | the check securely computes $F_{\mathrm{multVerify}}$ with abort                                                        | [GS20, Lemma 11](https://eprint.iacr.org/2020/134) |
 | one batch | a batch securely computes its outputs with abort in the $`\{F_{\mathrm{mult}}, F_{\mathrm{multVerify}}\}`$-hybrid model | [GS20, Thm. 2](https://eprint.iacr.org/2020/134)   |
 
-The check misses a wrong tuple with probability at most $(d + 2(m+1)) / (2^{128} - 2) < 2^{-121}$, for $d = 18$ coins and $m = 24$ halvings. Two different views of a term pass the comparison of 1.9 with probability at most $d' / 2^{128} < 2^{-123}$, for $d' \le 24$ weights.
+The check misses a wrong tuple with probability at most $(d + 2(m+1)) / (2^{128} - 2) < 2^{-121}$, for $d = 18$ coins and $m = 24$ halvings. Two views of a term with the same length and a different bit pass the comparison of 1.9 with probability at most $d' / 2^{128} < 2^{-123}$, for $d' \le 24$ weights.
 
-Two PRSS keys give the same 128-bit AES key with probability at most $k^2 / 2^{129}$, for the $k$ seeds and pair keys.
+Two PRSS keys give the same 128-bit AES key with probability at most $k^2 / 2^{129}$, for the $k$ seeds and pair keys that have a part of an honest operator. The coalition fixes its other keys alone, so they can be equal, and they hide nothing from it.
 
 The argument assumes that AES-128 is a multi-key PRF on the hidden PRSS keys. The budget $q$ counts oracle calls, not time.
 
@@ -911,6 +914,20 @@ The named commitments of 3.1 are not in the note [Wam26](https://github.com/TomW
 | erasure         | An operator must erase its private ceremony state at the end of each ceremony, as [`sign.md`](sign.md#4-security) assumes. |
 | attempts        | All operators stay online and keep their store, so they count the same attempts of each tree and use the same session.    |
 | fewer keys      | No proof covers a tree with fewer keys.                                                                                    |
+
+#### Differences from the Lean model
+
+- The batches of a ceremony run at the same time, each on its channel. The Lean program runs them one after another.
+- A stream label in a session is the channel, the round and the index, not `freshLabel`. A step draws only the streams that it uses, so the count of oracle calls differs from `prssRandomness`.
+- Each operator counts each start of a ceremony on disk. The Lean model counts the attempts of the votes, `sessionAttempts`.
+- The terms are in the order of their bit sets, and a view has its columns gate first. The Lean model has `C.terms` and `layerGates`. The two holders of a term use one order, so the comparison holds, but the bytes of a view differ.
+- The commitment batches start on a new channel after the chain batches, and a short batch has dummy SIMD instances. The Lean model cuts the joined `genKinds` into batches, so the counts of batches, rounds and check errors differ.
+- $\mathsf{OpenRep}$ hashes the tag and the packed words. `openRepHeld` hashes the tag, the bit length as `u32` and the packed bits.
+- $\mathsf{OpenSh}$ refuses a short share. `openSh` reads a missing share as zero.
+- The top session has the quorum of the first $t$ operators, and each other operator combines the parts. `TopRequest` has any quorum and no other receiver.
+- A failed top session writes no tree file, and a new start runs the ceremony and the session again. `signBottomOnce` stores the failure.
+- A failed codeword search of a top session comes after the parts of round 1 went out, as [`sign.md`, 3.7](sign.md#37-the-top-layer) gives. For such a tree, `topRequestAnswer` gives no part of round 1.
+- A tree with fewer keys has surrogate nodes. `treeGen` makes a full tree.
 
 ## References
 
