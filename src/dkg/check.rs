@@ -6,7 +6,7 @@
 //!   halves this tuple `R` times, and `randomization` masks and opens the last tuple.
 //! - A step reshares two additive values in peer mode, applies `conv`, and takes its challenge from a coin.
 //! - With ideal coins, a wrong tuple passes with a probability of at most `(d + 2 (R + 1)) / (2^128 - 2)` for `d` coins
-//!   and `R` halving steps. `doc/dkg.md`, Section 3.3, adds the advantages against AES-128 and Keccak-256.
+//!   and `R` halving steps. `doc/dkg.md`, Section 3.3, adds the advantage against AES-128.
 //!
 //! The module differs from the prototype in these points.
 //!
@@ -24,7 +24,7 @@
 //! [prototype]: https://github.com/TomWambsgans/sphincs.art/tree/df77d5671f70ba4959264183296777bdddec778d/crates/rss
 
 use std::array::from_fn;
-use std::mem;
+use std::{iter, mem};
 
 use primitives::bit_fold::{BLOCK, BitFold};
 use primitives::bits::bit_transpose_64bytes;
@@ -37,7 +37,6 @@ use primitives::multilinear::eq_table;
 use crate::dkg::mpc::reshare::Reshare;
 use crate::dkg::mpc::{Additive, Party, Shamir, Tuples, xor_into};
 use crate::node::net::Channel;
-use crate::prawns::Key;
 
 pub const SLICES: usize = 128;
 /// The words of a block in `accumulate`. Its table of 2187 points and its rows of the slices stay
@@ -115,11 +114,6 @@ fn compare_out(party: &Party, weights: &[F128], views: &[Vec<u64>]) -> Vec<Vec<u
     (0..party.group.n).map(shared).collect()
 }
 
-fn challenge(party: &Party, key: &Key) -> F128 {
-    let mut candidates = (0..).map(|index| party.expand(key, index, 1)[0]);
-    candidates.find(|&r| r != F128::ZERO && r != F128::ONE).unwrap()
-}
-
 /// XORs `x_z AND y_z` into row `z` of `products` at each point `z` of `{0, 1, INF}^m`, for `2^m`
 /// rows of `x` and of `y`.
 ///
@@ -182,11 +176,22 @@ fn eights(vector: &[F128]) -> &[[F128; 8]] {
     vector.as_chunks().0
 }
 
+/// The length of a vector of `length` elements in a halving step. A vector of more than 16 elements pads to a multiple
+/// of 16, and a shorter vector to an even length.
+fn padded(length: usize) -> usize {
+    length.next_multiple_of(if length > 16 { 16 } else { 2 })
+}
+
+/// The number `R` of halving steps of a check with slices of `length` words, the slice steps included.
+fn halvings(length: usize) -> usize {
+    let lengths = iter::successors(Some(64 * length), |&length| (length > 1).then(|| padded(length) / 2));
+    SLICES.trailing_zeros() as usize + lengths.count() - 1
+}
+
 /// Pads `x` and `y`, and returns in one pass the two local inner products of a halving step, of
-/// `c^(1) = <a^(1), b^(1)>` and `p_2 = <a^(1) + a^(2), b^(1) + b^(2)>`. A vector of more than 16 elements pads to a
-/// multiple of 16, and a shorter vector to an even length.
+/// `c^(1) = <a^(1), b^(1)>` and `p_2 = <a^(1) + a^(2), b^(1) + b^(2)>`.
 fn sums(x: &mut Vec<Shamir>, y: &mut Vec<Shamir>) -> [F128; 2] {
-    let length = x.len().next_multiple_of(if x.len() > 16 { 16 } else { 2 });
+    let length = padded(x.len());
     x.resize(length, F128::ZERO);
     y.resize(length, F128::ZERO);
     let ((a_1, a_2), (b_1, b_2)) = (x.split_at(length / 2), y.split_at(length / 2));
@@ -368,19 +373,18 @@ pub async fn mult_verification(party: &Party, channel: &mut Channel, mut tuples:
 }
 
 /// `De-Linearization` (Protocol 13). A coin gives the coins `tau` of the tensor `beta`, and the
-/// claim is `<z> = conv(sum beta [[z^(i)]])`. The coin then gives the weights `r` that cover the
-/// longest view, and the values of the views to compare.
+/// claim is `<z> = conv(sum beta [[z^(i)]])`. The coin then gives the weights `r` that cover `viewBitsOf`, the tuple
+/// bits and the two elements of each reshare of the check, and the values of the views to compare.
 async fn de_linearization(
     party: &Party,
     channel: &mut Channel,
     tuples: &mut Tuples,
 ) -> Result<(Slices, Shamir, Vec<Vec<u64>>), String> {
-    let key = party.coin(channel).await?;
     let length = slice_length(tuples.x[0].len());
     let coins = (SLICES * length).next_power_of_two().trailing_zeros() as usize;
-    let longest = tuples.views.iter().map(Vec::len).max().unwrap().max(VIEW_ROW / 8);
-    let weights = (64 * longest.next_power_of_two()).trailing_zeros() as usize;
-    let values = party.expand(&key, 0, coins + weights);
+    let view_bits = 64 * tuples.x[0].len() + 2 * 128 * (halvings(length) + 1);
+    let weights = view_bits.next_power_of_two().trailing_zeros() as usize;
+    let values = party.coin(channel, coins + weights).await?;
     let slices = Slices::new(tuples, length, &values[..coins]);
     if slices.slice_coins.contains(&F128::ZERO) {
         return Err("a slice coin is zero".into());
@@ -412,7 +416,7 @@ async fn dimension_reduction(
         let t_j = Additive::values(slice_round(&t, &challenges, &slices.slice_coins).into_iter());
         let compared = if challenges.is_empty() { view_values } else { &[] };
         let [t_j0, t_jinf] = conv_reshare(party, channel, t_j, compared).await?;
-        let r = challenge(party, &party.coin(channel).await?);
+        let r = party.coin(channel, 1).await?[0];
         // The claim is `t_j(0) + c_j t_j(1)`, so it gives `t_j(1)`.
         d = interpolate(t_j0, (d + t_j0) * coin.inv(), t_jinf, r);
         challenges.push(r);
@@ -423,7 +427,7 @@ async fn dimension_reduction(
     while x.len() > 1 {
         let p = party.mul_shamir(&sums(&mut x, &mut y));
         let [c_1, p_2] = conv_reshare(party, channel, p, &[]).await?;
-        let r = challenge(party, &party.coin(channel).await?);
+        let r = party.coin(channel, 1).await?[0];
         z = interpolate(c_1, z + c_1, p_2, r);
         fold(&mut x, r);
         fold(&mut y, r);
@@ -432,7 +436,7 @@ async fn dimension_reduction(
 }
 
 /// `Randomization` (Protocol 15). Random `a^(0)` and `b^(0)` mask the last elements `a^(1)` and
-/// `b^(1)` of `x` and `y`.
+/// `b^(1)` of `x` and `y`. A last coin `r` of 0 or 1 aborts, as step 6 asks.
 async fn randomization(
     party: &Party,
     channel: &mut Channel,
@@ -444,7 +448,10 @@ async fn randomization(
     let (a_0, b_0) = (party.conv(random.value(0)), party.conv(random.value(1)));
     let q = party.mul_shamir(&[a_0 * b_0, (a_0 + a_1) * (b_0 + b_1)]);
     let [c_0, q_2] = conv_reshare(party, channel, q, &[]).await?;
-    let r = challenge(party, &party.coin(channel).await?);
+    let r = party.coin(channel, 1).await?[0];
+    if r == F128::ZERO || r == F128::ONE {
+        return Err("the last coin is 0 or 1".into());
+    }
     let shares = [
         a_0 + r * (a_0 + a_1),
         b_0 + r * (b_0 + b_1),
@@ -467,7 +474,7 @@ mod tests {
     use crate::dkg::check::*;
     use crate::dkg::circuit::{Keccak, evaluate};
     use crate::dkg::mpc::tests::local_parties;
-    use crate::dkg::mpc::{MpcGroup, Replicated, Tamper, Word};
+    use crate::dkg::mpc::{Coins, MpcGroup, Replicated, Tamper, Word};
     use crate::prawns::Group;
 
     async fn evaluated(party: &Party, channel: &mut Channel) -> (Tuples, Replicated<25>) {
@@ -687,6 +694,54 @@ mod tests {
             assert_eq!(rounds, vec![2; 2 * t - 1], "t = {t}, {mode:?}");
             let honest = outcomes.into_iter().enumerate().filter(|&(id, _)| id + 1 >= t);
             assert_views_differ(honest, &Group::new(t), term, 2 * t - 2);
+        }
+    }
+
+    #[test]
+    fn a_last_coin_of_0_or_1_or_a_slice_coin_of_0_aborts_every_operator_and_a_halving_coin_of_0_or_1_does_not() {
+        // The first coin has many values and each later coin has one. A halving coin of 0 or 1 passes, so an
+        // operator reaches the last coin, which aborts before the last opening.
+        let last = Err("the last coin is 0 or 1".to_string());
+        let cases: [(Coins, _); 4] = [
+            (|values| values, Ok(())),
+            (
+                |values| if values.len() == 1 { vec![F128::ZERO] } else { values },
+                last.clone(),
+            ),
+            (|values| if values.len() == 1 { vec![F128::ONE] } else { values }, last),
+            (
+                |mut values| {
+                    if values.len() > 1 {
+                        values[SLICES.trailing_zeros() as usize - 1] = F128::ZERO;
+                    }
+                    values
+                },
+                Err("a slice coin is zero".to_string()),
+            ),
+        ];
+        for t in [2, 3] {
+            let mut rounds = 0;
+            for (coins, expected) in cases.clone() {
+                let outcomes = local_parties(t, Reshare::Peer, async |mut party, _| {
+                    party.coins = coins;
+                    let mut channel = party.network.channel();
+                    let (tuples, _) = evaluated(&party, &mut channel).await;
+                    let start = channel.rounds;
+                    let outcome = mult_verification(&party, &mut channel, tuples).await;
+                    (outcome, channel.rounds - start)
+                });
+                rounds = rounds.max(outcomes[0].1);
+                let expected_rounds = match &expected {
+                    Ok(()) => rounds,
+                    Err(error) if error.starts_with("the last") => rounds - 1,
+                    Err(_) => 1,
+                };
+                assert_eq!(
+                    outcomes,
+                    vec![(expected.clone(), expected_rounds); 2 * t - 1],
+                    "t = {t}"
+                );
+            }
         }
     }
 

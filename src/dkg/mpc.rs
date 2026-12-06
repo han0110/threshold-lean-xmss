@@ -360,6 +360,8 @@ pub fn mul(pairs: &[(usize, usize)], x: impl Fn(usize) -> Word, y: impl Fn(usize
 
 #[cfg(test)]
 pub type Tamper = fn(&Channel, Vec<Vec<u64>>) -> Vec<Vec<u64>>;
+#[cfg(test)]
+pub type Coins = fn(Vec<F128>) -> Vec<F128>;
 
 pub struct Party {
     pub group: MpcGroup,
@@ -384,6 +386,10 @@ pub struct Party {
     /// A test makes a corrupt operator accept all view values with this flag.
     #[cfg(test)]
     pub ignores_views: bool,
+    /// A test changes the opened values of each coin with this function, as if the coalition chose the values of
+    /// `F_coin`.
+    #[cfg(test)]
+    pub coins: Coins,
 }
 
 impl Party {
@@ -409,6 +415,8 @@ impl Party {
             tamper: |_, outgoing| outgoing,
             #[cfg(test)]
             ignores_views: false,
+            #[cfg(test)]
+            coins: |values| values,
         }
     }
 
@@ -494,7 +502,7 @@ pub mod tests {
     use rand::SeedableRng;
     use rand::rngs::StdRng;
 
-    use crate::dkg::mpc::open::{COIN, COPY, EXPAND};
+    use crate::dkg::mpc::open::COPY;
     use crate::dkg::mpc::setup::{COMMIT, DERIVE, SHARED_KEYS};
     use crate::dkg::mpc::*;
     use crate::dkg::{self, BATCH_SIZE};
@@ -528,9 +536,7 @@ pub mod tests {
     #[test]
     fn the_tag_blocks_have_no_zero_byte_and_differ_pairwise() {
         let tags = [
-            EXPAND,
             COPY,
-            COIN,
             RSS_PRSS,
             COMMIT,
             DERIVE,

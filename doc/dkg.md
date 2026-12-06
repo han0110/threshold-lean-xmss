@@ -152,8 +152,6 @@ The tags of the threshold PRF and of the signing masks are a difference from the
 | tag                                                              | input after the tag                                                 | section                          |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------- |
 | $\texttt{"thlxmss-copy"}$                                        | the copy $v_T$                                                      | 1.7                              |
-| $\texttt{"thlxmss-coin"}$                                        | the channel tag, the round and the two opened values                | 1.9                              |
-| $\texttt{"thlxmss-expand"}$                                      | a coin key and the 64-bit index of a value                          | 1.9                              |
 | $\texttt{"rss-prss"}$                                            | a PRSS key, which gives a PRG key                                   | 1.1.4                            |
 | $\texttt{"thlxmss-derive"}$                                      | the phase, the kind and the parts, which the next three rows give   | 3.1                              |
 | kind $0$                                                         | all parts of $P$, and the first 16 bytes of the hash give $P$       | 3.1                              |
@@ -605,24 +603,20 @@ A corrupt $P_3$ or $P_4$ sending any other $v_3$ or $v_4$ aborts.
 
 #### Syntax
 
-$\mathsf{Coin}(\rho) \to r$ public. One round.
+$\mathsf{Coin}(\rho, k) \to r_0, \dots, r_{k-1}$ public. One round.
 
 #### Protocol
 
 ```math
-r = \mathrm{expand}\Big( H\big( \texttt{"thlxmss-coin"} \,\Vert\, \rho \,\Vert\, \mathsf{OpenSh}( \mathsf{Conv}( \mathsf{Rand}(\rho, 1) ) ) \big) \Big).
+(r_0, \dots, r_{k-1}) = \mathsf{OpenSh}\big( \mathsf{Conv}( \mathsf{Rand}(\rho, 1) ) \big).
 ```
-Here $\mathsf{Rand}(\rho, 1)$ gives two elements of $\mathbb F_{128}$, and $\mathsf{OpenSh}$ opens both in the same round. These are two calls of $\mathsf{Coin}$ of [GS20, Prot. 6](https://eprint.iacr.org/2020/134), and each call gives one element, as $F_{\mathrm{coin}}$ of [GS20, Functionality 5](https://eprint.iacr.org/2020/134) does. The key hashes both opened values.
+Here $\mathsf{Rand}(\rho, 1)$ gives $k$ elements of $\mathbb F_{128}$, and $\mathsf{OpenSh}$ opens all in the same round. These are $k$ calls of $\mathsf{Coin}$ of [GS20, Prot. 6](https://eprint.iacr.org/2020/134), and each call gives one element, as $F_{\mathrm{coin}}$ of [GS20, Functionality 5](https://eprint.iacr.org/2020/134) does. No two coins share $\rho$, so each value comes from an independent call to $F_{\mathrm{coin}}$.
 
-The key has two values for this reason. Before the coin opens, a guess of the key input succeeds with probability $2^{-128}$ for each hash call with one value, and with probability $2^{-256}$ with two values. These numbers hold for uniform values, as $F_{\mathrm{coin}}$ gives them. In the protocol the values come from the PRSS streams, and the security of AES as a PRF covers that step.
-
-Value $k$ of $\mathrm{expand}(\mathrm{key})$ is the first 128 bits of $H(\texttt{"thlxmss-expand"} \,\Vert\, \mathrm{key} \,\Vert\, k)$. A challenge is the first expanded value outside $`\{0, 1\}`$.
-
-The key hashes $\rho$ as the channel tag and the round. No two coins of a ceremony share $\rho$, so the opened values of each coin come from an independent call to $F_{\mathrm{coin}}$. The expanded values of two coins are independent too, unless their keys collide. Two of $k$ coin keys collide with probability at most $k^2 / 2^{257}$.
+The first coin of the check has $d + d'$ values, and each later coin has one value. An operator aborts when one of the 7 slice coins is $0$, and when the last coin $r$ is $0$ or $1$ [GS20, Prot. 15](https://eprint.iacr.org/2020/134), step 6.
 
 #### Security
 
-The opening of the two values securely computes $F_{\mathrm{coin}}$ with abort [GS20, Lemma 3](https://eprint.iacr.org/2020/134). The hash and the expansion are steps on top of it, in the random-oracle model.
+The opening securely computes $F_{\mathrm{coin}}$ with abort [GS20, Lemma 3](https://eprint.iacr.org/2020/134).
 
 - $\mathsf{Rand}$ is unknown to any coalition, and $\mathsf{OpenSh}$ outputs the correct value or aborts.
 - A coin that checks reshared values opens in the round after the reshare, because a rushing operator sees the honest shares first.
@@ -630,7 +624,7 @@ The opening of the two values securely computes $F_{\mathrm{coin}}$ with abort [
 
 #### Views
 
-The view $h_T$ of a held term is the list of the bits that 1.6 appends to it. The first coin of the check also gives $d' = \lceil \log_2 L \rceil$ weights $r_b$ after its $d$ coins, for the bits $L \ge 512$ of the longest held view. The frame of the first halving step carries, from $P_i$ to each $P_j$,
+The view $h_T$ of a held term is the list of the bits that 1.6 appends to it. The first coin of the check also gives $d' = \lceil \log_2 L \rceil$ weights $r_b$ after its $d$ coins. $L$ is the number of tuple bits plus 256 for each of the $m + 1$ reshares of the check, which bounds each view. The frame of the first halving step carries, from $P_i$ to each $P_j$,
 ```math
 \mathrm{viewValue}(r, h_T) = \sum_k h_T[k] \prod_{b : \text{bit } b \text{ of } k \text{ is } 1} r_b \quad \text{for each } T \text{ that } P_i \text{ and } P_j \text{ hold}.
 ```
@@ -839,6 +833,8 @@ A batch of 128 chains has $L = 72$ AND layers and $m = 24$ halvings. Its check c
 | open       | $\mathsf{OpenRep}$                                                                                                    | 1                             |
 | total      |                                                                                                                       | 126 (peer) or 198 (collector) |
 
+The coins of the check open $d + d' + m + 1 = 67$ values, for $d = 18$, $d' = 24$ and $m = 24$. So they send $16 \cdot 67 = 1072$ bytes from $P_i$ to each $P_j$ in each batch.
+
 A commitment batch has 24 AND layers and 76 (peer) or 100 (collector) rounds. A ceremony has no PRSS setup. A setup with commit, reveal and echo in each ceremony would add 3 rounds and $32 (s + 4)$ bytes from $P_i$ to each $P_j$, for $s$ shared terms.
 
 | tree            | rounds in peer (collector) mode           | hashes in MPC                         | stored by each operator                    |
@@ -881,7 +877,7 @@ The security argument follows the steps of [GS20](https://eprint.iacr.org/2020/1
 | check     | the check securely computes $F_{\mathrm{multVerify}}$ with abort                                                        | [GS20, Lemma 11](https://eprint.iacr.org/2020/134) |
 | one batch | a batch securely computes its outputs with abort in the $`\{F_{\mathrm{mult}}, F_{\mathrm{multVerify}}\}`$-hybrid model | [GS20, Thm. 2](https://eprint.iacr.org/2020/134)   |
 
-The check misses a wrong tuple with probability at most $(d + 2(m+1)) / (2^{128} - 2) < 2^{-121}$, for $d = 18$ coins and $m = 24$ halvings. Two different views of a term pass the comparison of 1.9 with probability at most $d' / 2^{128} < 2^{-123}$, for $d' \le 24$ weights. A hash call that hits the key input of a coin before the coin opens adds $(m + 2)\, q / 2^{256}$ for $q$ hash calls of the adversary.
+The check misses a wrong tuple with probability at most $(d + 2(m+1)) / (2^{128} - 2) < 2^{-121}$, for $d = 18$ coins and $m = 24$ halvings. Two different views of a term pass the comparison of 1.9 with probability at most $d' / 2^{128} < 2^{-123}$, for $d' \le 24$ weights.
 
 Two PRSS keys give the same 128-bit AES key with probability at most $k^2 / 2^{129}$, for the $k$ seeds and pair keys.
 

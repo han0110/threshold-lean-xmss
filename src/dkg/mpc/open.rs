@@ -4,8 +4,8 @@
 //!   sharing of the output value, as BBY23 (ePrint 2020/1577, Section 4.3) asks.
 //! - `open` is the one-round opening of MPClan (ePrint 2022/675, App. B). The owner of a term sends its copy, each
 //!   other holder sends the hash of its copy, and a receiver aborts on a mismatch.
-//! - `open_shamir` opens Shamir shares robustly. `coin` opens a pseudorandom sharing in this way, in the round after
-//!   the messages that it checks. As in Goyal and Song and the prototype, this assumes synchronous rounds.
+//! - `open_shamir` opens Shamir shares robustly. `coin` opens pseudorandom sharings in this way, in the round after the
+//!   messages that it checks, as `Coin` of Goyal and Song (Protocol 6). This assumes synchronous rounds.
 //!
 //! The module differs from `engine.rs` of the leanSPHINCS [prototype] in these points.
 //!
@@ -14,7 +14,6 @@
 //!   operator decides alone, as in Goyal and Song.
 //! - The caller checks the tuples before it opens outputs, and it stops at the first error. The prototype enforces both
 //!   with the provenance of the shares and a failed state.
-//! - A coin key hashes the channel tag, the round and two opened values.
 //! - `open` pads or truncates a message of a wrong length, and the hashes then decide. The prototype aborts.
 //!
 //! [prototype]: https://github.com/TomWambsgans/sphincs.art/tree/df77d5671f70ba4959264183296777bdddec778d/crates/rss
@@ -29,18 +28,12 @@ use primitives::{cast_slice, hash, load_at};
 use crate::dkg::mpc::reshare::Reshare;
 use crate::dkg::mpc::{Additive, LANES, Party, Replicated, Shamir, Tuples, Word, xor_into};
 use crate::node::net::Channel;
-use crate::prawns::{Key, Tag, tag, tagged_hash};
+use crate::prawns::{Tag, tag, tagged_hash};
 
-pub const EXPAND: &Tag = &tag(b"thlxmss-expand");
 pub const COPY: &Tag = &tag(b"thlxmss-copy");
-pub const COIN: &Tag = &tag(b"thlxmss-coin");
 
 /// The words of a hash.
 const HASH_WORDS: usize = hash::OUT_LEN / size_of::<u64>();
-
-fn digest(tag: &Tag, parts: &[&[u8]]) -> [u64; HASH_WORDS] {
-    load_at(&tagged_hash(tag, parts), 0)
-}
 
 fn words(values: impl IntoIterator<Item = Word>) -> Vec<u64> {
     values.into_iter().flat_map(|value| value.0).collect()
@@ -128,7 +121,7 @@ impl Party {
             };
             sent.scan(0, next).collect()
         };
-        let copy_hash = |copy: &[u64]| digest(COPY, &[cast_slice(copy)]);
+        let copy_hash = |copy: &[u64]| -> [u64; HASH_WORDS] { load_at(&tagged_hash(COPY, &[cast_slice(copy)]), 0) };
         let hash = |(copy, &term): (&Vec<u64>, &usize)| match group.owner[term] == id {
             true => [0; HASH_WORDS],
             false => copy_hash(copy),
@@ -208,21 +201,14 @@ impl Party {
             .ok_or("an opened value has shares off one polynomial".into())
     }
 
-    /// `coin`, the hash of the channel tag, the round and `open_shamir(conv(rand(1)))` of two values
-    /// of `rand(1)`.
-    pub async fn coin(&self, channel: &mut Channel) -> Result<Key, String> {
-        let position = [channel.tag, channel.rounds];
-        let random = self.rand(channel, 1, 4);
-        let shares = [0, 1].map(|v| self.conv(random.value(v)));
+    /// `Coin` of `count` values, `open_shamir(conv(rand(1)))` (Goyal and Song, Protocol 6).
+    pub async fn coin(&self, channel: &mut Channel, count: usize) -> Result<Vec<F128>, String> {
+        let random = self.rand(channel, 1, 2 * count);
+        let shares: Vec<Shamir> = (0..count).map(|v| self.conv(random.value(v))).collect();
         let opened = self.open_shamir(channel, &shares).await?;
-        Ok(tagged_hash(COIN, &[cast_slice(&position), cast_slice(&opened)]))
-    }
-
-    /// Values `index` to `index + count - 1` of the expansion of a coin key. Value `k` is the first 128 bits of
-    /// `H(EXPAND || key || k)`.
-    pub fn expand(&self, key: &Key, index: u64, count: usize) -> Vec<F128> {
-        let value = |k: u64| cast_slice(&digest(EXPAND, &[key, &k.to_le_bytes()])[..2])[0];
-        (0..count as u64).map(|offset| value(index + offset)).collect()
+        #[cfg(test)]
+        let opened = (self.coins)(opened);
+        Ok(opened)
     }
 }
 
@@ -239,7 +225,7 @@ mod tests {
     fn an_operator_with_another_seed_another_session_or_a_short_share_aborts_the_others_at_the_first_coin() {
         // With another seed, or with the session of another attempt or another tree, the coin shares of operator 1
         // come from other streams. So the shares of the first coin after the 24 layers lie off one polynomial.
-        // A short share has 2 of the 4 words of the two elements.
+        // A short share has 2 of the words of the values of the first coin.
         let off = "an opened value has shares off one polynomial";
         for (corruption, error) in [(0, off), (1, off), (2, off), (3, "operator 1 sends a short share")] {
             let short = corruption == 3;

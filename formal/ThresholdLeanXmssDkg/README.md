@@ -94,5 +94,4 @@ The tree generation is one value `treeGenProgram` of this type, so each theorem 
 - No theorem states the number `2^-80`.
 - No test in Lean runs a bad protocol against a claim.
 - No theorem shows that the row circuits of the Rust code compute the rows.
-- The coins of the Rust check expand a hash of the opened values, and the coins of the Lean `check` are the opened values.
 - No theorem states that the Lean model and the Rust code compute the same values.
