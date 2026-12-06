@@ -2,8 +2,8 @@
 //!
 //! - `prawns` holds the setup of the signing, which is the key share, the public key and the bottom trees. The DKG and
 //!   the trusted dealer write the same bytes there for the same secrets and the same counts of keys.
-//! - `mpc` holds the state of the DKG, which is the leaves of the top tree and the count of the keys of each bottom
-//!   tree. The signing needs no file of it. If a DKG made the key, the node also checks a sign request against it.
+//! - `mpc` holds the state of the DKG, which is the top tree and the count of the keys of each bottom tree. The signing
+//!   needs no file of it. If a DKG made the key, the node also checks a sign request against it.
 //! - The records of the agreement on the messages stay in the directory of the operator.
 
 use std::fs::{self, DirBuilder, File, OpenOptions};
@@ -115,23 +115,17 @@ pub fn tree_file(dir: &Path, bottom: u32) -> PathBuf {
     prawns(dir, &format!("tree{bottom}"))
 }
 
-/// Writes the leaves of the top tree.
+/// Writes the file of the top tree.
 pub fn write_top(dir: &Path, top: &[u8]) {
     let file = mpc(dir, "top");
     create_folder(&file);
     fs::write(file, top).unwrap();
 }
 
-/// The leaves of the top tree.
-pub fn top_leaves(dir: &Path) -> Vec<Digest> {
-    digests(&fs::read(mpc(dir, "top")).unwrap())
-}
-
 /// The count of the top keys, if a DKG made the key.
 pub fn top_keys(dir: &Path) -> Option<usize> {
-    match fs::metadata(mpc(dir, "top")) {
-        Ok(top) => Some(top.len() as usize / 16),
-        Err(error) if error.kind() == ErrorKind::NotFound => None,
+    match fs::exists(mpc(dir, "top")) {
+        Ok(exists) => exists.then(|| Tree::top(dir).keys),
         Err(error) => panic!("the top tree is not readable: {error}"),
     }
 }
@@ -203,12 +197,14 @@ pub fn admit(dir: &Path, bottom: u32, leaves: u32) -> Result<(), String> {
     Ok(())
 }
 
-/// The file of a bottom tree holds its Merkle levels from the leaves to the root, as `wots::levels` gives them. The
-/// rows of its chains, its top signature and the commitments of its keys follow.
-pub struct BottomTree {
+/// The file of a tree holds its Merkle levels from the leaves to the root, as `wots::levels` gives them. The rows of
+/// its chains, the top signature of a bottom tree and the commitments of its keys follow.
+pub struct Tree {
     file: File,
     /// The count of the keys of the tree. The record of the DKG gives it, and else the size of the file.
     pub keys: usize,
+    /// The size of the top signature, which is zero for the top tree.
+    signature: usize,
 }
 
 /// The count of the nodes of the levels below `level` in a tree with `keys` keys.
@@ -216,7 +212,7 @@ fn nodes_below(keys: usize, level: usize) -> usize {
     (0..level).map(|level| (keys >> level).max(2)).sum()
 }
 
-impl BottomTree {
+impl Tree {
     pub fn bytes(levels: &[Vec<Digest>], cpk: &[ChainRow], top_signature: &[u8], commitments: &[Digest]) -> Vec<u8> {
         let nodes = levels.iter().flatten().flatten();
         let cpk = cpk.iter().flatten().flatten();
@@ -229,19 +225,27 @@ impl BottomTree {
             .collect()
     }
 
-    pub fn open(dir: &Path, bottom: u32) -> BottomTree {
-        let file = File::open(tree_file(dir, bottom)).unwrap();
-        let size = |keys: usize| (BottomTree::rows_offset(keys) + (48 * V + 16) * keys + LAYER_SIG_SIZE) as u64;
+    pub fn open(dir: &Path, bottom: u32) -> Tree {
+        Tree::open_file(&tree_file(dir, bottom), recorded(dir, bottom).unwrap(), LAYER_SIG_SIZE)
+    }
+
+    pub fn top(dir: &Path) -> Tree {
+        Tree::open_file(&mpc(dir, "top"), None, 0)
+    }
+
+    fn open_file(path: &Path, recorded: Option<u32>, signature: usize) -> Tree {
+        let file = File::open(path).unwrap();
+        let size = |keys: usize| (Tree::rows_offset(keys) + (48 * V + 16) * keys + signature) as u64;
         let length = file.metadata().unwrap().len();
-        let keys = match recorded(dir, bottom).unwrap() {
+        let keys = match recorded {
             Some(count) => count as usize,
             None => {
                 let mut counts = (0..=LAYER_HEIGHT).map(|level| 1 << level);
                 counts.find(|&keys| size(keys) == length).unwrap_or(KEYS)
             }
         };
-        assert_eq!(length, size(keys), "the file of bottom tree {bottom} is not complete");
-        BottomTree { file, keys }
+        assert_eq!(length, size(keys), "the file {} is not complete", path.display());
+        Tree { file, keys, signature }
     }
 
     /// The offset of the rows in the file of a tree with `keys` keys, after its nodes and its root.
@@ -262,18 +266,18 @@ impl BottomTree {
     }
 
     pub fn cpk(&self, leaf: usize) -> Vec<ChainRow> {
-        self.read(BottomTree::rows_offset(self.keys) + 48 * V * leaf, 48 * V)
+        self.read(Tree::rows_offset(self.keys) + 48 * V * leaf, 48 * V)
             .chunks(48)
             .map(|row| digests(row).try_into().unwrap())
             .collect()
     }
 
     pub fn top_signature(&self) -> Vec<u8> {
-        self.read(BottomTree::rows_offset(self.keys) + 48 * V * self.keys, LAYER_SIG_SIZE)
+        self.read(Tree::rows_offset(self.keys) + 48 * V * self.keys, self.signature)
     }
 
     pub fn commitment(&self, leaf: usize) -> Digest {
-        let offset = BottomTree::rows_offset(self.keys) + 48 * V * self.keys + LAYER_SIG_SIZE + 16 * leaf;
+        let offset = Tree::rows_offset(self.keys) + 48 * V * self.keys + self.signature + 16 * leaf;
         self.read(offset, 16).try_into().unwrap()
     }
 }
@@ -327,23 +331,31 @@ pub mod tests {
     }
 
     #[test]
-    fn the_file_of_a_bottom_tree_gives_the_path_the_rows_and_the_commitment_of_each_of_its_keys() {
+    fn the_file_of_a_tree_gives_the_path_the_rows_and_the_commitment_of_each_of_its_keys() {
         let dir = temp_dir();
         let rng = &mut StdRng::from_os_rng();
-        // Bottom tree 1 has the record of its count, as after a DKG. Bottom tree 0 has none, as after the dealer.
+        // Bottom tree 1 has the record of its count, as after a DKG. Bottom tree 0 has none, as after the dealer. The
+        // top tree has no top signature.
         record_count(&dir, 1, 4).unwrap();
-        for (bottom, keys) in [(0, 1), (1, 4)] {
+        for (bottom, keys) in [(Some(0), 1), (Some(1), 4), (None, 2)] {
             let mut random = |count: usize| -> Vec<Digest> { (0..count).map(|_| rng.random()).collect() };
             let (leaves, commitments) = (random(keys), random(keys));
-            let levels = wots::levels(&[9; 16], Layer::Bottom, bottom, leaves);
+            let layer = bottom.map_or(Layer::Top, |_| Layer::Bottom);
+            let levels = wots::levels(&[9; 16], layer, bottom.unwrap_or(0), leaves);
             let cpk: Vec<ChainRow> = (0..V * keys).map(|_| rng.random()).collect();
-            let top_signature: Vec<u8> = (0..LAYER_SIG_SIZE).map(|_| rng.random()).collect();
-            write_tree(
-                &dir,
-                bottom,
-                &BottomTree::bytes(&levels, &cpk, &top_signature, &commitments),
-            );
-            let tree = BottomTree::open(&dir, bottom);
+            let size = bottom.map_or(0, |_| LAYER_SIG_SIZE);
+            let top_signature: Vec<u8> = (0..size).map(|_| rng.random()).collect();
+            let bytes = Tree::bytes(&levels, &cpk, &top_signature, &commitments);
+            let tree = match bottom {
+                Some(bottom) => {
+                    write_tree(&dir, bottom, &bytes);
+                    Tree::open(&dir, bottom)
+                }
+                None => {
+                    write_top(&dir, &bytes);
+                    Tree::top(&dir)
+                }
+            };
             assert_eq!((tree.keys, tree.top_signature()), (keys, top_signature));
             for leaf in 0..keys {
                 assert_eq!(tree.path(leaf), wots::path(&levels, leaf));
@@ -353,6 +365,6 @@ pub mod tests {
         }
         // The record of a tree is its count. A file of another size is not complete.
         record_count(&dir, 0, 2).unwrap();
-        assert!(panic::catch_unwind(|| BottomTree::open(&dir, 0)).is_err());
+        assert!(panic::catch_unwind(|| Tree::open(&dir, 0)).is_err());
     }
 }

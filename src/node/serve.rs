@@ -25,9 +25,9 @@ use tracing::{info, instrument};
 
 use crate::dkg::{self, Settings};
 use crate::node::net::{self, Network};
-use crate::node::store::{self, BottomTree, record};
+use crate::node::store::{self, Tree, record};
 use crate::prawns::{self, ChainRow, Group, Operator};
-use crate::wots::{self, Digest, KEYS};
+use crate::wots::{self, Digest, KEYS, Layer};
 
 pub type Outcome = Result<Vec<u8>, String>;
 
@@ -177,7 +177,7 @@ impl Server {
                 })
             }
             Session::Sign { leaf, .. }
-                if leaf as usize % KEYS >= BottomTree::open(&self.dir, wots::layer_index(leaf, 1)).keys =>
+                if leaf as usize % KEYS >= Tree::open(&self.dir, wots::layer_index(leaf, 1)).keys =>
             {
                 Err(format!("leaf {leaf} has no key"))
             }
@@ -301,7 +301,7 @@ pub async fn serve(address: &str, admin: Option<&str>, peers: Vec<String>, dir: 
 fn load(dir: &Path, leaf: u32) -> (Group, Operator, Vec<u8>, Vec<ChainRow>, Digest, Vec<u8>) {
     let (group, operator) = Operator::load(dir);
     let pk = store::read_pk(dir);
-    let tree = BottomTree::open(dir, wots::layer_index(leaf, 1));
+    let tree = Tree::open(dir, wots::layer_index(leaf, 1));
     let tree_leaf = leaf as usize % wots::KEYS;
     assert!(tree_leaf < tree.keys, "leaf {leaf} has no key");
     let rest = [tree.path(tree_leaf), tree.top_signature()].concat();
@@ -319,7 +319,18 @@ fn load(dir: &Path, leaf: u32) -> (Group, Operator, Vec<u8>, Vec<ChainRow>, Dige
 pub async fn sign(dir: &Path, network: &Arc<Network>, leaf: u32, quorum: &[usize], message: &[u8]) -> Outcome {
     certified(dir, leaf, message)?;
     let (group, operator, pk, cpk, commitment, rest) = load(dir, leaf);
-    let bottom = prawns::sign(network, &group, &operator, quorum, leaf, message, (&cpk, &commitment)).await?;
+    let mut channel = network.channel_among(quorum);
+    let key = (Layer::Bottom, leaf);
+    let bottom = prawns::sign(
+        &mut channel,
+        &group,
+        &operator,
+        quorum,
+        key,
+        message,
+        (&cpk, &commitment),
+    )
+    .await?;
     let signature = [&leaf.to_le_bytes()[..], &bottom, &rest].concat();
     match wots::verify(&pk, message, &signature) {
         true => Ok(signature),

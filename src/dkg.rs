@@ -6,24 +6,24 @@
 //! - A ceremony splits its chains into batches. A batch takes its inputs from the threshold PRF and hashes its chain
 //!   steps in MPC. Then `rerand` reshares its outputs, `mult_verification` checks its AND tuples, and `open` opens the
 //!   outputs.
-//! - The top tree opens the chain ends. A bottom tree also opens the masked middle values, the rows of `cpk` of PRAWNS,
-//!   so that a quorum signs with no MPC.
-//! - The top key of a bottom tree signs its root in MPC, because the top tree stores no masked values.
-//! - Each run of a tree and each top signature starts its own `Party`, which derives fresh PRSS keys and drops them at
-//!   the end.
+//! - The top tree and each bottom tree open the rows of `cpk` of PRAWNS, with the masked middle values, so that a
+//!   quorum signs with no MPC.
+//! - After the vote of a bottom tree, a quorum signs its root with its top key, as a quorum signs a message.
+//! - Each run of a tree starts its own `Party`, which derives fresh PRSS keys and drops them at the end.
 //!
 //! The module adds these points to the note, and `doc/dkg.md`, Section 3, describes them.
 //!
 //! - The seed generation and each tree end with one vote on the public result, in `unanimous`. So all honest operators
 //!   keep the result or none keeps it. The vote assumes a broadcast channel, as in Goldwasser and Lindell (ePrint
 //!   2002/040, Section 1.5). In GS20 (ePrint 2020/134) each party aborts alone.
-//! - A bottom tree also opens the commitment `c_e` to `F(A_rnd(e))` of each key `e`, which a signer checks before it
-//!   grinds.
+//! - A tree also opens the commitment `c_e` to `F(A_rnd(e))` of each key `e`, which a signer checks before it grinds.
+//! - The top keys have masked rows as the bottom keys. The note, Section 2.1, opens only their chain ends and signs a
+//!   bottom root in MPC.
 //! - A ceremony can generate only the first keys of its tree, a power of two, with a public surrogate node in the place
 //!   of each subtree with no keys. No proof covers a tree with fewer keys.
 
+use std::array::from_fn;
 use std::fs;
-use std::ops::Deref;
 use std::path::Path;
 use std::pin::pin;
 use std::sync::Arc;
@@ -43,8 +43,10 @@ use crate::dkg::mpc::setup::{self, KeyKind, Phase};
 use crate::dkg::mpc::{LANES, MpcGroup, Party, Replicated, Tuples, Word};
 use crate::node::net::{Channel, Network, pack};
 use crate::node::store;
-use crate::prawns::{ChainRow, Group, Key, Operator, PRF, Tag, tag, tagged_hash, truncated_hash};
-use crate::wots::{self, Digest, LAYER_HEIGHT, Layer, TWEAK_CHAIN, TWEAK_RANDOMIZER, V, layer_address, prf_address};
+use crate::prawns::{self, ChainRow, Group, Key, Operator, PRF, Tag, tag, tagged_hash, truncated_hash};
+use crate::wots::{
+    self, Digest, LAYER_HEIGHT, LAYER_SIG_SIZE, Layer, TWEAK_CHAIN, TWEAK_RANDOMIZER, V, layer_address, prf_address,
+};
 
 pub mod check;
 pub mod circuit;
@@ -68,51 +70,6 @@ fn hash_public(public_parameter: &Digest, layer: Layer, e: u32, chain: usize, st
     let [p0, p1] = digest_lanes(public_parameter);
     let [a0, a1] = digest_lanes(&layer_address(TWEAK_CHAIN, layer, 0, e, step));
     ([p0, p1, a0, a1], [chain as u64, 0])
-}
-
-/// Hashes each chain from `F(X_0)` in MPC, for the PRF input `X_0` of each chain in `x_0`, and
-/// opens the value at its position.
-async fn open_chains(
-    party: &Party,
-    channel: &mut Channel,
-    x_0: &[Digest],
-    public: impl Fn(usize, usize) -> Option<HashPublic>,
-    position: impl Fn(usize) -> usize,
-) -> Result<(Vec<Digest>, u64), String> {
-    let words = x_0.len().div_ceil(LANES);
-    let last = (0..x_0.len()).map(&position).max().unwrap();
-    let mut tuples = Tuples::new(party, padded_words(x_0.len(), last, 2));
-    let mut state = Replicated::new(party, words);
-    prf_inputs(party, x_0, &mut state, [0, 1]);
-    let mut selected = Replicated::<2>::new(party, words);
-    let mut ands = 0;
-    for step in 0..=last {
-        for (word, (selected, lanes)) in selected.blocks_mut().zip(state.blocks()).enumerate() {
-            let slots = (0..LANES).filter(|&slot| x_0.get(LANES * word + slot).is_some());
-            for slot in slots.filter(|&slot| position(LANES * word + slot) == step) {
-                for (selected, lanes) in selected.iter_mut().zip(lanes) {
-                    (selected[0].0[slot], selected[1].0[slot]) = (lanes[0].0[slot], lanes[1].0[slot]);
-                }
-            }
-        }
-        if step < last {
-            ands += circuit::hash(
-                party,
-                channel,
-                &mut state,
-                |instance| public(step, instance),
-                &mut tuples,
-            )
-            .await?;
-        }
-    }
-    let values = checked_open(party, channel, &selected, tuples)
-        .await?
-        .iter()
-        .flat_map(|opened| (0..LANES).map(move |slot| lanes_digest(opened[0].0[slot], opened[1].0[slot])))
-        .take(x_0.len())
-        .collect();
-    Ok((values, ands))
 }
 
 /// Reshares the outputs with `rerand`, checks the AND tuples of the batch and opens the reshared
@@ -173,45 +130,39 @@ async fn masked_batch(
     Ok((cpk, ands))
 }
 
-/// Hashes `F(A_rnd(e))` of each bottom key `e` once in MPC and opens its commitment `c_e`. With
-/// `top_key`, it also opens `F(A_rnd)` of that top key as the last value.
+/// Hashes `F(A_rnd(e))` of each key `e` of `layer` once in MPC and opens its commitment `c_e`.
 async fn commitment_batch(
     party: &Party,
     channel: &mut Channel,
     public_parameter: &Digest,
+    layer: Layer,
     keys: &[u32],
-    top_key: Option<u32>,
 ) -> Result<(Vec<Digest>, u64), String> {
-    let address = |e, step| layer_address(TWEAK_RANDOMIZER, Layer::Bottom, 0, e, step);
-    let top = top_key.map(|e| layer_address(TWEAK_RANDOMIZER, Layer::Top, 0, e, 0));
-    let x_0: Vec<Digest> = keys.iter().map(|&e| address(e, 0)).chain(top).collect();
+    let address = |e, step| layer_address(TWEAK_RANDOMIZER, layer, 0, e, step);
+    let x_0: Vec<Digest> = keys.iter().map(|&e| address(e, 0)).collect();
+    let words = keys.len().div_ceil(LANES);
+    let mut tuples = Tuples::new(party, padded_words(keys.len(), 1, 2));
+    let mut state = Replicated::new(party, words);
+    prf_inputs(party, &x_0, &mut state, [0, 1]);
     let [p0, p1] = digest_lanes(public_parameter);
-    let public = |_, instance: usize| {
+    let public = |instance: usize| {
         let [a0, a1] = digest_lanes(&address(*keys.get(instance)?, 1));
         Some(([p0, p1, a0, a1], [0, 0]))
     };
-    let position = |instance| usize::from(instance < keys.len());
-    open_chains(party, channel, &x_0, public, position).await
-}
-
-/// Signs the root of a bottom tree with its top key, in MPC, from the opened randomizer value
-/// `secret` of the key. `party` makes the party of the MPC after the randomizer search.
-async fn top_signature<P: Deref<Target = Party>>(
-    party: impl AsyncFnOnce() -> Result<P, String>,
-    public_parameter: Digest,
-    bottom: u32,
-    root: Digest,
-    secret: Digest,
-) -> Result<Vec<u8>, String> {
-    let reveal = async |digits: &[usize; V]| {
-        let x_0: Vec<Digest> = (0..V).map(|chain| prf_address(Layer::Top, bottom, chain, 0)).collect();
-        let public = |step, chain| (chain < V).then(|| hash_public(&public_parameter, Layer::Top, bottom, chain, step));
-        let party = party().await?;
-        let mut channel = party.network.channel();
-        let opened = open_chains(&party, &mut channel, &x_0, public, |chain| digits[chain]);
-        Ok(opened.await?.0)
-    };
-    wots::wots_sign(&public_parameter, &secret, Layer::Top, bottom, &root, reveal).await
+    let ands = circuit::hash(party, channel, &mut state, public, &mut tuples).await?;
+    let mut outputs = Replicated::<2>::new(party, words);
+    for (outputs, lanes) in outputs.blocks_mut().zip(state.blocks()) {
+        for (outputs, lanes) in outputs.iter_mut().zip(lanes) {
+            outputs.copy_from_slice(&lanes[..2]);
+        }
+    }
+    let commitments = checked_open(party, channel, &outputs, tuples)
+        .await?
+        .iter()
+        .flat_map(|opened| (0..LANES).map(move |slot| lanes_digest(opened[0].0[slot], opened[1].0[slot])))
+        .take(keys.len())
+        .collect();
+    Ok((commitments, ands))
 }
 
 /// The tuple words of each held term in a batch of `instances` instances that hash `hashes` times
@@ -228,14 +179,16 @@ fn padded_words(instances: usize, hashes: usize, outputs: usize) -> usize {
 }
 
 /// The estimated bytes of a full chain batch and the padding of its check. A chain hashes 3 times
-/// and reshares 6 output lanes, and the tuples of all held terms coexist with the check vectors `x`
-/// and `y` in `Slices::materialize`.
+/// and reshares 6 output lanes. The tuples of all held terms coexist with the views until the first
+/// coin, and then with the check vectors `x` and `y` in `Slices::materialize`.
 fn chain_batch_estimate(party: &Party) -> (usize, f64) {
     let words = tuple_words(party.batch_size, 3, 6);
     let padded = padded_words(party.batch_size, 3, 6);
-    // `lift` gives `x` and `y` one element for each bit of a slice word.
+    // `lift` gives `x` and `y` one element for each bit of a slice word. A view has at most the
+    // tuple words of its term.
     let vector = 64 * (padded / check::SLICES);
-    let bytes = padded * 3 * party.held.len() * size_of::<u64>() + 2 * vector * size_of::<F128>();
+    let views = words * party.held.len() * size_of::<u64>();
+    let bytes = padded * 3 * party.held.len() * size_of::<u64>() + views.max(2 * vector * size_of::<F128>());
     (bytes, padded as f64 / words as f64)
 }
 
@@ -249,7 +202,7 @@ fn peak_rss() -> u64 {
 
 /// Runs the MPC for all chains of `keys`, with at most `concurrency` batches in flight.
 ///
-/// - A bottom tree also opens the commitments of its keys and then the randomizer value of its top key.
+/// - The commitment batches of the keys follow the chain batches.
 /// - The rounds are the most rounds of a chain batch and of a commitment batch.
 async fn ceremony(
     party: &Arc<Party>,
@@ -257,18 +210,14 @@ async fn ceremony(
     layer: Layer,
     keys: &[u32],
     concurrency: usize,
-) -> Result<(Vec<Digest>, Vec<ChainRow>, Vec<Digest>, Option<Digest>, u64, [u64; 2]), String> {
-    let bottom = keys[0] >> LAYER_HEIGHT;
+) -> Result<(Vec<Digest>, Vec<ChainRow>, Vec<Digest>, u64, [u64; 2]), String> {
     let tree = match layer {
         Layer::Top => "top".to_string(),
-        Layer::Bottom => format!("bottom {bottom}"),
+        Layer::Bottom => format!("bottom {}", keys[0] >> LAYER_HEIGHT),
     };
     let chains: Arc<Vec<(u32, usize)>> =
         Arc::new(keys.iter().flat_map(|&e| (0..V).map(move |chain| (e, chain))).collect());
-    let committed: Arc<Vec<u32>> = Arc::new(match layer {
-        Layer::Top => vec![],
-        Layer::Bottom => keys.to_vec(),
-    });
+    let committed: Arc<Vec<u32>> = Arc::new(keys.to_vec());
     let (sent, start) = (party.network.sent.load(Ordering::Relaxed), Instant::now());
     let batch_size = party.batch_size;
     let chain_batches = chains.len().div_ceil(batch_size);
@@ -279,7 +228,7 @@ async fn ceremony(
         .collect();
     let (bytes, padding) = chain_batch_estimate(party);
     info!(
-        "{tree}: {chain_batches} batches of {batch_size} chains and {} batches of {batch_size} keys, {concurrency} in flight, about {bytes} bytes of tuples and check vectors for each chain batch and {} bytes in flight, check padding {padding:.3}",
+        "{tree}: {chain_batches} batches of {batch_size} chains and {} batches of {batch_size} keys, {concurrency} in flight, about {bytes} bytes of tuples, views and check vectors for each chain batch and {} bytes in flight, check padding {padding:.3}",
         channels.len() - chain_batches,
         concurrency * bytes
     );
@@ -289,9 +238,8 @@ async fn ceremony(
             tokio::spawn(async move {
                 if let Some(k) = b.checked_sub(chain_batches) {
                     let keys = &committed[k * batch_size..committed.len().min((k + 1) * batch_size)];
-                    let top_key = ((k + 1) * batch_size >= committed.len()).then_some(bottom);
                     let (commitments, ands) =
-                        commitment_batch(&party, &mut channel, &public_parameter, keys, top_key).await?;
+                        commitment_batch(&party, &mut channel, &public_parameter, layer, keys).await?;
                     return Ok((b, commitments, vec![], ands, channel.rounds));
                 }
                 let chains = &chains[b * batch_size..chains.len().min((b + 1) * batch_size)];
@@ -305,14 +253,8 @@ async fn ceremony(
                     let &(e, chain) = chains.get(instance)?;
                     Some(hash_public(&public_parameter, layer, e, chain, step))
                 };
-                let (ends, cpk, ands) = if layer == Layer::Top {
-                    let (ends, ands) = open_chains(&party, &mut channel, &addresses(0), public, |_| 3).await?;
-                    (ends, vec![], ands)
-                } else {
-                    let (cpk, ands) = masked_batch(&party, &mut channel, addresses, public).await?;
-                    (cpk.iter().map(|row: &ChainRow| row[2]).collect(), cpk, ands)
-                };
-                Ok::<_, String>((b, ends, cpk, ands, channel.rounds))
+                let (cpk, ands) = masked_batch(&party, &mut channel, addresses, public).await?;
+                Ok::<_, String>((b, vec![], cpk, ands, channel.rounds))
             })
         })
         .buffer_unordered(concurrency)
@@ -335,16 +277,14 @@ async fn ceremony(
         party.network.sent.load(Ordering::Relaxed) - sent,
         peak_rss()
     );
-    let ends: Vec<Digest> = batches.iter().flat_map(|batch| batch.1.iter().copied()).collect();
     let cpk: Vec<ChainRow> = batches.into_iter().flat_map(|batch| batch.2).collect();
-    let mut commitments: Vec<Digest> = commitment_batches.into_iter().flat_map(|batch| batch.1).collect();
-    let randomizer = (layer == Layer::Bottom).then(|| commitments.pop().unwrap());
-    let leaves = ends
+    let commitments: Vec<Digest> = commitment_batches.into_iter().flat_map(|batch| batch.1).collect();
+    let leaves = cpk
         .chunks(V)
         .zip(keys)
-        .map(|(ends, &e)| wots::wots_leaf_hash(&public_parameter, layer as usize, e, ends.try_into().unwrap()))
+        .map(|(cpk, &e)| wots::wots_leaf_hash(&public_parameter, layer as usize, e, &from_fn(|chain| cpk[chain][2])))
         .collect();
-    Ok((leaves, cpk, commitments, randomizer, ands, rounds))
+    Ok((leaves, cpk, commitments, ands, rounds))
 }
 
 /// Runs `ceremony` and then the vote on its public result, so that all operators commit its output or all abort.
@@ -477,13 +417,15 @@ fn top_vote(leaves: &[Digest], root: &Digest) -> Key {
     tagged_hash(VOTE, &[&[1], leaves.as_flattened(), root])
 }
 
-/// The vote of the bottom tree `bottom`, the hash of the rows of `cpk`, the commitments, the root and the top
-/// signature. The Merkle levels follow from the rows, so the vote does not have them.
-fn bottom_vote(bottom: u32, cpk: &[ChainRow], commitments: &[Digest], root: &Digest, top_signature: &[u8]) -> Key {
+/// The vote of the bottom tree `bottom`, the hash of the rows of `cpk`, the commitments, the root and a zero top
+/// signature, because the top signature follows the vote. The Merkle levels follow from the rows, so the vote does not
+/// have them.
+fn bottom_vote(bottom: u32, cpk: &[ChainRow], commitments: &[Digest], root: &Digest) -> Key {
     let (rows, commitments) = (cpk.as_flattened().as_flattened(), commitments.as_flattened());
+    let top_signature = [0; LAYER_SIG_SIZE];
     tagged_hash(
         VOTE,
-        &[&[2], &bottom.to_le_bytes(), rows, commitments, root, top_signature],
+        &[&[2], &bottom.to_le_bytes(), rows, commitments, root, &top_signature],
     )
 }
 
@@ -513,7 +455,7 @@ pub async fn keygen_top(
     let top_tree = async || {
         let party = party(group, &operator, network, settings.reshare, settings.batch_size, rng).await?;
         let keys: Vec<u32> = (0..leaves).collect();
-        let (leaves, ..) = ceremony(
+        let (leaves, cpk, commitments, ..) = ceremony(
             &party,
             operator.public_parameter,
             Layer::Top,
@@ -521,10 +463,11 @@ pub async fn keygen_top(
             settings.concurrency,
         )
         .await?;
-        let root = wots::levels(&operator.public_parameter, Layer::Top, 0, leaves.clone())[LAYER_HEIGHT][0];
+        let levels = wots::levels(&operator.public_parameter, Layer::Top, 0, leaves.clone());
+        let root = levels[LAYER_HEIGHT][0];
         let pk = [root, operator.public_parameter].concat();
         let vote = top_vote(&leaves, &root);
-        let top = leaves.concat();
+        let top = store::Tree::bytes(&levels, &cpk, &[], &commitments);
         Ok(((top, pk), vote))
     };
     let (top, pk) = unanimous(network, settings.time_limit, top_tree).await?;
@@ -535,6 +478,9 @@ pub async fn keygen_top(
 
 /// Generates the bottom tree `bottom` with its first `leaves` keys, a power of two, and signs its root with the top
 /// key `bottom`.
+///
+/// - The top key signs only the root of the first kept tree. The recorded count of the tree fixes that root.
+/// - The quorum is the first `t` operators, and each other operator combines their parts. No vote follows.
 pub async fn keygen_bottom(
     dir: &Path,
     network: &Arc<Network>,
@@ -549,37 +495,40 @@ pub async fn keygen_bottom(
     let bottom_tree = async || {
         store::admit(dir, bottom, leaves)?;
         let keys: Vec<u32> = (0..leaves).map(|k| bottom << LAYER_HEIGHT | k).collect();
-        let (leaves, cpk, commitments, randomizer, ..) = {
-            let party = party(
-                group.clone(),
-                &operator,
-                network,
-                settings.reshare,
-                settings.batch_size,
-                rng,
-            )
-            .await?;
-            ceremony(&party, public_parameter, Layer::Bottom, &keys, settings.concurrency).await?
-        };
+        let party = party(
+            group.clone(),
+            &operator,
+            network,
+            settings.reshare,
+            settings.batch_size,
+            rng,
+        )
+        .await?;
+        let (leaves, cpk, commitments, ..) =
+            ceremony(&party, public_parameter, Layer::Bottom, &keys, settings.concurrency).await?;
         let levels = wots::levels(&public_parameter, Layer::Bottom, bottom, leaves);
-        let root = levels[LAYER_HEIGHT][0];
-        let top = wots::levels(&public_parameter, Layer::Top, 0, store::top_leaves(dir));
-        let new_party = async || party(group, &operator, network, settings.reshare, settings.batch_size, rng).await;
-        let secret = randomizer.unwrap();
-        // The top key opens its values for this root next. So the count of the tree is on disk first.
-        store::record_count(dir, bottom, keys.len() as u32)
-            .map_err(|_| format!("bottom tree {bottom} has another count of keys on disk"))?;
-        let top_signature = top_signature(new_party, public_parameter, bottom, root, secret).await?;
-        let top_signature = [top_signature, wots::path(&top, bottom as usize)].concat();
-        if wots::layer_root(&public_parameter, Layer::Top, bottom, &root, &top_signature) != Some(top[LAYER_HEIGHT][0])
-        {
-            return Err("the top signature does not lead to the top root".into());
-        }
-        let vote = bottom_vote(bottom, &cpk, &commitments, &root, &top_signature);
-        let tree = store::BottomTree::bytes(&levels, &cpk, &top_signature, &commitments);
-        Ok((tree, vote))
+        let vote = bottom_vote(bottom, &cpk, &commitments, &levels[LAYER_HEIGHT][0]);
+        Ok(((levels, cpk, commitments), vote))
     };
-    let tree = unanimous(network, settings.time_limit, bottom_tree).await?;
+    let (levels, cpk, commitments) = unanimous(network, settings.time_limit, bottom_tree).await?;
+    store::record_count(dir, bottom, leaves)
+        .map_err(|_| format!("bottom tree {bottom} has another count of keys on disk"))?;
+    let (top, root) = (store::Tree::top(dir), levels[LAYER_HEIGHT][0]);
+    let quorum: Vec<usize> = (0..group.t).collect();
+    let top_key = (&top.cpk(bottom as usize)[..], &top.commitment(bottom as usize));
+    let mut channel = network.channel();
+    let signature = prawns::sign(
+        &mut channel,
+        &group,
+        &operator,
+        &quorum,
+        (Layer::Top, bottom),
+        &root,
+        top_key,
+    )
+    .await?;
+    let top_signature = [signature, top.path(bottom as usize)].concat();
+    let tree = store::Tree::bytes(&levels, &cpk, &top_signature, &commitments);
     store::write_tree(dir, bottom, &tree);
     Ok(())
 }
@@ -780,11 +729,9 @@ pub mod tests {
         });
         outcomes
             .into_iter()
-            .map(|((leaves, cpk, commitments, randomizer, ands, rounds), all_seeds)| {
+            .map(|((leaves, cpk, commitments, ands, rounds), all_seeds)| {
                 let dealt = dealer::keygen_wots(&all_seeds, public_parameter, layer, &keys);
-                assert_eq!(leaves, dealt.0);
-                assert!(layer == Layer::Top || cpk == dealt.1);
-                assert_eq!((commitments, randomizer), (dealt.2, dealt.3));
+                assert!((leaves, cpk, commitments) == dealt);
                 (ands, rounds)
             })
             .collect()
@@ -805,13 +752,10 @@ pub mod tests {
         let trees = [(2, Layer::Bottom), (3, Layer::Bottom), (2, Layer::Top)];
         for batch_size in [4, 64, 128, 256] {
             for ((t, layer), reshare) in trees.into_iter().flat_map(|tree| modes.map(|mode| (tree, mode))) {
-                let expected_rounds = expected_rounds(reshare, batch_size).map(|[chain, commitment]| match layer {
-                    Layer::Top => [chain, 0],
-                    Layer::Bottom => [chain, commitment],
-                });
+                let expected_rounds = expected_rounds(reshare, batch_size);
                 // Each of the two keys hashes its chains 3 times. A word holds `LANES` instances,
                 // so the commitments of the two keys take the hashes of one word.
-                let hashes = 2 * V * 3 + if layer == Layer::Bottom { LANES } else { 0 };
+                let hashes = 2 * V * 3 + LANES;
                 // The operators run different concurrencies, which must not deadlock.
                 let operators: Vec<_> = (0..2 * t - 1).map(|id| (reshare, batch_size, 2 << id)).collect();
                 for (ands, rounds) in local_ceremony(layer, &operators) {
@@ -1086,23 +1030,22 @@ pub mod tests {
     }
 
     #[test]
-    fn the_bottom_vote_hashes_the_index_the_rows_the_commitments_the_root_and_the_top_signature() {
+    fn the_bottom_vote_hashes_the_index_the_rows_the_commitments_the_root_and_a_zero_top_signature() {
         let digest = |byte: u8| [byte; 16];
         let cpk = [[digest(1), digest(2), digest(3)], [digest(4), digest(5), digest(6)]];
         let commitments = [digest(7), digest(8)];
         let root = digest(9);
-        let top_signature = [digest(10), digest(11), digest(12)].concat();
         let expected = [
             vote_head(2),
             vec![0x04, 0x03, 0x02, 0x01],
             (1..=6).flat_map(digest).collect(),
             (7..=8).flat_map(digest).collect(),
             digest(9).to_vec(),
-            (10..=12).flat_map(digest).collect(),
+            vec![0; LAYER_SIG_SIZE],
         ]
         .concat();
-        assert_eq!(expected.len(), 37 + 12 * 16);
-        let vote = bottom_vote(0x01020304, &cpk, &commitments, &root, &top_signature);
+        assert_eq!(expected.len(), 37 + 9 * 16 + LAYER_SIG_SIZE);
+        let vote = bottom_vote(0x01020304, &cpk, &commitments, &root);
         assert_eq!(vote, keccak(&expected));
     }
 
