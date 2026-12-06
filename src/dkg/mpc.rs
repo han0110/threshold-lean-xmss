@@ -6,15 +6,15 @@
 //!   gives an additive share of a product, and `conv` gives the Shamir share of a replicated value.
 //! - The PRSS key of a term is its seed `seed_T`, and the PRSS key of a pair is its pair key `K_ij`, as in CDI05 with
 //!   one key for each term. The tag `rss-prss` keeps the streams apart from the PRF and the masks of the signing.
-//! - A stream label starts with the session of the tree and its attempt, so each ceremony draws new streams.
+//! - The key of a stream hashes the PRSS key and the session id of the ceremony, so each ceremony draws new streams.
 //! - `reshare` turns an additive sharing into a replicated sharing, and `open` opens the outputs and the coins.
 //!
 //! The module differs from the prototype in these points.
 //!
 //! - The Shamir shares use GF(2^128) as the leanVM field `F128 = F64[y]/(y^2 + x y + 1)`.
 //! - A gate covers one 64-bit lane of a circuit layer for all instances of the batch.
-//! - The streams use AES-128 in place of Keccak-256 with labeled tags. The AES key hashes the tag `rss-prss` and a PRSS
-//!   key, and a stream depends on the session, the channel, its round and an index.
+//! - The streams use AES-128 in place of Keccak-256 with labeled tags. The AES key hashes the tag `rss-prss`, a PRSS
+//!   key and the session id, and a stream depends on the channel, its round and an index.
 //! - The prototype gives each pair to the least loaded holder in one pass and each term to its first holder. Here
 //!   `balance` adds a local search, and a test checks that the loads of the operators differ by at most one.
 //!
@@ -376,8 +376,8 @@ pub struct Party {
     pub seeds: Vec<Key>,
     /// The pair key `K_ij` with each operator `j`, which keys the streams of the pairwise zero sharing.
     pairs: Vec<Key>,
-    /// The session of the tree and its attempt, `dkg::session`, which starts each stream label.
-    session: u64,
+    /// The session id of the ceremony, `dkg::session`, which each stream key hashes.
+    pub session: Key,
     /// A test changes the messages of a reshare with this function, as a corrupt operator can. The
     /// function gets the channel and the messages, and in peer mode index `id` holds the copy that
     /// the operator keeps.
@@ -399,7 +399,7 @@ impl Party {
         network: Arc<Network>,
         mode: Reshare,
         batch_size: usize,
-        session: u64,
+        session: Key,
     ) -> Party {
         Party {
             held: group.held(network.id),
@@ -433,13 +433,12 @@ impl Party {
     }
 
     fn stream(&self, key: &Key, channel: &Channel, index: u64, length: usize) -> Vec<u64> {
-        assert!(self.session < 1 << 33 && channel.rounds < 1 << 24 && index < 1 << 8);
+        assert!(channel.rounds < 1 << 24 && index < 1 << 8);
         let mut words = vec![0; length];
-        // The labels of a session start at `session * 2^64`. The low 64 bits hold the channel number, which is the low
-        // 32 bits of the tag, the round and the index.
+        // The label holds the channel number, which is the low 32 bits of the tag, the round and the index.
         let number = channel.tag as u32 as u64;
-        let label = (self.session as u128) << 64 | (number << 32 | channel.rounds << 8 | index) as u128;
-        prg(key, label, &mut words);
+        let label = (number << 32 | channel.rounds << 8 | index) as u128;
+        prg(key, &self.session, label, &mut words);
         words
     }
 
@@ -477,11 +476,11 @@ impl Party {
     }
 }
 
-/// The stream of `seed` at `label`. An AES block holds the label in its high 97 bits and the block counter in its low
-/// 31 bits.
-fn prg(seed: &Key, label: u128, target: &mut [u64]) {
+/// The stream of `seed` in session `session` at `label`. An AES block holds the label in its high 97 bits and the block
+/// counter in its low 31 bits.
+fn prg(seed: &Key, session: &Key, label: u128, target: &mut [u64]) {
     assert!(label < 1 << 97 && target.len() <= 2 << 31);
-    let key = tagged_hash(RSS_PRSS, &[seed]);
+    let key = tagged_hash(RSS_PRSS, &[seed, session]);
     let cipher = Aes128::new(&Array(key[..16].try_into().unwrap()));
     for (counter, words) in target.chunks_mut(16).enumerate() {
         let mut blocks: [Block; 8] =
@@ -517,19 +516,29 @@ pub mod tests {
         local_operators(t, reshare, BATCH_SIZE, run)
     }
 
-    /// Each operator runs `run` with its `Party` in session 0 at the reshare mode and the batch size.
+    /// Each operator runs `run` with its `Party` in the zero session at the reshare mode and the batch size.
     pub fn local_operators<T: Send>(
         t: usize,
         reshare: Reshare,
         batch_size: usize,
         run: impl AsyncFn(Party, Vec<Key>) -> T + Sync,
     ) -> Vec<T> {
+        local_keys(t, async |group, operator, network, all_seeds| {
+            let party = Party::new(group, &operator, network, reshare, batch_size, [0; 32]);
+            run(party, all_seeds).await
+        })
+    }
+
+    /// Each operator runs `run` with its group, its keys from the dealer and its network.
+    pub fn local_keys<T: Send>(
+        t: usize,
+        run: impl AsyncFn(MpcGroup, Operator, Arc<Network>, Vec<Key>) -> T + Sync,
+    ) -> Vec<T> {
         let (_, k_ij) = dealer::secrets(&Group::new(t), &mut StdRng::from_os_rng());
         local_networks(t, async |network, all_seeds| {
             let group = MpcGroup::new(Group::new(t));
             let operator = dealer::operator(&group, network.id, [0; 16], &all_seeds, &k_ij);
-            let party = Party::new(group, &operator, network, reshare, batch_size, 0);
-            run(party, all_seeds).await
+            run(group, operator, network, all_seeds).await
         })
     }
 
@@ -544,6 +553,7 @@ pub mod tests {
             prawns::PRF,
             prawns::MASK,
             dkg::VOTE,
+            dkg::SESSION,
         ];
         for (i, tag) in tags.iter().enumerate() {
             assert!(!tag.contains(&0));
@@ -556,7 +566,7 @@ pub mod tests {
         let words = |halves: [u8; 2], stream: u128, length: usize| {
             let seed: Key = from_fn(|byte| halves[byte / 16]);
             let mut words = vec![0; length];
-            prg(&seed, stream, &mut words);
+            prg(&seed, &[7; 32], stream, &mut words);
             words
         };
         let whole = words([2, 3], 4, 40);
@@ -567,40 +577,27 @@ pub mod tests {
     }
 
     #[test]
-    fn a_stream_is_aes_under_the_rss_prss_hash_of_its_key_at_the_label_of_its_session_and_two_trees_or_attempts_differ()
-    {
+    fn a_stream_is_aes_under_the_rss_prss_hash_of_its_key_and_its_session_at_its_label_and_two_sessions_differ() {
         let streams = local_parties(2, Reshare::Peer, async |mut party, _| {
             let channel = party.network.channel();
-            let sessions = [(0, 0), (0, 1), (1, 0), (1, 1), (1 << 16, (1 << 16) - 1)];
-            let streams: Vec<Vec<u64>> = sessions
-                .map(|(tree, attempt)| {
-                    party.session = dkg::session(tree, attempt);
+            let streams: Vec<Vec<u64>> = [[0; 32], [1; 32], [2; 32]]
+                .map(|session| {
+                    party.session = session;
                     party.rand(&channel, 1, 2).column(0, 0).to_vec()
                 })
                 .into();
             // The first block of the last session, by hand.
-            let key = tagged_hash(RSS_PRSS, &[&party.seeds[0]]);
-            let label = (party.session as u128) << 64 | (channel.tag << 32 | channel.rounds << 8 | 1) as u128;
+            let key = tagged_hash(RSS_PRSS, &[&party.seeds[0], &[2; 32]]);
+            let label = (channel.tag << 32 | channel.rounds << 8 | 1) as u128;
             let mut block = Array((label << 31).to_le_bytes());
             Aes128::new(&Array(key[..16].try_into().unwrap())).encrypt_block(&mut block);
             let words: [u64; 2] = load_at(&block.0[..], 0);
-            assert_eq!(words.to_vec(), streams[4]);
+            assert_eq!(words.to_vec(), streams[2]);
             streams
         });
         for (i, stream) in streams[0].iter().enumerate() {
             assert!(!streams[0][..i].contains(stream));
         }
-    }
-
-    #[test]
-    fn the_sessions_of_the_trees_and_their_attempts_differ_and_stay_below_2_to_33() {
-        let mut sessions: Vec<u64> = (0..=64)
-            .flat_map(|tree| (0..64).map(move |a| dkg::session(tree, a)))
-            .collect();
-        sessions.sort();
-        sessions.dedup();
-        assert_eq!(sessions.len(), 65 * 64);
-        assert!(dkg::session(1 << 16, (1 << 16) - 1) < 1 << 33);
     }
 
     #[test]

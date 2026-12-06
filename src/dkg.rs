@@ -9,8 +9,9 @@
 //! - The top tree and each bottom tree open the rows of `cpk` of PRAWNS, with the masked middle values, so that a
 //!   quorum signs with no MPC.
 //! - After the vote of a bottom tree, a quorum signs its root with its top key, as a quorum signs a message.
-//! - A `Party` takes the seeds and the pair keys as its PRSS keys. Each attempt of a tree has its own session, which
-//!   starts each stream label (CDI05).
+//! - A `Party` takes the seeds and the pair keys as its PRSS keys (CDI05). Each stream key also hashes the session id.
+//! - A ceremony starts with the session round of `init` of Barak, Lindell and Rabin (ePrint 2004/006, Section 2.2).
+//!   Each operator sends a fresh value and the descriptor of the ceremony, and each operator acts as the initiator.
 //!
 //! The module adds these points to the note, and `doc/dkg.md`, Section 3, describes them.
 //!
@@ -24,12 +25,12 @@
 //!   of each subtree with no keys. No proof covers a tree with fewer keys.
 
 use std::array::from_fn;
-use std::fs;
 use std::path::Path;
 use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
+use std::{fs, iter};
 
 use futures::stream::{self, StreamExt, TryStreamExt};
 use primitives::field::F128;
@@ -58,6 +59,9 @@ pub const BATCH_SIZE: usize = 32 * LANES;
 
 /// The tag of the vote of a ceremony.
 pub const VOTE: &Tag = &tag(b"thlxmss-vote");
+
+/// The tag of the session id of a ceremony.
+pub const SESSION: &Tag = &tag(b"thlxmss-session");
 
 /// The settings of the key ceremonies of an operator.
 pub struct Settings {
@@ -401,34 +405,50 @@ fn prf_inputs<const W: usize>(party: &Party, xs: &[Digest], blocks: &mut Replica
     }
 }
 
-/// The session of attempt `attempt` of tree `tree`, 0 for the top tree and `b + 1` for bottom tree `b`. It is the
-/// pairing `Nat.pair` of Mathlib, as `sessionOf` of the Lean model, so two trees or two attempts never share a session.
-pub fn session(tree: u32, attempt: u32) -> u64 {
-    let (tree, attempt) = (tree as u64, attempt as u64);
-    match tree < attempt {
-        true => attempt * attempt + tree,
-        false => tree * tree + tree + attempt,
-    }
+/// The descriptor of a ceremony of tree `tree`, 0 for the top tree and `b + 1` for bottom tree `b`, with `leaves` keys.
+/// It has each setting that changes the messages of the ceremony.
+fn descriptor(tree: u32, leaves: u32, settings: &Settings) -> Vec<u8> {
+    let (reshare, batch_size) = (settings.reshare as u64, settings.batch_size as u64);
+    [tree.into(), leaves.into(), reshare, batch_size]
+        .map(u64::to_le_bytes)
+        .concat()
 }
 
-/// The `Party` of attempt `attempt` of tree `tree`.
-fn party(
+/// The session id of the messages of the session round, the hash of the descriptor and the fresh values of all
+/// operators. It fails if a message does not have the descriptor and one value.
+fn session(descriptor: &[u8], messages: &[Vec<u8>]) -> Result<Key, String> {
+    let other = |message: &Vec<u8>| message.len() != descriptor.len() + 32 || !message.starts_with(descriptor);
+    if let Some(j) = messages.iter().position(other) {
+        return Err(format!("operator {j} runs another ceremony"));
+    }
+    let values = messages.iter().map(|message| &message[descriptor.len()..]);
+    let parts: Vec<&[u8]> = iter::once(descriptor).chain(values).collect();
+    Ok(tagged_hash(SESSION, &parts))
+}
+
+/// Runs the session round of a ceremony of tree `tree` with `leaves` keys, and returns the `Party` of the session.
+async fn party(
     tree: u32,
-    attempt: u32,
+    leaves: u32,
     group: MpcGroup,
     operator: &Operator,
     network: &Arc<Network>,
     settings: &Settings,
-) -> Arc<Party> {
-    let session = session(tree, attempt);
-    Arc::new(Party::new(
+) -> Result<Arc<Party>, String> {
+    let descriptor = descriptor(tree, leaves, settings);
+    let message = [&descriptor[..], &rand::random::<Key>()].concat();
+    let outgoing = vec![message.clone(); network.n];
+    let mut messages = network.channel().exchange_bytes(outgoing).await?;
+    messages[network.id] = message;
+    let session = session(&descriptor, &messages)?;
+    Ok(Arc::new(Party::new(
         group,
         operator,
         network.clone(),
         settings.reshare,
         settings.batch_size,
         session,
-    ))
+    )))
 }
 
 /// The vote of the top tree, the hash of its leaves and its root. The seed vote has `P`.
@@ -471,9 +491,8 @@ pub async fn keygen_top(
         }
     };
     let group = MpcGroup::new(group);
-    let attempt = store::next_attempt(dir, 0);
     let top_tree = async || {
-        let party = party(0, attempt?, group, &operator, network, settings);
+        let party = party(0, leaves, group, &operator, network, settings).await?;
         let keys: Vec<u32> = (0..leaves).collect();
         let (leaves, cpk, commitments, ..) = ceremony(
             &party,
@@ -511,11 +530,10 @@ pub async fn keygen_bottom(
     let (group, operator) = Operator::load(dir);
     let group = MpcGroup::new(group);
     let public_parameter = operator.public_parameter;
-    let attempt = store::next_attempt(dir, bottom + 1);
     let bottom_tree = async || {
         store::admit(dir, bottom, leaves)?;
         let keys: Vec<u32> = (0..leaves).map(|k| bottom << LAYER_HEIGHT | k).collect();
-        let party = party(bottom + 1, attempt?, group.clone(), &operator, network, settings);
+        let party = party(bottom + 1, leaves, group.clone(), &operator, network, settings).await?;
         let (leaves, cpk, commitments, ..) =
             ceremony(&party, public_parameter, Layer::Bottom, &keys, settings.concurrency).await?;
         let levels = wots::levels(&public_parameter, Layer::Bottom, bottom, leaves);
@@ -556,8 +574,9 @@ pub mod tests {
     use tokio::time::sleep;
 
     use crate::dealer;
+    use crate::dkg::circuit::{Keccak, evaluate};
     use crate::dkg::mpc::setup::commitment;
-    use crate::dkg::mpc::tests::{local_operators, local_parties};
+    use crate::dkg::mpc::tests::{local_keys, local_operators, local_parties};
     use crate::dkg::*;
     use crate::node::net::pack;
     use crate::node::store::tests::{temp_dir, temp_dirs};
@@ -803,20 +822,22 @@ pub mod tests {
     }
 
     #[test]
-    fn a_retry_of_a_failed_top_ceremony_keeps_the_operator_files_and_takes_a_new_attempt() {
-        // The count of the attempts of operator 2 is not readable, so each top ceremony fails after the operators
-        // commit the seed generation.
+    fn a_top_ceremony_with_another_batch_size_or_reshare_mode_at_one_operator_aborts_in_the_session_round() {
+        // Operator 2 runs the first top ceremony with another batch size and the second with another reshare mode. Each
+        // fails before a `Party` exists, after the operators commit the seed generation, and a retry keeps the files.
         let dirs = temp_dirs(3);
-        fs::create_dir_all(dirs[2].join("mpc/attempts0")).unwrap();
-        let top_tree = || {
+        let top_tree = |other: fn() -> Settings| {
             let outcomes = local_networks(2, async |network, _| {
-                let (dir, settings) = (&dirs[network.id], settings(BATCH_SIZE));
+                let dir = &dirs[network.id];
+                let settings = match network.id {
+                    2 => other(),
+                    _ => settings(BATCH_SIZE),
+                };
                 let outcome = keygen_top(dir, &network, 2, &settings, &mut StdRng::from_os_rng()).await;
                 (outcome.unwrap_err(), fs::read(dir.join("prawns/operator")).unwrap())
             });
-            // Operator 2 fails at its count, and the others stop because operator 2 votes for the abort.
-            let unreadable = |error: &str| error.starts_with("the attempts of tree 0 are not readable");
-            assert!(outcomes.iter().all(|(error, _)| unreadable(error) || aborts(error)));
+            let other_ceremony = |error: &str| (0..3).any(|j| error == format!("operator {j} runs another ceremony"));
+            assert!(outcomes.iter().all(|(error, _)| other_ceremony(error) || aborts(error)));
             let files: Vec<Vec<u8>> = outcomes.into_iter().map(|(_, file)| file).collect();
             assert!(
                 dirs.iter()
@@ -824,10 +845,65 @@ pub mod tests {
             );
             files
         };
-        let first = top_tree();
-        assert_eq!(top_tree(), first);
-        // Operators 0 and 1 ran attempts 0 and 1 of the top tree.
-        assert!(dirs[..2].iter().all(|dir| store::next_attempt(dir, 0) == Ok(2)));
+        let first = top_tree(|| settings(BATCH_SIZE / 2));
+        let collector = || Settings {
+            reshare: Reshare::Collector,
+            ..settings(BATCH_SIZE)
+        };
+        assert_eq!(top_tree(collector), first);
+    }
+
+    #[test]
+    fn a_coalition_that_sends_another_value_to_each_honest_operator_splits_their_sessions_and_the_check_aborts() {
+        let outcomes = local_keys(2, async |group, operator, network, _| {
+            let settings = settings(4);
+            let party = match network.id {
+                // Operator 2 sends the value `[j; 32]` to operator `j`, and then plays with the session id of operator
+                // 0.
+                2 => {
+                    let descriptor = descriptor(1, 2, &settings);
+                    let message = |j: usize| [&descriptor[..], &[j as u8; 32]].concat();
+                    let mut channel = network.channel();
+                    let mut messages = channel.exchange_bytes((0..3).map(message).collect()).await.unwrap();
+                    messages[2] = message(0);
+                    let session = session(&descriptor, &messages).unwrap();
+                    Arc::new(Party::new(group, &operator, network, Reshare::Peer, 4, session))
+                }
+                _ => party(1, 2, group, &operator, &network, &settings).await.unwrap(),
+            };
+            let mut channel = party.network.channel();
+            let (mut blocks, mut tuples) = (Replicated::new(&party, 1), Tuples::new(&party, 0));
+            let circuit = Keccak { outputs: 25 };
+            let evaluation = evaluate(&party, &circuit, &mut channel, &mut blocks, [true; 25], &mut tuples);
+            evaluation.await.unwrap();
+            let outcome = check::mult_verification(&party, &mut channel, tuples).await;
+            (party.session, outcome)
+        });
+        assert!(outcomes[0].0 != outcomes[1].0 && outcomes[2].0 == outcomes[0].0);
+        assert!(
+            outcomes[..2].iter().all(|(_, outcome)| outcome.is_err()),
+            "{outcomes:?}"
+        );
+    }
+
+    #[test]
+    fn two_ceremonies_of_one_tree_at_the_same_time_have_two_sessions_with_other_streams_that_all_operators_share() {
+        let runs = local_keys(2, async |group, operator, network, _| {
+            let settings = settings(BATCH_SIZE);
+            // The two runs have their own networks, as two requests at a node. The first stream of each run has the
+            // same label.
+            let run = async |number: u32| {
+                let network = network.session(number);
+                let party = party(1, 2, group.clone(), &operator, &network, &settings)
+                    .await
+                    .unwrap();
+                let stream = party.rand(&party.network.channel(), 0, 2).column(0, 0).to_vec();
+                (party.session, stream)
+            };
+            tokio::join!(run(1), run(2))
+        });
+        assert!(runs.iter().all(|(a, b)| a.0 != b.0 && a.1 != b.1));
+        assert!(runs.iter().all(|(a, b)| a.0 == runs[0].0.0 && b.0 == runs[0].1.0));
     }
 
     /// Each operator runs `unanimous` on a ceremony with its outcome of `outcomes`, the vote or the failure. The

@@ -136,7 +136,7 @@ Each cell gives the operator $i$ with $`(A, B) \in \mathrm{pairs}_i`$, for row $
 
 The PRSS keys are the keys of the seed generation, one key for each term as in [CDI05](https://doi.org/10.1007/978-3-540-30576-7_19). The tag $\texttt{"rss-prss"}$ keeps the streams apart from the PRF and the signing masks.
 
-The round label $\rho$ of attempt $a$ of a tree is $`\mathrm{session} \cdot 2^{64} + \mathrm{label}`$, with $`\mathrm{session} = \mathrm{pair}(\mathrm{tree}, a)`$ (`Nat.pair`), tree $0$ for the top tree and $b + 1$ for bottom tree $b$. The label holds the channel number, the round and the index. So no stream input repeats over the life of the keys.
+The PRG key of a stream is $`H(\texttt{"rss-prss"} \,\Vert\, \mathrm{key} \,\Vert\, \mathrm{sid})`$, with the session id $\mathrm{sid}$ of the ceremony from 3.1. The round label $\rho$ holds the channel number and the round, and the AES input holds $\rho$, the index and the block counter. A session id has a fresh value of each honest operator, so no stream input repeats over the life of the keys.
 
 The index $\mathrm{idx}$ is $0$ for reshare masks, and $1$ for coins and final masks.
 
@@ -152,7 +152,7 @@ The tags of the threshold PRF and of the signing masks are a difference from the
 | tag                                                              | input after the tag                                                 | section                          |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------- |
 | $\texttt{"thlxmss-copy"}$                                        | the copy $v_T$                                                      | 1.7                              |
-| $\texttt{"rss-prss"}$                                            | a PRSS key, which gives a PRG key                                   | 1.1.4                            |
+| $\texttt{"rss-prss"}$                                            | a PRSS key and the session id, which give a PRG key                 | 1.1.4                            |
 | $\texttt{"thlxmss-derive"}$                                      | the phase, the kind and the parts, which the next three rows give   | 3.1                              |
 | kind $0$                                                         | all parts of $P$, and the first 16 bytes of the hash give $P$       | 3.1                              |
 | kind $1$                                                         | the parts of $\mathrm{holders}(T)$ in increasing order              | 3.1                              |
@@ -161,6 +161,7 @@ The tags of the threshold PRF and of the signing masks are a difference from the
 | $\texttt{"thlxmss-commit"}$                                      | the phase, the sender, the receiver and the reveal                  | 3.1                              |
 | $\texttt{"thlxmss-prf"}$                                         | $`\mathrm{seed}_T`$ and the PRF input $x$                           | 3.1                              |
 | $\texttt{"thlxmss-vote"}$                                        | the kind of the ceremony and its public result                      | 3.1                              |
+| $\texttt{"thlxmss-session"}$                                     | the descriptor and the fresh values of all operators in their order | 3.1                              |
 | $\texttt{"thlxmss-mask"}$                                        | $K_{ij}$, $x$, $m$ and $J$                                          | [`sign.md`](sign.md#21-eval) 2.1 |
 
 #### 1.1.5 Building-block table
@@ -786,6 +787,17 @@ The seed generation deals $P$, $`\mathrm{seed}_T`$ and $K_{ij}$ once by the comm
 - $P_j$ accepts a reveal only if it has the expected length and opens $`\mathrm{com}_{i \to j}`$. It aborts unless every echo equals its own.
 - A commitment names its sender and receiver against copying [CF01](https://eprint.iacr.org/2001/055). A simulator extracts corrupt reveals from hash queries with this prefix [CDG+18](https://eprint.iacr.org/2018/165).
 
+#### Session
+
+Each ceremony starts with one session round, the protocol $\mathsf{init}$ of [BLR04, Section 2.2](https://eprint.iacr.org/2004/006) with each operator as the initiator.
+
+1. $P_i$ sends to each $P_j$ the descriptor $D$ and a fresh value $r_i$ of 32 bytes. $D$ is the tree ($0$ for the top tree, $b + 1$ for bottom tree $b$), the count of the keys, the reshare mode and the batch size, each as `u64`.
+2. $P_i$ aborts if a message is not $D \,\Vert\, r_j$. Else $`\mathrm{sid} = H(\texttt{"thlxmss-session"} \,\Vert\, D \,\Vert\, r_0 \,\Vert\, \dots \,\Vert\, r_{n-1})`$.
+
+- The session id has the fresh value of each honest operator, so an honest operator uses it in one ceremony only. Two honest operators with one session id got their values from each other in one ceremony, unless $H$ collides.
+- A coalition can give two honest operators different session ids. Then their streams are independent, and the check aborts. [BLR04](https://eprint.iacr.org/2004/006) also gives no agreement for a corrupt initiator.
+- BLR04 concatenates the values and $D$, and a party checks its own value in the session id of the initiator. Here each operator computes the session id itself, so its own value is in it, and the hash makes it short.
+
 #### Outputs for signing
 
 Each tree also opens, for each key $e$, the values that [`sign.md`](sign.md) uses.
@@ -822,7 +834,6 @@ With `--leaves` $2^b$, a ceremony generates only the first $2^b$ keys of its tre
 
 - A surrogate $`\mathrm{Th}(P,\ A_{\mathrm{sur}}(\mathrm{layer}, l, j),\ \varepsilon)`$ with the tweak kind 13 takes the place of each subtree with no keys.
 - Each operator records the count of bottom tree $b$ before the top key $b$ signs the root, and then it refuses another count.
-- Each operator records each attempt of a tree on its disk before the ceremony starts, so a new attempt after an abort has a new session.
 
 ### 3.2 Rounds and bandwidth
 
@@ -838,14 +849,14 @@ A batch of 128 chains has $L = 72$ AND layers and $m = 24$ halvings. Its check c
 
 The coins of the check open $d + d' + m + 1$ values. A batch of 128 chains has $(d, d', m) = (18, 24, 24)$, so its coins send $16 \cdot 67 = 1072$ bytes from $P_i$ to each $P_j$. A batch of 128 commitments has $(17, 23, 23)$ and sends $16 \cdot 64 = 1024$ bytes. A partial batch sends fewer.
 
-A commitment batch has 24 AND layers and 76 (peer) or 100 (collector) rounds. A ceremony has no PRSS setup. A setup with commit, reveal and echo in each ceremony would add 3 rounds and $32 (s + 4)$ bytes from $P_i$ to each $P_j$, for $s$ shared terms.
+A commitment batch has 24 AND layers and 76 (peer) or 100 (collector) rounds. A ceremony has no PRSS setup. A setup with commit, reveal and echo in each ceremony would add 3 rounds and $32 (s + 4)$ bytes from $P_i$ to each $P_j$, for $s$ shared terms. The session round of 3.1 takes 1 round and $8 + 32 + 32 = 72$ bytes from $P_i$ to each $P_j$ (length word, $D$ and $r_i$), plus a frame header of 16 bytes and the abort frame of its channel, and one hash.
 
 | tree            | rounds in peer (collector) mode           | hashes in MPC                         | stored by each operator                    |
 | --------------- | ----------------------------------------- | ------------------------------------- | ------------------------------------------ |
-| top tree        | $126 + 1 = 127$ $(199)$                   | $2^{16} \cdot (3 \cdot 58 + 1)$        | rows and commitments of $2^{16} \cdot (48 \cdot 58 + 16)$ bytes, 184 MB, and the Merkle levels |
-| bottom tree $b$ | $126 + 1 + 2 = 129$ $(201)$               | $2^{16} \cdot (3 \cdot 58 + 1)$        | the same and the top signature             |
+| top tree        | $1 + 126 + 1 = 128$ $(200)$               | $2^{16} \cdot (3 \cdot 58 + 1)$        | rows and commitments of $2^{16} \cdot (48 \cdot 58 + 16)$ bytes, 184 MB, and the Merkle levels |
+| bottom tree $b$ | $1 + 126 + 1 + 2 = 130$ $(202)$           | $2^{16} \cdot (3 \cdot 58 + 1)$        | the same and the top signature             |
 
-The terms are a chain batch, the vote and the top signature. They assume that all batches of a tree run at the same time. With `--concurrency 1`, a full top tree in peer mode takes $29{,}696 \cdot 126 + 512 \cdot 76 + 1 = 3{,}780{,}609$ rounds. The parts of the top signature are at most $16 (1 + 58) = 944$ bytes from each signer to each other operator, and it calls $H$ in the clear, as [`sign.md`, 3.6](sign.md#36-cost) gives. Each message also has a length word of 8 bytes and a frame header of 16 bytes, and each operator outside the quorum sends an empty message in both rounds.
+The terms are the session round, a chain batch, the vote and the top signature. They assume that all batches of a tree run at the same time. With `--concurrency 1`, a full top tree in peer mode takes $1 + 29{,}696 \cdot 126 + 512 \cdot 76 + 1 = 3{,}780{,}610$ rounds. The parts of the top signature are at most $16 (1 + 58) = 944$ bytes from each signer to each other operator, and it calls $H$ in the clear, as [`sign.md`, 3.6](sign.md#36-cost) gives. Each message also has a length word of 8 bytes and a frame header of 16 bytes, and each operator outside the quorum sends an empty message in both rounds.
 
 The seed generation, the top tree and each bottom tree end with one vote round, as 3.1 describes. A vote is 40 bytes from $P_i$ to each $P_j$, and the two frame headers of its channel add 32 bytes. So the seed generation takes 4 rounds in the place of 3. The hash of the public result of a bottom tree, about 184 MB, takes about 0.2 s on the CPU of the benchmark, against about 1,100 s for the tree at 2-of-3.
 
@@ -901,7 +912,7 @@ The protocol differs from [GS20](https://eprint.iacr.org/2020/134) in three poin
   - Each operator decides in the same way in a batch. So one operator can reject an opening that another operator accepts.
   - The vote of 3.1 makes the decision to write the output files unanimous. With the broadcast channel, all honest operators commit the same result or all abort, unless $H$ collides.
 
-The named commitments of 3.1 are not in the note [Wam26](https://github.com/TomWambsgans/sphincs.art/blob/9a528527d2d0ea41d2b3b322d2548c0828569a6d/leanXMSS.tex). The seeds and the pair keys are also the PRSS keys, as [CDI05](https://doi.org/10.1007/978-3-540-30576-7_19) uses one key for each term in each PRSS call and in the threshold PRF. The session in each round label keeps the streams of two ceremonies apart.
+The named commitments of 3.1 are not in the note [Wam26](https://github.com/TomWambsgans/sphincs.art/blob/9a528527d2d0ea41d2b3b322d2548c0828569a6d/leanXMSS.tex). The seeds and the pair keys are also the PRSS keys, as [CDI05](https://doi.org/10.1007/978-3-540-30576-7_19) uses one key for each term in each PRSS call and in the threshold PRF. The session id in each PRG key keeps the streams of two ceremonies apart.
 
 #### Limits
 
@@ -912,14 +923,13 @@ The named commitments of 3.1 are not in the note [Wam26](https://github.com/TomW
 | coalition       | The argument covers one static coalition of at most $t - 1$ operators.                                                     |
 | one at a time   | The argument covers no ceremonies or batches at the same time. The implementation runs batches at the same time.           |
 | erasure         | An operator must erase its private ceremony state at the end of each ceremony, as [`sign.md`](sign.md#4-security) assumes. |
-| attempts        | All operators stay online and keep their store, so they count the same attempts of each tree and use the same session.    |
 | fewer keys      | No proof covers a tree with fewer keys.                                                                                    |
 
 #### Differences from the Lean model
 
 - The batches of a ceremony run at the same time, each on its channel. The Lean program runs them one after another.
 - A stream label in a session is the channel, the round and the index, not `freshLabel`. A step draws only the streams that it uses, so the count of oracle calls differs from `prssRandomness`.
-- Each operator counts each start of a ceremony on disk. The Lean model counts the attempts of the votes, `sessionAttempts`.
+- A ceremony starts with the session round of [BLR04, Section 2.2](https://eprint.iacr.org/2004/006), and each PRG key hashes its session id. The Lean model labels the streams with the tree and the attempt, `sessionOf`, and its game gives the agreement on them.
 - The terms are in the order of their bit sets, and a view has its columns gate first. The Lean model has `C.terms` and `layerGates`. The two holders of a term use one order, so the comparison holds, but the bytes of a view differ.
 - The commitment batches start on a new channel after the chain batches, and a short batch has dummy SIMD instances. The Lean model cuts the joined `genKinds` into batches, so the counts of batches, rounds and check errors differ.
 - $\mathsf{OpenRep}$ hashes the tag and the packed words. `openRepHeld` hashes the tag, the bit length as `u32` and the packed bits.
@@ -936,6 +946,7 @@ The named commitments of 3.1 are not in the note [Wam26](https://github.com/TomW
 | [AFL+16](https://eprint.iacr.org/2016/768)                                                                      | T. Araki, J. Furukawa, Y. Lindell, A. Nof, K. Ohara. High-Throughput Semi-Honest Secure Three-Party Computation with an Honest Majority. CCS 2016. [ePrint 2016/768](https://eprint.iacr.org/2016/768)            |
 | [BBDLN26](https://eprint.iacr.org/2026/2142)                                                                    | D. Boneh, B. Bünz, J. D., Y. Litchev, K. Nazirkhanova. PRAWNS: Threshold Hash-Based Signatures from Threshold PRFs. [ePrint 2026/2142](https://eprint.iacr.org/2026/2142)                                         |
 | [BBY23](https://eprint.iacr.org/2020/1577)                                                                      | A. Baccarini, M. Blanton, C. Yuan. Multi-Party Replicated Secret Sharing over a Ring with Applications to Privacy-Preserving Machine Learning. PoPETs 2023. [ePrint 2020/1577](https://eprint.iacr.org/2020/1577) |
+| [BLR04](https://eprint.iacr.org/2004/006)                                                                       | B. Barak, Y. Lindell, T. Rabin. Protocol Initialization for the Framework of Universal Composability. [ePrint 2004/006](https://eprint.iacr.org/2004/006) |
 | [Can00](https://eprint.iacr.org/1998/018)                                                                       | R. Canetti. Security and Composition of Multiparty Cryptographic Protocols. Journal of Cryptology 2000. [ePrint 1998/018](https://eprint.iacr.org/1998/018)                                                       |
 | [CDI05](https://doi.org/10.1007/978-3-540-30576-7_19)                                                           | R. Cramer, I. Damgård, Y. Ishai. Share Conversion, Pseudorandom Secret-Sharing and Applications to Secure Computation. TCC 2005. [doi:10.1007/978-3-540-30576-7_19](https://doi.org/10.1007/978-3-540-30576-7_19) |
 | [CDG+18](https://eprint.iacr.org/2018/165)                                                                      | J. Camenisch, M. Drijvers, T. Gagliardoni, A. Lehmann, G. Neven. The Wonderful World of Global Random Oracles. EUROCRYPT 2018. [ePrint 2018/165](https://eprint.iacr.org/2018/165)                                |
