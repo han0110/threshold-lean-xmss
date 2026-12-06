@@ -95,15 +95,18 @@ where
     // weighs the bits of row `p` with the factors of `s` and `j`, and each row value takes the factors of `p` and `q`.
     let tensor = |weights: &[F128]| tensor(weights.iter().map(|&r| [F128::ONE, r]));
     let [p, j] = [BLOCK, VIEW_ROW].map(|count| count.trailing_zeros() as usize);
+    // A view has at most `2^d` bits for the `d` weights, so no bit selects a weight after them.
+    let bits = 1 << weights.len();
+    let weights = &[weights, &vec![F128::ZERO; (3 + p + j).saturating_sub(weights.len())]].concat();
     let fold = BitFold::new(&tensor(&[&weights[..3], &weights[3 + p..3 + p + j]].concat()));
     let (rows, blocks) = (tensor(&weights[3..3 + p]), tensor(&weights[3 + p + j..]));
     let view_value = |view: View| {
         let (mut block, mut folded) = ([[0; LANES]; BLOCK * VIEW_ROW / 8 / LANES], [F128::ZERO; BLOCK]);
-        let (mut pieces, mut blocks, mut sum) = (view.peekable(), blocks.iter(), F128::ZERO);
+        let (mut pieces, mut blocks, mut count, mut sum) = (view.peekable(), blocks.iter(), 0, F128::ZERO);
         while pieces.peek().is_some() {
             block.fill([0; LANES]);
             for (slot, piece) in block.iter_mut().zip(&mut pieces) {
-                *slot = *piece;
+                (*slot, count) = (*piece, count + 1);
             }
             let columns = cast_slice::<u64, u8>(block.as_flattened()).as_chunks::<BLOCK>().0;
             fold.fold_columns::<VIEW_ROW>(columns.try_into().unwrap(), &mut folded);
@@ -113,6 +116,7 @@ where
             }
             sum += *blocks.next().unwrap() * rows_sum.reduce();
         }
+        assert!(64 * LANES * count <= bits);
         sum
     };
     views.map(view_value).collect()
@@ -825,10 +829,22 @@ mod tests {
     #[test]
     fn the_value_of_a_view_is_the_sum_of_the_products_of_the_weights_of_each_set_bit() {
         let mut rng = StdRng::seed_from_u64(11);
-        for words in [0, 4, 8, 12, 516, 1000, 2052usize] {
+        // The views have fewer bits than a block of `view_values`, one block and more. `spare` weights are more than
+        // a view needs, and no bit selects them.
+        let cases = [
+            (0, 1),
+            (4, 0),
+            (4, 5),
+            (8, 1),
+            (12, 1),
+            (516, 1),
+            (1000, 1),
+            (1024, 0),
+            (2052usize, 1),
+        ];
+        for (words, spare) in cases {
             let view: Vec<u64> = (0..words).map(|_| rng.random()).collect();
-            // One weight more than the view or a block of `view_values` needs, which no bit selects.
-            let count = 16.max(6 + words.next_power_of_two().trailing_zeros() as usize) + 1;
+            let count = 6 + words.next_power_of_two().trailing_zeros() as usize + spare;
             let weights = elements(&mut rng, count);
             let product = |k: usize| {
                 (0..count)
