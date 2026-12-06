@@ -30,7 +30,7 @@ use primitives::bit_fold::{BLOCK, BitFold};
 use primitives::bits::bit_transpose_64bytes;
 use primitives::cast_slice;
 use primitives::field::{
-    Acc8, F64, F128, F128Unreduced, Weights8, dot_base, fold_pairs8_ext, msg_terms8_ext, mul_by_g, mul4,
+    Acc8, F64, F128, F128Unreduced, Weights8, dot_base, fold_pairs8_ext, msg_lone8_ext, msg_terms8_ext, mul_by_g, mul4,
 };
 use primitives::multilinear::eq_table;
 
@@ -43,7 +43,7 @@ pub const SLICES: usize = 128;
 /// in the L2 cache.
 const ACCUMULATE_BLOCK: usize = 32;
 /// The bytes of a row of a view that `BitFold` weighs in one pass.
-const VIEW_ROW: usize = 32;
+const VIEW_ROW: usize = 128;
 
 /// The words of a slice for `words` tuple words of a term.
 pub fn slice_length(words: usize) -> usize {
@@ -91,23 +91,28 @@ fn view_values<'a, View>(weights: &[F128], views: impl Iterator<Item = View>) ->
 where
     View: Iterator<Item = &'a [u64; LANES]>,
 {
+    // Bit `s` of byte `BLOCK j + p` of block `q` is bit `((q VIEW_ROW + j) BLOCK + p) 8 + s` of the view. So `BitFold`
+    // weighs the bits of row `p` with the factors of `s` and `j`, and each row value takes the factors of `p` and `q`.
     let tensor = |weights: &[F128]| tensor(weights.iter().map(|&r| [F128::ONE, r]));
-    let (low, high) = weights.split_at((8 * VIEW_ROW).trailing_zeros() as usize);
-    let (fold, high) = (BitFold::new(&tensor(low)), tensor(high));
+    let [p, j] = [BLOCK, VIEW_ROW].map(|count| count.trailing_zeros() as usize);
+    let fold = BitFold::new(&tensor(&[&weights[..3], &weights[3 + p..3 + p + j]].concat()));
+    let (rows, blocks) = (tensor(&weights[3..3 + p]), tensor(&weights[3 + p + j..]));
     let view_value = |view: View| {
         let (mut block, mut folded) = ([[0; LANES]; BLOCK * VIEW_ROW / 8 / LANES], [F128::ZERO; BLOCK]);
-        let (mut pieces, mut highs, mut count, mut sum) = (view.peekable(), high.chunks(BLOCK), 0, F128::ZERO);
+        let (mut pieces, mut blocks, mut sum) = (view.peekable(), blocks.iter(), F128::ZERO);
         while pieces.peek().is_some() {
             block.fill([0; LANES]);
             for (slot, piece) in block.iter_mut().zip(&mut pieces) {
-                (*slot, count) = (*piece, count + 1);
+                *slot = *piece;
             }
-            let rows = cast_slice::<u64, u8>(block.as_flattened()).as_chunks::<VIEW_ROW>().0;
-            fold.fold_block(rows, &mut folded);
-            let high = highs.next().unwrap();
-            sum = high.iter().zip(&folded).fold(sum, |sum, (&h, &f)| sum + h * f);
+            let columns = cast_slice::<u64, u8>(block.as_flattened()).as_chunks::<BLOCK>().0;
+            fold.fold_columns::<VIEW_ROW>(columns.try_into().unwrap(), &mut folded);
+            let mut rows_sum = Acc8::ZERO;
+            for (row, value) in eights(&rows).iter().zip(folded.as_chunks().0) {
+                rows_sum ^= msg_lone8_ext(row, value);
+            }
+            sum += *blocks.next().unwrap() * rows_sum.reduce();
         }
-        assert!((count * LANES).div_ceil(VIEW_ROW / 8) <= high.len());
         sum
     };
     views.map(view_value).collect()
@@ -820,10 +825,10 @@ mod tests {
     #[test]
     fn the_value_of_a_view_is_the_sum_of_the_products_of_the_weights_of_each_set_bit() {
         let mut rng = StdRng::seed_from_u64(11);
-        for words in [0, 4, 8, 12, 516, 1000usize] {
+        for words in [0, 4, 8, 12, 516, 1000, 2052usize] {
             let view: Vec<u64> = (0..words).map(|_| rng.random()).collect();
-            // One weight more than the view needs, which no bit selects.
-            let count = 9 + words.div_ceil(8).next_power_of_two().trailing_zeros() as usize + 1;
+            // One weight more than the view or a block of `view_values` needs, which no bit selects.
+            let count = 16.max(6 + words.next_power_of_two().trailing_zeros() as usize) + 1;
             let weights = elements(&mut rng, count);
             let product = |k: usize| {
                 (0..count)
