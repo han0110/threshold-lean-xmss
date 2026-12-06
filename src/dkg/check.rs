@@ -85,27 +85,30 @@ async fn conv_reshare(
     Ok([0, 1].map(|v| party.conv(terms.value(v))))
 }
 
-/// `viewValue r h`, the inner product of the bits of the view `h` with the tensor of the factors `[1, r_b]`. Bit `k`
-/// of the view is bit `k mod 64` of word `k / 64`.
-fn view_value(weights: &[F128], view: &[u64]) -> F128 {
+/// `viewValue r h` of each view `h`, the inner product of the bits of `h` with the tensor of the factors `[1, r_b]`.
+/// Bit `k` of a view is bit `k mod 64` of word `k / 64`.
+fn view_values(weights: &[F128], views: &[Vec<u64>]) -> Vec<F128> {
     let tensor = |weights: &[F128]| tensor(weights.iter().map(|&r| [F128::ONE, r]));
     let (low, high) = weights.split_at((8 * VIEW_ROW).trailing_zeros() as usize);
     let (fold, high) = (BitFold::new(&tensor(low)), tensor(high));
-    let mut rows = view.to_vec();
-    rows.resize(view.len().next_multiple_of(VIEW_ROW / 8), 0);
-    let rows = cast_slice::<u64, u8>(&rows).as_chunks::<VIEW_ROW>().0;
-    assert!(rows.len() <= high.len());
-    let mut folded = [F128::ZERO; BLOCK];
-    let blocks = rows.chunks(BLOCK).zip(high.chunks(BLOCK));
-    blocks.fold(F128::ZERO, |sum, (rows, high)| {
-        fold.fold_block(rows, &mut folded);
-        high.iter().zip(&folded).fold(sum, |sum, (&h, &f)| sum + h * f)
-    })
+    let view_value = |view: &Vec<u64>| {
+        let mut rows = view.to_vec();
+        rows.resize(view.len().next_multiple_of(VIEW_ROW / 8), 0);
+        let rows = cast_slice::<u64, u8>(&rows).as_chunks::<VIEW_ROW>().0;
+        assert!(rows.len() <= high.len());
+        let mut folded = [F128::ZERO; BLOCK];
+        let blocks = rows.chunks(BLOCK).zip(high.chunks(BLOCK));
+        blocks.fold(F128::ZERO, |sum, (rows, high)| {
+            fold.fold_block(rows, &mut folded);
+            high.iter().zip(&folded).fold(sum, |sum, (&h, &f)| sum + h * f)
+        })
+    };
+    views.iter().map(view_value).collect()
 }
 
 /// `compareOut`, the values of the views under `weights` to each other operator, for the terms that both hold.
 fn compare_out(party: &Party, weights: &[F128], views: &[Vec<u64>]) -> Vec<Vec<u64>> {
-    let values: Vec<F128> = views.iter().map(|view| view_value(weights, view)).collect();
+    let values = view_values(weights, views);
     let shared = |j: usize| {
         let held = party.held.iter().zip(&values);
         let shared = held.filter(|&(&term, _)| j != party.id && party.group.holds(j, term));
@@ -702,23 +705,35 @@ mod tests {
         // The first coin has many values and each later coin has one. A halving coin of 0 or 1 passes, so an
         // operator reaches the last coin, which aborts before the last opening.
         let last = Err("the last coin is 0 or 1".to_string());
-        let cases: [(Coins, _); 4] = [
+        fn zero_slice_coin<const K: usize>(mut values: Vec<F128>) -> Vec<F128> {
+            if values.len() > 1 {
+                values[K] = F128::ZERO;
+            }
+            values
+        }
+        let slice_coins: [Coins; 7] = [
+            zero_slice_coin::<0>,
+            zero_slice_coin::<1>,
+            zero_slice_coin::<2>,
+            zero_slice_coin::<3>,
+            zero_slice_coin::<4>,
+            zero_slice_coin::<5>,
+            zero_slice_coin::<6>,
+        ];
+        assert_eq!(slice_coins.len(), SLICES.trailing_zeros() as usize);
+        let last_coins: [(Coins, _); 3] = [
             (|values| values, Ok(())),
             (
                 |values| if values.len() == 1 { vec![F128::ZERO] } else { values },
                 last.clone(),
             ),
             (|values| if values.len() == 1 { vec![F128::ONE] } else { values }, last),
-            (
-                |mut values| {
-                    if values.len() > 1 {
-                        values[SLICES.trailing_zeros() as usize - 1] = F128::ZERO;
-                    }
-                    values
-                },
-                Err("a slice coin is zero".to_string()),
-            ),
         ];
+        let slice_error = Err("a slice coin is zero".to_string());
+        let cases: Vec<_> = last_coins
+            .into_iter()
+            .chain(slice_coins.map(|coins| (coins, slice_error.clone())))
+            .collect();
         for t in [2, 3] {
             let mut rounds = 0;
             for (coins, expected) in cases.clone() {
@@ -760,7 +775,7 @@ mod tests {
             };
             let set = (0..64 * words).filter(|&k| view[k / 64] >> (k % 64) & 1 == 1);
             let naive = set.fold(F128::ZERO, |sum, k| sum + product(k));
-            assert_eq!(view_value(&weights, &view), naive, "{words} words");
+            assert_eq!(view_values(&weights, &[view])[0], naive, "{words} words");
         }
     }
 

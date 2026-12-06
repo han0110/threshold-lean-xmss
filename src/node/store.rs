@@ -2,8 +2,8 @@
 //!
 //! - `prawns` holds the setup of the signing, which is the key share, the public key and the bottom trees. The DKG and
 //!   the trusted dealer write the same bytes there for the same secrets and the same counts of keys.
-//! - `mpc` holds the state of the DKG, which is the top tree and the count of the keys of each bottom tree. The signing
-//!   needs no file of it. If a DKG made the key, the node also checks a sign request against it.
+//! - `mpc` holds the state of the DKG, which is the top tree and the count of the keys and the root of each bottom
+//!   tree. The signing needs no file of it. If a DKG made the key, the node also checks a sign request against it.
 //! - The records of the agreement on the messages stay in the directory of the operator.
 
 use std::fs::{self, DirBuilder, File, OpenOptions};
@@ -115,7 +115,6 @@ pub fn tree_file(dir: &Path, bottom: u32) -> PathBuf {
     prawns(dir, &format!("tree{bottom}"))
 }
 
-/// Writes the file of the top tree.
 pub fn write_top(dir: &Path, top: &[u8]) {
     let file = mpc(dir, "top");
     create_folder(&file);
@@ -159,6 +158,14 @@ pub fn record_count(dir: &Path, bottom: u32, count: u32) -> Result<(), String> {
     // `record` syncs the file and its folder. This sync makes the folder itself durable in the directory.
     File::open(dir).unwrap().sync_all().unwrap();
     record(&dir.join(MPC), &name, &count.to_le_bytes())
+}
+
+/// Records the root of bottom tree `bottom`, which the top key `bottom` signs. It fails if the tree has a record of
+/// another root, so the top key signs only the root of the first kept tree, as `signBottomOnce` of Lean.
+pub fn record_root(dir: &Path, bottom: u32, root: &Digest) -> Result<(), String> {
+    let name = format!("root{bottom}");
+    create_folder(&mpc(dir, &name));
+    record(&dir.join(MPC), &name, root)
 }
 
 /// Records one more attempt of tree `tree`, 0 for the top tree and `b + 1` for bottom tree `b`, and returns its number.
@@ -357,6 +364,19 @@ pub mod tests {
         // A restart of the operator reads the count from disk, so it does not run attempt 2 of tree 0 again.
         assert_eq!(fs::read(dir.join("mpc/attempts0")).unwrap(), 3u32.to_le_bytes());
         assert_eq!(next_attempt(&dir, 0), Ok(3));
+    }
+
+    #[test]
+    fn the_top_key_of_a_bottom_tree_signs_only_the_first_recorded_root_of_the_tree_also_after_a_restart() {
+        let dir = temp_dir();
+        assert_eq!(record_root(&dir, 1, &[1; 16]), Ok(()));
+        assert_eq!(record_root(&dir, 2, &[2; 16]), Ok(()));
+        // A restart keeps no state in memory, so these calls stand for the calls after a restart.
+        assert_eq!(record_root(&dir, 1, &[1; 16]), Ok(()));
+        assert_eq!(
+            record_root(&dir, 1, &[2; 16]),
+            Err("root1 holds another message or an incomplete record".to_string())
+        );
     }
 
     #[test]

@@ -109,6 +109,8 @@ struct Server {
     settings: Settings,
     sessions: AtomicU32,
     announcing: Mutex<()>,
+    /// The lock of the first key generation, from the check of the key to the write of its files.
+    keygen_top: Mutex<()>,
 }
 
 impl Server {
@@ -216,9 +218,14 @@ impl Server {
     async fn run(&self, session_id: u32, session: &Session) -> Outcome {
         let network = self.network.session(session_id);
         match session {
-            Session::KeygenTop { .. } if store::key_exists(&self.dir) => Err("the key exists".into()),
             Session::KeygenTop { leaves } => {
-                dkg::keygen_top(&self.dir, &network, *leaves, &self.settings, &mut StdRng::from_os_rng()).await
+                let _writing = self.keygen_top.lock().await;
+                match store::key_exists(&self.dir) {
+                    true => Err("the key exists".into()),
+                    false => {
+                        dkg::keygen_top(&self.dir, &network, *leaves, &self.settings, &mut StdRng::from_os_rng()).await
+                    }
+                }
             }
             Session::KeygenBottom { bottom, leaves } => {
                 dkg::keygen_bottom(&self.dir, &network, *bottom, *leaves, &self.settings).await?;
@@ -250,6 +257,7 @@ pub async fn serve(address: &str, admin: Option<&str>, peers: Vec<String>, dir: 
         settings,
         sessions: AtomicU32::new(0),
         announcing: Mutex::new(()),
+        keygen_top: Mutex::new(()),
     });
     for j in (0..n).filter(|&j| j != id) {
         let mut announcements = server.network.receiver(j, 0);
@@ -394,6 +402,7 @@ mod tests {
             settings: settings(dkg::BATCH_SIZE),
             sessions: AtomicU32::new(0),
             announcing: Mutex::new(()),
+            keygen_top: Mutex::new(()),
         }
     }
 
@@ -513,7 +522,11 @@ mod tests {
                 leaf: 0,
                 message: message.to_vec(),
             };
-            let pk = server.run(1, &Session::KeygenTop { leaves: 4 }).await.unwrap();
+            // Two first top requests at one operator run one after the other, so the second finds the key.
+            let top = Session::KeygenTop { leaves: 4 };
+            let (pk, second) = tokio::join!(server.run(1, &top), server.run(7, &top));
+            assert_eq!(second, Err("the key exists".to_string()));
+            let pk = pk.unwrap();
             server.run(2, &keygen_bottom(0, 1)).await.unwrap();
             server.run(3, &acknowledge).await.unwrap();
             let verifies = match quorum.contains(&server.id) {

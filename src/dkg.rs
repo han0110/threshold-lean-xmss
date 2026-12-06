@@ -471,7 +471,6 @@ pub async fn keygen_top(
         }
     };
     let group = MpcGroup::new(group);
-    // Each operator counts the attempt before the vote can stop the ceremony, so all operators keep one count.
     let attempt = store::next_attempt(dir, 0);
     let top_tree = async || {
         let party = party(0, attempt?, group, &operator, network, settings);
@@ -500,7 +499,7 @@ pub async fn keygen_top(
 /// Generates the bottom tree `bottom` with its first `leaves` keys, a power of two, and signs its root with the top
 /// key `bottom`.
 ///
-/// - The top key signs only the root of the first kept tree. The recorded count of the tree fixes that root.
+/// - The top key signs only the root of the first kept tree, which the store records before the first top part.
 /// - The quorum is the first `t` operators, and each other operator combines their parts. No vote follows.
 pub async fn keygen_bottom(
     dir: &Path,
@@ -512,7 +511,6 @@ pub async fn keygen_bottom(
     let (group, operator) = Operator::load(dir);
     let group = MpcGroup::new(group);
     let public_parameter = operator.public_parameter;
-    // Each operator counts the attempt before the vote can stop the ceremony, so all operators keep one count.
     let attempt = store::next_attempt(dir, bottom + 1);
     let bottom_tree = async || {
         store::admit(dir, bottom, leaves)?;
@@ -525,9 +523,10 @@ pub async fn keygen_bottom(
         Ok(((levels, cpk, commitments), vote))
     };
     let (levels, cpk, commitments) = unanimous(network, settings.time_limit, bottom_tree).await?;
+    let (top, root) = (store::Tree::top(dir), levels[LAYER_HEIGHT][0]);
     store::record_count(dir, bottom, leaves)
         .map_err(|_| format!("bottom tree {bottom} has another count of keys on disk"))?;
-    let (top, root) = (store::Tree::top(dir), levels[LAYER_HEIGHT][0]);
+    store::record_root(dir, bottom, &root).map_err(|_| format!("bottom tree {bottom} has another root on disk"))?;
     let quorum: Vec<usize> = (0..group.t).collect();
     let top_key = (&top.cpk(bottom as usize)[..], &top.commitment(bottom as usize));
     let mut channel = network.channel();

@@ -172,6 +172,10 @@ pub async fn combine(
         false => vec![],
     };
     let received = channel.exchange_bytes(vec![own.concat(); group.n]).await?;
+    let short = |&&j: &&usize| j != operator.id && received[j].len() < 16 * xs.len();
+    if let Some(j) = quorum.iter().find(short) {
+        return Err(format!("operator {j} sends a short part"));
+    }
     Ok((0..xs.len())
         .map(|k| {
             quorum.iter().fold([0; 16], |value, &j| {
@@ -398,5 +402,33 @@ pub mod tests {
                 .iter()
                 .all(|outcome| *outcome == (outcomes[0].0.clone(), tampered.clone()))
         );
+    }
+
+    #[test]
+    fn a_quorum_member_that_sends_a_short_part_in_round_1_or_2_aborts_each_other_operator() {
+        let (public_parameter, root, quorum) = ([9; 16], [3; 16], [0, 1]);
+        let group = Group::new(2);
+        let (_, k_ij) = dealer::secrets(&group, &mut StdRng::from_os_rng());
+        for short_round in [1, 2] {
+            let outcomes = local_networks(2, async |network, all_seeds| {
+                let (_, cpk, commitments) = dealer::keygen_wots(&all_seeds, public_parameter, Layer::Top, &[0]);
+                let operator = dealer::operator(&group, network.id, public_parameter, &all_seeds, &k_ij);
+                let mut channel = network.channel();
+                if network.id != 1 {
+                    let (key, top_key) = ((Layer::Top, 0), (&cpk[..], &commitments[0]));
+                    return sign(&mut channel, &group, &operator, &quorum, key, &root, top_key).await;
+                }
+                if short_round == 2 {
+                    // Operator 1 encodes the mask context itself, the root and 16 zero bytes as `rootMessage`, so
+                    // the others pass round 1 only with the same context.
+                    let x = layer_address(TWEAK_RANDOMIZER, Layer::Top, 0, 0, 0);
+                    let ec = [&root[..], &[0; 16]].concat();
+                    combine(&mut channel, &group, &operator, &quorum, &[x], &ec).await?;
+                }
+                channel.exchange_bytes(vec![vec![]; group.n]).await.map(|_| vec![])
+            });
+            assert_eq!(outcomes[0], Err("operator 1 sends a short part".to_string()));
+            assert_eq!(outcomes[2], outcomes[0], "round {short_round}");
+        }
     }
 }

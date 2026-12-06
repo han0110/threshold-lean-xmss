@@ -130,12 +130,12 @@ impl Party {
         received[id] = kept;
         let starts = received.into_iter().enumerate().map(|(j, mut words)| {
             words.resize(words.len().max(extra(j).len()), 0);
-            let mut contribution = words.split_off(extra(j).len());
+            let start = words.drain(..extra(j).len()).collect();
             if let Some(k) = self.local(group.peer_terms[j]) {
-                contribution.resize(length, 0);
-                terms.words[k] = contribution;
+                words.resize(length, 0);
+                terms.words[k] = words;
             }
-            words
+            start
         });
         Ok(starts.collect())
     }
