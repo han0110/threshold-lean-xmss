@@ -541,14 +541,18 @@ mod tests {
                 keygen_bottom(1, 3),
             ]
             .map(|request| server.session(&request).err().unwrap());
-            // Operator 0 holds the count 2 for bottom tree 1. So it votes for the abort of a ceremony with 1 key, the
-            // others keep no count, and the ceremony with 2 keys ends at each operator.
+            // Operator 0 holds a lock of bottom tree 1 with 2 keys. So it votes for the abort of a ceremony with 1 key,
+            // and the others keep no lock. Then it removes the lock, whose root no ceremony gave, and the ceremony with
+            // 2 keys ends at each operator.
             if server.id == 0 {
-                store::record_count(&server.dir, 1, 2).unwrap();
+                store::lock(&server.dir, 1, 2, &[7; 16]).unwrap();
             }
             let other_count = server.run(5, &keygen_bottom(1, 1)).await;
-            let kept = fs::read(server.dir.join("mpc/leaves1")).ok();
+            let kept = fs::read(server.dir.join("mpc/lock1")).ok();
             let advice = [sign(1 << 16), sign((1 << 16) + 2)].map(|request| server.session(&request).err().unwrap());
+            if server.id == 0 {
+                fs::remove_file(server.dir.join("mpc/lock1")).unwrap();
+            }
             let retry = server.run(6, &keygen_bottom(1, 2)).await.is_ok()
                 && store::tree_file(&server.dir, 1).exists()
                 && store::recorded(&server.dir, 1) == Ok(Some(2));
@@ -558,7 +562,7 @@ mod tests {
             fs::write(server.dir.join("prawns/operator"), &operator[..operator.len() - 1]).unwrap();
             let no_count =
                 [keygen_bottom(2, 1), keygen_bottom(2, 1 << 16)].map(|request| server.session(&request).err());
-            fs::write(server.dir.join("mpc/leaves3"), []).unwrap();
+            fs::write(server.dir.join("mpc/lock3"), []).unwrap();
             let incomplete = store::admit(&server.dir, 3, 1 << 16);
             (
                 verifies,
@@ -582,7 +586,7 @@ mod tests {
                 Some("a key that records no counts has only full bottom trees".to_string()),
                 None,
             ],
-            Err("bottom tree 3 has an incomplete record of its count of keys".to_string()),
+            Err("bottom tree 3 has an incomplete lock".to_string()),
         );
         let (other_counts, rest): (Vec<_>, Vec<_>) = outcomes
             .into_iter()
@@ -596,9 +600,9 @@ mod tests {
             "bottom tree 1 must have the 2 keys of its earlier ceremony"
         );
         assert!(other_counts[1..].iter().all(|error| aborts(error)));
-        // Only operator 0 knows the count of bottom tree 1 before the retry.
+        // Only operator 0 holds a lock of bottom tree 1 before the retry.
         let known = (
-            Some(vec![2, 0, 0, 0]),
+            Some([&[2, 0, 0, 0][..], &[7; 16]].concat()),
             [
                 "no bottom tree 1, run dkg --bottom 1 --leaves 2 first",
                 "leaf 65538 has no key",

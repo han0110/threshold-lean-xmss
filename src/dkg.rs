@@ -518,7 +518,8 @@ pub async fn keygen_top(
 /// Generates the bottom tree `bottom` with its first `leaves` keys, a power of two, and signs its root with the top
 /// key `bottom`.
 ///
-/// - The top key signs only the root of the first kept tree, which the store records before the first top part.
+/// - Each operator locks the tree to its count and root before its yes vote. So after a unanimous vote, each honest
+///   operator holds the lock of one root, and the top key signs only that root.
 /// - The quorum is the first `t` operators, and each other operator combines their parts. No vote follows.
 pub async fn keygen_bottom(
     dir: &Path,
@@ -537,14 +538,14 @@ pub async fn keygen_bottom(
         let (leaves, cpk, commitments, ..) =
             ceremony(&party, public_parameter, Layer::Bottom, &keys, settings.concurrency).await?;
         let levels = wots::levels(&public_parameter, Layer::Bottom, bottom, leaves);
-        let vote = bottom_vote(bottom, &cpk, &commitments, &levels[LAYER_HEIGHT][0]);
+        let root = levels[LAYER_HEIGHT][0];
+        store::lock(dir, bottom, keys.len() as u32, &root)
+            .map_err(|_| format!("bottom tree {bottom} has another lock"))?;
+        let vote = bottom_vote(bottom, &cpk, &commitments, &root);
         Ok(((levels, cpk, commitments), vote))
     };
     let (levels, cpk, commitments) = unanimous(network, settings.time_limit, bottom_tree).await?;
     let (top, root) = (store::Tree::top(dir), levels[LAYER_HEIGHT][0]);
-    store::record_count(dir, bottom, leaves)
-        .map_err(|_| format!("bottom tree {bottom} has another count of keys on disk"))?;
-    store::record_root(dir, bottom, &root).map_err(|_| format!("bottom tree {bottom} has another root on disk"))?;
     let quorum: Vec<usize> = (0..group.t).collect();
     let top_key = (&top.cpk(bottom as usize)[..], &top.commitment(bottom as usize));
     let mut channel = network.channel();
@@ -1009,6 +1010,44 @@ pub mod tests {
             messages.for_each(|words| words[0] ^= 1);
         }
         outgoing
+    }
+
+    #[test]
+    fn a_bottom_tree_gets_no_top_part_unless_each_operator_locks_its_root_before_the_vote_and_the_lock_stays() {
+        let (dirs, settings) = (temp_dirs(3), settings(BATCH_SIZE));
+        let lock_of = |id: usize| fs::read(dirs[id].join("mpc/lock0")).unwrap();
+        // Operator 2 holds a lock of tree 0 with another root, as after another ceremony of the tree that locked it
+        // after this ceremony passed `admit`. A corrupt operator 2 can also write it.
+        let first = local_networks(2, async |network, _| {
+            let (dir, rng) = (&dirs[network.id], &mut StdRng::from_os_rng());
+            keygen_top(dir, &network, 1, &settings, rng).await.unwrap();
+            if network.id == 2 {
+                store::lock(dir, 0, 1, &[7; 16]).unwrap();
+            }
+            keygen_bottom(dir, &network, 0, 1, &settings).await.unwrap_err()
+        });
+        assert_eq!(first[2], "bottom tree 0 has another lock");
+        assert!(first[..2].iter().all(|error| aborts(error)));
+        assert!(dirs.iter().all(|dir| !store::tree_file(dir, 0).exists()));
+        assert!(lock_of(0) == lock_of(1) && lock_of(0)[..4] == [1, 0, 0, 0] && lock_of(0) != lock_of(2));
+        // Operator 2 removes its lock. After a new start, operators 0 and 1 still refuse another count, and a new
+        // attempt with the locked count gives the locked root.
+        fs::remove_file(dirs[2].join("mpc/lock0")).unwrap();
+        let locked = lock_of(0);
+        // Each run has its own networks, as a node has for each session.
+        let other_count = local_networks(2, async |network, _| {
+            keygen_bottom(&dirs[network.id], &network, 0, 2, &settings)
+                .await
+                .unwrap_err()
+        });
+        let refused = "bottom tree 0 must have the 1 keys of its earlier ceremony".to_string();
+        // An operator stops at the refusal or at the abort vote that reaches it first.
+        assert!(other_count.iter().all(|error| *error == refused || aborts(error)) && other_count.contains(&refused));
+        let retry = local_networks(2, async |network, _| {
+            keygen_bottom(&dirs[network.id], &network, 0, 1, &settings).await
+        });
+        assert_eq!(retry, vec![Ok(()); 3]);
+        assert!((0..3).all(|id| lock_of(id) == locked && store::tree_file(&dirs[id], 0).exists()));
     }
 
     #[test]

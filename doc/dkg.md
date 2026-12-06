@@ -795,7 +795,7 @@ Each ceremony starts with one session round, the protocol $\mathsf{init}$ of [BL
 2. $P_i$ aborts if a message is not $D \,\Vert\, r_j$. Else $`\mathrm{sid} = H(\texttt{"thlxmss-session"} \,\Vert\, D \,\Vert\, r_0 \,\Vert\, \dots \,\Vert\, r_{n-1})`$.
 
 - The session id has the fresh value of each honest operator, so an honest operator uses it in one ceremony only. Two honest operators with one session id got their values from each other in one ceremony, unless $H$ collides.
-- A coalition can give two honest operators different session ids. Then their streams are independent, and the check aborts. [BLR04](https://eprint.iacr.org/2004/006) also gives no agreement for a corrupt initiator.
+- A coalition can give two honest operators different session ids. Then their PRG keys are different, but no argument shows that the check aborts. [BLR04](https://eprint.iacr.org/2004/006) also gives no agreement for a corrupt initiator.
 - BLR04 concatenates the values and $D$, and a party checks its own value in the session id of the initiator. Here each operator computes the session id itself, so its own value is in it, and the hash makes it short.
 
 #### Outputs for signing
@@ -826,14 +826,14 @@ The seed generation and each whole run of a tree end with one vote on an assumed
 
 #### Retry
 
-A failed run of a tree is run again, with the same files and the same count of keys. Then correct outputs give the same tree. Each operator records the root before its first top part and refuses another root, so the top key signs one root, as `signBottomOnce` of the Lean model. The code has no repair for different files, so all operators delete an `operator` file that only some hold.
+A failed run of a tree is run again, with the same files and the same count of keys. Then correct outputs give the same tree. Before its vote, each operator locks bottom tree $b$ to the count and the root on disk, and it votes for the abort if the tree has another lock. So after a unanimous vote, each honest operator holds the lock of the same root, and the top key signs one root, as `signBottomOnce` of the Lean model. The lock stays after an abort. The code has no repair for different files, so all operators delete an `operator` file that only some hold.
 
 #### Fewer keys
 
 With `--leaves` $2^b$, a ceremony generates only the first $2^b$ keys of its tree. The note has full trees.
 
 - A surrogate $`\mathrm{Th}(P,\ A_{\mathrm{sur}}(\mathrm{layer}, l, j),\ \varepsilon)`$ with the tweak kind 13 takes the place of each subtree with no keys.
-- Each operator records the count of bottom tree $b$ before the top key $b$ signs the root, and then it refuses another count.
+- The lock of bottom tree $b$ holds its count, so an operator refuses another count.
 
 ### 3.2 Rounds and bandwidth
 
@@ -893,9 +893,9 @@ The security argument follows the steps of [GS20](https://eprint.iacr.org/2020/1
 
 The check misses a wrong tuple with probability at most $(d + 2(m+1)) / (2^{128} - 2) < 2^{-121}$, for $d = 18$ coins and $m = 24$ halvings. Two views of a term with the same length and a different bit pass the comparison of 1.9 with probability at most $d' / 2^{128} < 2^{-123}$, for $d' \le 24$ weights.
 
-Two PRSS keys give the same 128-bit AES key with probability at most $k^2 / 2^{129}$, for the $k$ seeds and pair keys that have a part of an honest operator. The coalition fixes its other keys alone, so they can be equal, and they hide nothing from it.
+Two PRG keys are the same 128-bit AES key with probability at most $M^2 / 2^{129}$, for the $M$ pairs of a session id and a seed or a pair key that has a part of an honest operator. The coalition fixes its other keys alone, so they can be equal, and they hide nothing from it.
 
-The argument assumes that AES-128 is a multi-key PRF on the hidden PRSS keys. The budget $q$ counts oracle calls, not time.
+The argument assumes that AES-128 is a multi-key PRF on the hidden PRG keys. The budget $q$ counts oracle calls, not time.
 
 The protocol differs from [GS20](https://eprint.iacr.org/2020/134) in three points, and each point needs its own argument.
 
@@ -924,6 +924,9 @@ The named commitments of 3.1 are not in the note [Wam26](https://github.com/TomW
 | one at a time   | The argument covers no ceremonies or batches at the same time. The implementation runs batches at the same time.           |
 | erasure         | An operator must erase its private ceremony state at the end of each ceremony, as [`sign.md`](sign.md#4-security) assumes. |
 | fewer keys      | No proof covers a tree with fewer keys.                                                                                    |
+| lock            | If two ceremonies of one bottom tree with other counts lock the tree in other orders, the tree gets no top signature.      |
+| store           | The code reads only a store that the same version of the code wrote.                                                       |
+| recovery        | All operators stay online. An operator that stops in the first key generation can leave a store that the node refuses.     |
 
 #### Differences from the Lean model
 

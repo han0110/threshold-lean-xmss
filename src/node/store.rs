@@ -151,43 +151,30 @@ pub fn record(dir: &Path, name: &str, message: &[u8]) -> Result<(), String> {
     }
 }
 
-/// Records the count of the keys of bottom tree `bottom`. It fails if the tree has a record of another count.
-pub fn record_count(dir: &Path, bottom: u32, count: u32) -> Result<(), String> {
-    let name = format!("leaves{bottom}");
+/// Locks bottom tree `bottom` to `count` keys and the root `root`, which the top key `bottom` signs. It fails if the
+/// tree has another lock, so the top key signs only one root, as `signBottomOnce` of Lean.
+pub fn lock(dir: &Path, bottom: u32, count: u32, root: &Digest) -> Result<(), String> {
+    let name = format!("lock{bottom}");
     create_folder(&mpc(dir, &name));
     // `record` syncs the file and its folder. This sync makes the folder itself durable in the directory.
     File::open(dir).unwrap().sync_all().unwrap();
-    record(&dir.join(MPC), &name, &count.to_le_bytes())
+    record(&dir.join(MPC), &name, &[&count.to_le_bytes()[..], root].concat())
 }
 
-/// Records the root of bottom tree `bottom`, which the top key `bottom` signs. It fails if the tree has a record of
-/// another root, so the top key signs only the root of the first kept tree, as `signBottomOnce` of Lean.
-pub fn record_root(dir: &Path, bottom: u32, root: &Digest) -> Result<(), String> {
-    let name = format!("root{bottom}");
-    create_folder(&mpc(dir, &name));
-    record(&dir.join(MPC), &name, root)
-}
-
-/// The count of the keys of bottom tree `bottom` that `keygen_bottom` recorded on disk.
+/// The count of the keys of bottom tree `bottom` in its lock on disk.
 pub fn recorded(dir: &Path, bottom: u32) -> Result<Option<u32>, String> {
-    match fs::read(mpc(dir, &format!("leaves{bottom}"))) {
+    match fs::read(mpc(dir, &format!("lock{bottom}"))) {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!(
-            "the count of the keys of bottom tree {bottom} is not readable: {error}"
-        )),
-        Ok(count) => match count.try_into() {
-            Ok(count) => Ok(Some(u32::from_le_bytes(count))),
-            Err(_) => Err(format!(
-                "bottom tree {bottom} has an incomplete record of its count of keys"
-            )),
-        },
+        Err(error) => Err(format!("the lock of bottom tree {bottom} is not readable: {error}")),
+        Ok(lock) if lock.len() == 20 => Ok(Some(u32::from_le_bytes(lock[..4].try_into().unwrap()))),
+        Ok(_) => Err(format!("bottom tree {bottom} has an incomplete lock")),
     }
 }
 
 /// Refuses a ceremony of bottom tree `bottom` with `leaves` keys if the tree can have another count of keys.
 ///
-/// - The root of the tree depends on its count, and the top key `bottom` signs the root. `keygen_bottom` records the
-///   count before the top key opens a value, so a recorded count is the only count of the tree.
+/// - The root of the tree depends on its count, and the top key `bottom` signs the root. `keygen_bottom` locks the
+///   count before its vote, so a locked count is the only count of the tree.
 /// - Seeds of a version that recorded no count get only full bottom trees, also after a new top ceremony.
 ///   `Operator::counts` tells them from the file of the operator.
 pub fn admit(dir: &Path, bottom: u32, leaves: u32) -> Result<(), String> {
@@ -338,25 +325,27 @@ pub mod tests {
     }
 
     #[test]
-    fn the_top_key_of_a_bottom_tree_signs_only_the_first_recorded_root_of_the_tree_also_after_a_restart() {
+    fn the_top_key_of_a_bottom_tree_signs_only_the_first_locked_root_of_the_tree_also_after_a_restart() {
         let dir = temp_dir();
-        assert_eq!(record_root(&dir, 1, &[1; 16]), Ok(()));
-        assert_eq!(record_root(&dir, 2, &[2; 16]), Ok(()));
+        assert_eq!(lock(&dir, 1, 4, &[1; 16]), Ok(()));
+        assert_eq!(lock(&dir, 2, 4, &[2; 16]), Ok(()));
         // A restart keeps no state in memory, so these calls stand for the calls after a restart.
-        assert_eq!(record_root(&dir, 1, &[1; 16]), Ok(()));
+        assert_eq!(lock(&dir, 1, 4, &[1; 16]), Ok(()));
+        let other = Err("lock1 holds another message or an incomplete record".to_string());
         assert_eq!(
-            record_root(&dir, 1, &[2; 16]),
-            Err("root1 holds another message or an incomplete record".to_string())
+            [lock(&dir, 1, 4, &[2; 16]), lock(&dir, 1, 2, &[1; 16])],
+            [other.clone(), other]
         );
+        assert_eq!(recorded(&dir, 1), Ok(Some(4)));
     }
 
     #[test]
     fn the_file_of_a_tree_gives_the_path_the_rows_and_the_commitment_of_each_of_its_keys() {
         let dir = temp_dir();
         let rng = &mut StdRng::from_os_rng();
-        // Bottom tree 1 has the record of its count, as after a DKG. Bottom tree 0 has none, as after the dealer. The
+        // Bottom tree 1 has a lock, as after a DKG. Bottom tree 0 has none, as after the dealer. The
         // top tree has no top signature.
-        record_count(&dir, 1, 4).unwrap();
+        lock(&dir, 1, 4, &[0; 16]).unwrap();
         for (bottom, keys) in [(Some(0), 1), (Some(1), 4), (None, 2)] {
             let mut random = |count: usize| -> Vec<Digest> { (0..count).map(|_| rng.random()).collect() };
             let (leaves, commitments) = (random(keys), random(keys));
@@ -383,8 +372,8 @@ pub mod tests {
                 assert_eq!(tree.commitment(leaf), commitments[leaf]);
             }
         }
-        // The record of a tree is its count. A file of another size is not complete.
-        record_count(&dir, 0, 2).unwrap();
+        // The lock of a tree gives its count. A file of another size is not complete.
+        lock(&dir, 0, 2, &[0; 16]).unwrap();
         assert!(panic::catch_unwind(|| Tree::open(&dir, 0)).is_err());
     }
 }
