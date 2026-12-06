@@ -183,16 +183,14 @@ fn padded_words(instances: usize, hashes: usize, outputs: usize) -> usize {
 }
 
 /// The estimated bytes of a full chain batch and the padding of its check. A chain hashes 3 times
-/// and reshares 6 output lanes. The tuples of all held terms coexist with the views until the first
-/// coin, and then with the check vectors `x` and `y` in `Slices::materialize`.
+/// and reshares 6 output lanes, and the tuples of all held terms coexist with the check vectors `x`
+/// and `y` in `Slices::materialize`.
 fn chain_batch_estimate(party: &Party) -> (usize, f64) {
     let words = tuple_words(party.batch_size, 3, 6);
     let padded = padded_words(party.batch_size, 3, 6);
-    // `lift` gives `x` and `y` one element for each bit of a slice word. A view has at most the
-    // tuple words of its term.
+    // `lift` gives `x` and `y` one element for each bit of a slice word.
     let vector = 64 * (padded / check::SLICES);
-    let views = words * party.held.len() * size_of::<u64>();
-    let bytes = padded * 3 * party.held.len() * size_of::<u64>() + views.max(2 * vector * size_of::<F128>());
+    let bytes = padded * 3 * party.held.len() * size_of::<u64>() + 2 * vector * size_of::<F128>();
     (bytes, padded as f64 / words as f64)
 }
 
@@ -232,7 +230,7 @@ async fn ceremony(
         .collect();
     let (bytes, padding) = chain_batch_estimate(party);
     info!(
-        "{tree}: {chain_batches} batches of {batch_size} chains and {} batches of {batch_size} keys, {concurrency} in flight, about {bytes} bytes of tuples, views and check vectors for each chain batch and {} bytes in flight, check padding {padding:.3}",
+        "{tree}: {chain_batches} batches of {batch_size} chains and {} batches of {batch_size} keys, {concurrency} in flight, about {bytes} bytes of tuples and check vectors for each chain batch and {} bytes in flight, check padding {padding:.3}",
         channels.len() - chain_batches,
         concurrency * bytes
     );

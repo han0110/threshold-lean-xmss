@@ -24,7 +24,7 @@
 //! [prototype]: https://github.com/TomWambsgans/sphincs.art/tree/df77d5671f70ba4959264183296777bdddec778d/crates/rss
 
 use std::array::from_fn;
-use std::{iter, mem};
+use std::iter;
 
 use primitives::bit_fold::{BLOCK, BitFold};
 use primitives::bits::bit_transpose_64bytes;
@@ -35,7 +35,7 @@ use primitives::field::{
 use primitives::multilinear::eq_table;
 
 use crate::dkg::mpc::reshare::Reshare;
-use crate::dkg::mpc::{Additive, Party, Shamir, Tuples, xor_into};
+use crate::dkg::mpc::{Additive, LANES, Party, Shamir, Tuples, xor_into};
 use crate::node::net::Channel;
 
 pub const SLICES: usize = 128;
@@ -43,7 +43,7 @@ pub const SLICES: usize = 128;
 /// in the L2 cache.
 const ACCUMULATE_BLOCK: usize = 32;
 /// The bytes of a row of a view that `BitFold` weighs in one pass.
-const VIEW_ROW: usize = 64;
+const VIEW_ROW: usize = 32;
 
 /// The words of a slice for `words` tuple words of a term.
 pub fn slice_length(words: usize) -> usize {
@@ -86,29 +86,38 @@ async fn conv_reshare(
 }
 
 /// `viewValue r h` of each view `h`, the inner product of the bits of `h` with the tensor of the factors `[1, r_b]`.
-/// Bit `k` of a view is bit `k mod 64` of word `k / 64`.
-fn view_values(weights: &[F128], views: &[Vec<u64>]) -> Vec<F128> {
+/// Bit `k` of a view is bit `k mod 64` of word `k / 64`, and a view comes in pieces of `LANES` words.
+fn view_values<'a, View>(weights: &[F128], views: impl Iterator<Item = View>) -> Vec<F128>
+where
+    View: Iterator<Item = &'a [u64; LANES]>,
+{
     let tensor = |weights: &[F128]| tensor(weights.iter().map(|&r| [F128::ONE, r]));
     let (low, high) = weights.split_at((8 * VIEW_ROW).trailing_zeros() as usize);
     let (fold, high) = (BitFold::new(&tensor(low)), tensor(high));
-    let view_value = |view: &Vec<u64>| {
-        let mut rows = view.to_vec();
-        rows.resize(view.len().next_multiple_of(VIEW_ROW / 8), 0);
-        let rows = cast_slice::<u64, u8>(&rows).as_chunks::<VIEW_ROW>().0;
-        assert!(rows.len() <= high.len());
-        let mut folded = [F128::ZERO; BLOCK];
-        let blocks = rows.chunks(BLOCK).zip(high.chunks(BLOCK));
-        blocks.fold(F128::ZERO, |sum, (rows, high)| {
+    let view_value = |view: View| {
+        let (mut block, mut folded) = ([[0; LANES]; BLOCK * VIEW_ROW / 8 / LANES], [F128::ZERO; BLOCK]);
+        let (mut pieces, mut highs, mut count, mut sum) = (view.peekable(), high.chunks(BLOCK), 0, F128::ZERO);
+        while pieces.peek().is_some() {
+            block.fill([0; LANES]);
+            for (slot, piece) in block.iter_mut().zip(&mut pieces) {
+                (*slot, count) = (*piece, count + 1);
+            }
+            let rows = cast_slice::<u64, u8>(block.as_flattened()).as_chunks::<VIEW_ROW>().0;
             fold.fold_block(rows, &mut folded);
-            high.iter().zip(&folded).fold(sum, |sum, (&h, &f)| sum + h * f)
-        })
+            let high = highs.next().unwrap();
+            sum = high.iter().zip(&folded).fold(sum, |sum, (&h, &f)| sum + h * f);
+        }
+        assert!((count * LANES).div_ceil(VIEW_ROW / 8) <= high.len());
+        sum
     };
-    views.iter().map(view_value).collect()
+    views.map(view_value).collect()
 }
 
 /// `compareOut`, the values of the views under `weights` to each other operator, for the terms that both hold.
-fn compare_out(party: &Party, weights: &[F128], views: &[Vec<u64>]) -> Vec<Vec<u64>> {
-    let values = view_values(weights, views);
+fn compare_out(party: &Party, weights: &[F128], tuples: &Tuples) -> Vec<Vec<u64>> {
+    let views = tuples.views.iter().zip(&tuples.z);
+    let pieces = views.map(|(view, z)| view.iter().cloned().flatten().map(|at| z[at..].first_chunk().unwrap()));
+    let values = view_values(weights, pieces);
     let shared = |j: usize| {
         let held = party.held.iter().zip(&values);
         let shared = held.filter(|&(&term, _)| j != party.id && party.group.holds(j, term));
@@ -393,7 +402,7 @@ async fn de_linearization(
         return Err("a slice coin is zero".into());
     }
     let z = slices.claim(party, tuples);
-    let view_values = compare_out(party, &values[coins..], &mem::take(&mut tuples.views));
+    let view_values = compare_out(party, &values[coins..], tuples);
     Ok((slices, z, view_values))
 }
 
@@ -470,6 +479,8 @@ async fn randomization(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::OnceLock;
+
     use primitives::field::F64;
     use rand::rngs::StdRng;
     use rand::{Rng, SeedableRng};
@@ -568,17 +579,20 @@ mod tests {
                     .iter()
                     .all(Result::is_err)
             );
-            // Operator 1 appends one more word to its view of its first held term, so the holders of
-            // that term see their view values differ.
-            let group = Group::new(t);
-            let term = group.held(1)[0];
-            let append_a_word = |party: &Party, tuples: &mut Tuples, _: &mut Replicated<25>| {
+            // Operator 1 flips the last bit of its view of its first held term with a view, so the holders of that term
+            // see their view values differ.
+            let (group, flipped) = (Group::new(t), OnceLock::new());
+            let flip_a_view_bit = |party: &Party, tuples: &mut Tuples, _: &mut Replicated<25>| {
                 if party.id == 1 {
-                    tuples.views[0].push(1);
+                    let k = tuples.views.iter().position(|view| !view.is_empty()).unwrap();
+                    flipped.set(party.held[k]).unwrap();
+                    let last = tuples.views[k].last().unwrap().clone().next_back().unwrap();
+                    tuples.z[k][last + LANES - 1] ^= 1 << 63;
                 }
             };
-            let outcomes = tampered(t, reshare, honest, append_a_word);
-            assert_views_differ(outcomes.into_iter().enumerate(), &group, term, 1);
+            let outcomes = tampered(t, reshare, honest, flip_a_view_bit);
+            assert_views_differ(outcomes.into_iter().enumerate(), &group, *flipped.get().unwrap(), 1);
+            let term = group.held(1)[0];
             // Only the operators that lack the term receive its copy or a hash of it, so only they
             // abort.
             let flip_one_copy = |party: &Party, _: &mut Tuples, blocks: &mut Replicated<25>| {
@@ -652,6 +666,49 @@ mod tests {
                     "operator {id}"
                 ),
                 false => assert!(outcome.unwrap_err().ends_with(" aborts"), "operator {id}"),
+            }
+        }
+    }
+
+    /// Operator 0 keeps `u_0` and sends word `WORD` of it with one flipped bit to every co-holder in peer round
+    /// `ROUND`.
+    fn flip_word<const ROUND: u64, const WORD: usize>(channel: &Channel, mut outgoing: Vec<Vec<u64>>) -> Vec<Vec<u64>> {
+        if channel.rounds == ROUND {
+            let co_holders = outgoing.iter_mut().skip(1).filter(|words| !words.is_empty());
+            co_holders.for_each(|words| words[WORD] ^= 1 << 63);
+        }
+        outgoing
+    }
+
+    #[test]
+    fn a_flipped_word_at_each_place_of_each_reshare_makes_the_views_of_the_term_differ() {
+        // Each of the 24 layers and `rerand` reshares 25 lanes of 3 blocks, 300 words.
+        let flips: [Tamper; 7] = [
+            flip_word::<0, 299>,
+            flip_word::<12, 137>,
+            flip_word::<12, 162>,
+            flip_word::<23, 0>,
+            flip_word::<23, 299>,
+            flip_word::<24, 0>,
+            flip_word::<24, 299>,
+        ];
+        for t in [2, 3] {
+            let group = Group::new(t);
+            let term = MpcGroup::new(group.clone()).peer_terms[0];
+            for send in flips {
+                let outcomes = local_parties(t, Reshare::Peer, async |mut party, _| {
+                    if party.id == 0 {
+                        party.tamper = send;
+                    }
+                    let mut channel = party.network.channel();
+                    let (mut blocks, mut tuples) = (Replicated::new(&party, 3), Tuples::new(&party, 0));
+                    blocks.parts.fill([Word([7, 8, 9, 10]); 25]);
+                    let circuit = Keccak { outputs: 25 };
+                    evaluate(&party, &circuit, &mut channel, &mut blocks, [true; 25], &mut tuples).await?;
+                    party.rerand(&mut channel, &blocks, &mut tuples).await?;
+                    mult_verification(&party, &mut channel, tuples).await
+                });
+                assert_views_differ(outcomes.into_iter().enumerate(), &group, term, 0);
             }
         }
     }
@@ -763,7 +820,7 @@ mod tests {
     #[test]
     fn the_value_of_a_view_is_the_sum_of_the_products_of_the_weights_of_each_set_bit() {
         let mut rng = StdRng::seed_from_u64(11);
-        for words in [0, 1, 7, 8, 9, 513, 1000usize] {
+        for words in [0, 4, 8, 12, 516, 1000usize] {
             let view: Vec<u64> = (0..words).map(|_| rng.random()).collect();
             // One weight more than the view needs, which no bit selects.
             let count = 9 + words.div_ceil(8).next_power_of_two().trailing_zeros() as usize + 1;
@@ -775,7 +832,11 @@ mod tests {
             };
             let set = (0..64 * words).filter(|&k| view[k / 64] >> (k % 64) & 1 == 1);
             let naive = set.fold(F128::ZERO, |sum, k| sum + product(k));
-            assert_eq!(view_values(&weights, &[view])[0], naive, "{words} words");
+            assert_eq!(
+                view_values(&weights, iter::once(view.as_chunks().0.iter()))[0],
+                naive,
+                "{words} words"
+            );
         }
     }
 

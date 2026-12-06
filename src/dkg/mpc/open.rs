@@ -75,7 +75,7 @@ impl Party {
         let masks = self.reshare_masks(channel, &filled, &additive);
         let terms = self.reshare(channel, Reshare::Peer, 0..1, additive, masks, &[]);
         let (terms, _) = terms.await?;
-        tuples.append_views(&filled, &terms);
+        tuples.append_views(&filled, tuples.z[0].len(), length / LANES);
         let mut reshared = Replicated::new(self, outputs.blocks().len());
         for (k, copy) in x.into_iter().enumerate() {
             let column = terms.column(k, 0);

@@ -22,7 +22,8 @@
 //! [prototype]: https://github.com/TomWambsgans/sphincs.art/tree/df77d5671f70ba4959264183296777bdddec778d/crates/rss
 
 use std::array::from_fn;
-use std::ops::{BitAnd, BitXor, BitXorAssign, Deref};
+use std::iter::StepBy;
+use std::ops::{BitAnd, BitXor, BitXorAssign, Deref, Range};
 use std::slice::{Chunks, ChunksMut};
 use std::sync::Arc;
 
@@ -322,12 +323,13 @@ impl Additive {
 pub type Shamir = F128;
 
 /// The AND tuples of a batch with one copy for each held term, and the view `h_T` of each held
-/// term, the packed bits of its values from each reshare.
+/// term, the packed bits of its values from each reshare. A filled term has these values in `z`, so a view is the
+/// list of the starts of its pieces of `LANES` words in `z`.
 pub struct Tuples {
     pub x: Vec<Vec<u64>>,
     pub y: Vec<Vec<u64>>,
     pub z: Vec<Vec<u64>>,
-    pub views: Vec<Vec<u64>>,
+    pub views: Vec<Vec<StepBy<Range<usize>>>>,
 }
 
 impl Tuples {
@@ -342,11 +344,14 @@ impl Tuples {
         }
     }
 
-    /// Appends the columns that a reshare fills at each gate to the views of their terms.
-    pub fn append_views(&mut self, filled: &[Vec<usize>], terms: &Terms) {
+    /// Appends the columns that a reshare fills at each gate to the views of their terms. The tuples of the reshare
+    /// start at word `start` of `z`, with the piece of gate `c` of block `b` at `start + (b * gates + c) * LANES`.
+    pub fn append_views(&mut self, filled: &[Vec<usize>], start: usize, blocks: usize) {
+        let stride = filled.len() * LANES;
         for (c, filled) in filled.iter().enumerate() {
+            let first = start + c * LANES;
             for &k in filled {
-                self.views[k].extend_from_slice(terms.column(k, c));
+                self.views[k].push((first..first + blocks * stride).step_by(stride));
             }
         }
     }
