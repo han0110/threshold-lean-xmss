@@ -29,7 +29,6 @@ use std::sync::Arc;
 use aes::cipher::{Array, BlockCipherEncrypt, KeyInit};
 use aes::{Aes128, Block};
 use primitives::field::F128;
-use primitives::hash::Hasher;
 use primitives::load_at;
 use rand::CryptoRng;
 
@@ -44,7 +43,6 @@ pub mod setup;
 
 pub const LANES: usize = 4;
 
-const HISTORY: &Tag = &tag(b"thlxmss-history");
 const RSS_PRSS: &Tag = &tag(b"rss-prss");
 
 pub trait Lane: Copy + BitXor<Output = Self> {
@@ -325,13 +323,13 @@ impl Additive {
 /// A Shamir share `<v>` of this operator.
 pub type Shamir = F128;
 
-/// The AND tuples of a batch with one copy for each held term, and the running hash `h_T` of each
-/// held term.
+/// The AND tuples of a batch with one copy for each held term, and the view `h_T` of each held
+/// term, the packed bits of its values from each reshare.
 pub struct Tuples {
     pub x: Vec<Vec<u64>>,
     pub y: Vec<Vec<u64>>,
     pub z: Vec<Vec<u64>>,
-    pub hashes: Vec<Hasher>,
+    pub views: Vec<Vec<u64>>,
 }
 
 impl Tuples {
@@ -342,7 +340,16 @@ impl Tuples {
             x: copies(),
             y: copies(),
             z: copies(),
-            hashes: vec![Hasher::new().update(HISTORY).clone(); party.held.len()],
+            views: vec![vec![]; party.held.len()],
+        }
+    }
+
+    /// Appends the columns that a reshare fills at each gate to the views of their terms.
+    pub fn append_views(&mut self, filled: &[Vec<usize>], terms: &Terms) {
+        for (c, filled) in filled.iter().enumerate() {
+            for &k in filled {
+                self.views[k].extend_from_slice(terms.column(k, c));
+            }
         }
     }
 }
@@ -377,9 +384,9 @@ pub struct Party {
     /// the operator keeps.
     #[cfg(test)]
     pub tamper: Tamper,
-    /// A test makes a corrupt operator accept all digests with this flag.
+    /// A test makes a corrupt operator accept all view values with this flag.
     #[cfg(test)]
-    pub ignores_digests: bool,
+    pub ignores_views: bool,
 }
 
 impl Party {
@@ -405,7 +412,7 @@ impl Party {
             #[cfg(test)]
             tamper: |_, outgoing| outgoing,
             #[cfg(test)]
-            ignores_digests: false,
+            ignores_views: false,
         })
     }
 
@@ -487,7 +494,7 @@ pub mod tests {
     use rand::SeedableRng;
     use rand::rngs::StdRng;
 
-    use crate::dkg::mpc::open::{COIN, COPY, DIGEST, EXPAND};
+    use crate::dkg::mpc::open::{COIN, COPY, EXPAND};
     use crate::dkg::mpc::setup::{COMMIT, DERIVE, SHARED_KEYS};
     use crate::dkg::mpc::*;
     use crate::dkg::{self, BATCH_SIZE};
@@ -525,11 +532,9 @@ pub mod tests {
     #[test]
     fn the_tag_blocks_have_no_zero_byte_and_differ_pairwise() {
         let tags = [
-            HISTORY,
             EXPAND,
             COPY,
             COIN,
-            DIGEST,
             RSS_PRSS,
             COMMIT,
             DERIVE,

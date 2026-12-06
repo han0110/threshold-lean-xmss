@@ -17,8 +17,8 @@
 //! - A slice pads to a multiple of 8 words and a long vector to a multiple of 16 elements, and not to powers of two.
 //! - The check does not hash the input terms, because the holders of their seeds compare hashes at the setup.
 //! - Every reshare of the check is the peer reshare, and not a reshare to the holders of the term number `j mod K`.
-//! - Every operator receives the digests of every term, and each operator then decides alone, as in step 8 of Protocol
-//!   15. In the prototype only the holders of a term compare its digests, and a vote ends the check.
+//! - At slice step 0 the holders of a term compare the values `viewValue r h_T` of its views in place of hashes, with
+//!   the pair-wise consistency and the order of BGIN20 (ePrint 2020/1451, Sections 2.3.1 and 4.2).
 //!
 //! [Goyal and Song]: https://eprint.iacr.org/2020/134
 //! [prototype]: https://github.com/TomWambsgans/sphincs.art/tree/df77d5671f70ba4959264183296777bdddec778d/crates/rss
@@ -26,13 +26,12 @@
 use std::array::from_fn;
 use std::mem;
 
-use primitives::bit_fold::BitFold;
+use primitives::bit_fold::{BLOCK, BitFold};
 use primitives::bits::bit_transpose_64bytes;
 use primitives::cast_slice;
 use primitives::field::{
     Acc8, F64, F128, F128Unreduced, Weights8, dot_base, fold_pairs8_ext, msg_terms8_ext, mul_by_g, mul4,
 };
-use primitives::hash::Hasher;
 use primitives::multilinear::eq_table;
 
 use crate::dkg::mpc::reshare::Reshare;
@@ -44,6 +43,8 @@ pub const SLICES: usize = 128;
 /// The words of a block in `accumulate`. Its table of 2187 points and its rows of the slices stay
 /// in the L2 cache.
 const ACCUMULATE_BLOCK: usize = 32;
+/// The bytes of a row of a view that `BitFold` weighs in one pass.
+const VIEW_ROW: usize = 64;
 
 /// The words of a slice for `words` tuple words of a term.
 pub fn slice_length(words: usize) -> usize {
@@ -64,18 +65,54 @@ fn interpolate(at_zero: F128, at_one: F128, leading: F128, r: F128) -> F128 {
     at_zero + (at_one + at_zero + leading) * r + leading * r * r
 }
 
-/// `conv(reshare({v}))` of two additive values in peer mode, which gives their Shamir shares.
+/// `conv(reshare({v}))` of two additive values in peer mode, which gives their Shamir shares. The frame to each
+/// operator `j` also carries `sent[j]`, and the step fails unless `j` sends the same words (`compareMult`).
 async fn conv_reshare(
     party: &Party,
     channel: &mut Channel,
     additive: Additive,
-    hashes: &mut [Hasher],
+    sent: &[Vec<u64>],
 ) -> Result<[Shamir; 2], String> {
     let filled = party.exchanged(Reshare::Peer, 0..1);
     let masks = party.reshare_masks(channel, &filled, &additive);
-    let terms = party.reshare(channel, Reshare::Peer, 0..1, additive, masks, hashes);
-    let terms = terms.await?;
+    let terms = party.reshare(channel, Reshare::Peer, 0..1, additive, masks, sent);
+    let (terms, received) = terms.await?;
+    match sent.iter().zip(&received).position(|(own, other)| own != other) {
+        #[cfg(test)]
+        Some(_) if party.ignores_views => {}
+        Some(j) => return Err(format!("operator {j} sends other view values")),
+        None => {}
+    }
     Ok([0, 1].map(|v| party.conv(terms.value(v))))
+}
+
+/// `viewValue r h`, the inner product of the bits of the view `h` with the tensor of the factors `[1, r_b]`. Bit `k`
+/// of the view is bit `k mod 64` of word `k / 64`.
+fn view_value(weights: &[F128], view: &[u64]) -> F128 {
+    let tensor = |weights: &[F128]| tensor(weights.iter().map(|&r| [F128::ONE, r]));
+    let (low, high) = weights.split_at((8 * VIEW_ROW).trailing_zeros() as usize);
+    let (fold, high) = (BitFold::new(&tensor(low)), tensor(high));
+    let mut rows = view.to_vec();
+    rows.resize(view.len().next_multiple_of(VIEW_ROW / 8), 0);
+    let rows = cast_slice::<u64, u8>(&rows).as_chunks::<VIEW_ROW>().0;
+    assert!(rows.len() <= high.len());
+    let mut folded = [F128::ZERO; BLOCK];
+    let blocks = rows.chunks(BLOCK).zip(high.chunks(BLOCK));
+    blocks.fold(F128::ZERO, |sum, (rows, high)| {
+        fold.fold_block(rows, &mut folded);
+        high.iter().zip(&folded).fold(sum, |sum, (&h, &f)| sum + h * f)
+    })
+}
+
+/// `compareOut`, the values of the views under `weights` to each other operator, for the terms that both hold.
+fn compare_out(party: &Party, weights: &[F128], views: &[Vec<u64>]) -> Vec<Vec<u64>> {
+    let values: Vec<F128> = views.iter().map(|view| view_value(weights, view)).collect();
+    let shared = |j: usize| {
+        let held = party.held.iter().zip(&values);
+        let shared = held.filter(|&(&term, _)| j != party.id && party.group.holds(j, term));
+        shared.flat_map(|(_, value)| value.to_limbs()).collect()
+    };
+    (0..party.group.n).map(shared).collect()
 }
 
 fn challenge(party: &Party, key: &Key) -> F128 {
@@ -325,27 +362,32 @@ pub async fn mult_verification(party: &Party, channel: &mut Channel, mut tuples:
     if tuples.x[0].is_empty() {
         return Ok(());
     }
-    let (slices, z) = de_linearization(party, channel, &mut tuples).await?;
-    let (z, a_1, b_1, hashes) = dimension_reduction(party, channel, tuples, &slices, z).await?;
-    randomization(party, channel, z, a_1, b_1, hashes).await
+    let (slices, z, view_values) = de_linearization(party, channel, &mut tuples).await?;
+    let (z, a_1, b_1) = dimension_reduction(party, channel, tuples, &slices, z, &view_values).await?;
+    randomization(party, channel, z, a_1, b_1).await
 }
 
 /// `De-Linearization` (Protocol 13). A coin gives the coins `tau` of the tensor `beta`, and the
-/// claim is `<z> = conv(sum beta [[z^(i)]])`.
+/// claim is `<z> = conv(sum beta [[z^(i)]])`. The coin then gives the weights `r` that cover the
+/// longest view, and the values of the views to compare.
 async fn de_linearization(
     party: &Party,
     channel: &mut Channel,
     tuples: &mut Tuples,
-) -> Result<(Slices, Shamir), String> {
-    let (key, _) = party.coin(channel, &[]).await?;
+) -> Result<(Slices, Shamir, Vec<Vec<u64>>), String> {
+    let key = party.coin(channel).await?;
     let length = slice_length(tuples.x[0].len());
     let coins = (SLICES * length).next_power_of_two().trailing_zeros() as usize;
-    let slices = Slices::new(tuples, length, &party.expand(&key, 0, coins));
+    let longest = tuples.views.iter().map(Vec::len).max().unwrap().max(VIEW_ROW / 8);
+    let weights = (64 * longest.next_power_of_two()).trailing_zeros() as usize;
+    let values = party.expand(&key, 0, coins + weights);
+    let slices = Slices::new(tuples, length, &values[..coins]);
     if slices.slice_coins.contains(&F128::ZERO) {
         return Err("a slice coin is zero".into());
     }
     let z = slices.claim(party, tuples);
-    Ok((slices, z))
+    let view_values = compare_out(party, &values[coins..], &mem::take(&mut tuples.views));
+    Ok((slices, z, view_values))
 }
 
 /// `Dimension-Reduction` (Protocol 14) with the compression factor 2, for each of the `R` halving
@@ -353,65 +395,62 @@ async fn de_linearization(
 ///
 /// - The slice steps fold the slices of the tuples with the table `T`, and the vector steps halve `x` and `y`.
 /// - Each step reshares two values in peer mode, and a coin then gives its challenge.
+/// - Slice step 0 also carries the values of the views.
 async fn dimension_reduction(
     party: &Party,
     channel: &mut Channel,
-    mut tuples: Tuples,
+    tuples: Tuples,
     slices: &Slices,
     z: Shamir,
-) -> Result<(Shamir, Shamir, Shamir, Vec<Hasher>), String> {
+    view_values: &[Vec<u64>],
+) -> Result<(Shamir, Shamir, Shamir), String> {
     // `t` is the additive share of this operator in the table `T`.
     // `d` is the claim `D` of the slice steps, which starts at `z`.
     let t = slices.accumulate(&party.product_pairs(), &tuples);
     let (mut d, mut challenges) = (z, vec![]);
     for &coin in slices.slice_coins.iter().rev() {
         let t_j = Additive::values(slice_round(&t, &challenges, &slices.slice_coins).into_iter());
-        let [t_j0, t_jinf] = conv_reshare(party, channel, t_j, &mut tuples.hashes).await?;
-        let r = challenge(party, &party.coin(channel, &[]).await?.0);
+        let compared = if challenges.is_empty() { view_values } else { &[] };
+        let [t_j0, t_jinf] = conv_reshare(party, channel, t_j, compared).await?;
+        let r = challenge(party, &party.coin(channel).await?);
         // The claim is `t_j(0) + c_j t_j(1)`, so it gives `t_j(1)`.
         d = interpolate(t_j0, (d + t_j0) * coin.inv(), t_jinf, r);
         challenges.push(r);
     }
     let (mut x, mut y) = slices.materialize(party, &tuples, &challenges);
-    let mut hashes = mem::take(&mut tuples.hashes);
     drop(tuples);
     let mut z = d;
     while x.len() > 1 {
         let p = party.mul_shamir(&sums(&mut x, &mut y));
-        let [c_1, p_2] = conv_reshare(party, channel, p, &mut hashes).await?;
-        let r = challenge(party, &party.coin(channel, &[]).await?.0);
+        let [c_1, p_2] = conv_reshare(party, channel, p, &[]).await?;
+        let r = challenge(party, &party.coin(channel).await?);
         z = interpolate(c_1, z + c_1, p_2, r);
         fold(&mut x, r);
         fold(&mut y, r);
     }
-    Ok((z, x[0], y[0], hashes))
+    Ok((z, x[0], y[0]))
 }
 
 /// `Randomization` (Protocol 15). Random `a^(0)` and `b^(0)` mask the last elements `a^(1)` and
-/// `b^(1)` of `x` and `y`. The coin of `r` carries the digests, so honest holders with different copies of a term stop
-/// every operator before `a`, `b` and `c` open.
+/// `b^(1)` of `x` and `y`.
 async fn randomization(
     party: &Party,
     channel: &mut Channel,
     z: Shamir,
     a_1: Shamir,
     b_1: Shamir,
-    mut hashes: Vec<Hasher>,
 ) -> Result<(), String> {
     let random = party.rand(channel, 1, 4);
     let (a_0, b_0) = (party.conv(random.value(0)), party.conv(random.value(1)));
     let q = party.mul_shamir(&[a_0 * b_0, (a_0 + a_1) * (b_0 + b_1)]);
-    let [c_0, q_2] = conv_reshare(party, channel, q, &mut hashes).await?;
-    let digests = party.digests(channel, &hashes);
-    let (key, received) = party.coin(channel, &digests).await?;
-    party.compare_digests(&digests, &received)?;
-    let r = challenge(party, &key);
+    let [c_0, q_2] = conv_reshare(party, channel, q, &[]).await?;
+    let r = challenge(party, &party.coin(channel).await?);
     let shares = [
         a_0 + r * (a_0 + a_1),
         b_0 + r * (b_0 + b_1),
         interpolate(c_0, z, q_2, r),
     ];
-    let opened = party.open_shamir(channel, &shares, &[]).await?.0;
+    let opened = party.open_shamir(channel, &shares).await?;
     let [a, b, c]: [F128; 3] = opened.try_into().unwrap();
     match a * b == c {
         true => Ok(()),
@@ -421,8 +460,6 @@ async fn randomization(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::Ordering;
-
     use primitives::field::F64;
     use rand::rngs::StdRng;
     use rand::{Rng, SeedableRng};
@@ -521,18 +558,17 @@ mod tests {
                     .iter()
                     .all(Result::is_err)
             );
-            // Operator 1 hashes one more value for its first held term, so every operator sees the
-            // digests of that term differ.
+            // Operator 1 appends one more word to its view of its first held term, so the holders of
+            // that term see their view values differ.
             let group = Group::new(t);
             let term = group.held(1)[0];
-            let collect_another_value = |party: &Party, tuples: &mut Tuples, _: &mut Replicated<25>| {
+            let append_a_word = |party: &Party, tuples: &mut Tuples, _: &mut Replicated<25>| {
                 if party.id == 1 {
-                    tuples.hashes[0].update(&[1]);
+                    tuples.views[0].push(1);
                 }
             };
-            let differ = Err(format!("the holders of term {term} send different digests"));
-            let outcomes = tampered(t, reshare, honest, collect_another_value);
-            assert_eq!(outcomes, vec![differ; group.n]);
+            let outcomes = tampered(t, reshare, honest, append_a_word);
+            assert_views_differ(outcomes.into_iter().enumerate(), &group, term, 1);
             // Only the operators that lack the term receive its copy or a hash of it, so only they
             // abort.
             let flip_one_copy = |party: &Party, _: &mut Tuples, blocks: &mut Replicated<25>| {
@@ -567,21 +603,47 @@ mod tests {
             }
             outgoing
         };
-        // The holders of `T_0` hold different copies, so every operator sees their digests differ
-        // at the coin of `r`.
-        let differ = |t: usize| {
-            let term = MpcGroup::new(Group::new(t)).peer_terms[0];
-            vec![Err(format!("the holders of term {term} send different digests")); 2 * t - 1]
+        // The holders of `T_0` hold different copies, so they see their view values differ.
+        let differ_at_peer_term = |t: usize, outcomes: Vec<_>, deviant: usize| {
+            let group = Group::new(t);
+            let term = MpcGroup::new(group.clone()).peer_terms[0];
+            assert_views_differ(outcomes.into_iter().enumerate(), &group, term, deviant);
         };
         for t in [2, 3] {
             let outcomes = tampered(t, Reshare::Peer, flip_to_every_co_holder, |_, _, _| ());
-            assert_eq!(outcomes, differ(t));
+            differ_at_peer_term(t, outcomes, 0);
             let outcomes = tampered(t, Reshare::Peer, flip_every_copy, |_, _, _| ());
             let failed = Err("the AND tuples fail the check".to_string());
             assert_eq!(outcomes, vec![failed; 2 * t - 1]);
         }
         let outcomes = tampered(3, Reshare::Peer, flip_to_one_co_holder, |_, _, _| ());
-        assert_eq!(outcomes, differ(3));
+        differ_at_peer_term(3, outcomes, 4);
+    }
+
+    /// Asserts the outcome of each operator `id` when the view of `term` at `deviant` differs from
+    /// the views of the other holders. Each holder sees the values of the first holder with another
+    /// view differ at slice step 0, and each other operator stops at the next coin because a holder
+    /// aborts.
+    fn assert_views_differ(
+        outcomes: impl Iterator<Item = (usize, Result<(), String>)>,
+        group: &Group,
+        term: usize,
+        deviant: usize,
+    ) {
+        for (id, outcome) in outcomes {
+            let other = match id == deviant {
+                true => (0..group.n).find(|&j| j != id && group.holds(j, term)).unwrap(),
+                false => deviant,
+            };
+            match group.holds(id, term) {
+                true => assert_eq!(
+                    outcome,
+                    Err(format!("operator {other} sends other view values")),
+                    "operator {id}"
+                ),
+                false => assert!(outcome.unwrap_err().ends_with(" aborts"), "operator {id}"),
+            }
+        }
     }
 
     /// Operator 0 forwards a collected term with one flipped bit to the last operator in round 2 of
@@ -594,11 +656,11 @@ mod tests {
     }
 
     #[test]
-    fn a_coalition_that_splits_a_gate_copy_stops_every_honest_operator_before_its_final_shares() {
+    fn a_coalition_that_splits_a_gate_copy_and_ignores_the_view_values_stops_every_operator_after_slice_step_0() {
         let modes = [Reshare::Collector, Reshare::Peer];
         for (t, mode) in [3, 4].into_iter().flat_map(|t| modes.map(|mode| (t, mode))) {
-            // Operators 0 to `t - 2` ignore the digests. In peer mode the honest operator `t - 1`
-            // is a member of `T_0`, so it holds no copy.
+            // Operators 0 to `t - 2` ignore the view values. In peer mode the honest operator `t - 1`
+            // is a member of `T_0`, so it holds no copy and gets no value of it.
             let (group, stars) = (MpcGroup::new(Group::new(t)), &MpcGroup::new(Group::new(t)).collectors);
             let (send, term): (Tamper, usize) = match mode {
                 Reshare::Peer => (flip_to_one_co_holder, group.peer_terms[0]),
@@ -612,24 +674,38 @@ mod tests {
                 if party.id == 0 {
                     party.tamper = send;
                 }
-                party.ignores_digests = party.id + 1 < t;
+                party.ignores_views = party.id + 1 < t;
                 let mut channel = party.network.channel();
                 let (tuples, _) = evaluated(&party, &mut channel).await;
-                let sent = || party.network.sent.load(Ordering::Relaxed);
-                let start = sent();
+                let start = channel.rounds;
                 let outcome = mult_verification(&party, &mut channel, tuples).await;
-                (outcome, sent() - start)
+                (outcome, channel.rounds - start)
             });
-            let differ = Err(format!("the holders of term {term} send different digests"));
-            // Every operator sends the same bytes until the coin of `r`. The final shares are 6
-            // words for each other operator.
-            let (honest, final_shares) = (outcomes[t - 1].1, 48 * (2 * t as u64 - 2));
-            for (id, (outcome, sent)) in outcomes.into_iter().enumerate() {
-                match id + 1 < t {
-                    true => assert_eq!(sent, honest + final_shares, "operator {id}, t = {t}, {mode:?}"),
-                    false => assert_eq!((outcome, sent), (differ.clone(), honest), "t = {t}, {mode:?}"),
-                }
-            }
+            // Each operator ends the first coin and slice step 0, and no operator ends the coin
+            // after it.
+            let (outcomes, rounds): (Vec<_>, Vec<_>) = outcomes.into_iter().unzip();
+            assert_eq!(rounds, vec![2; 2 * t - 1], "t = {t}, {mode:?}");
+            let honest = outcomes.into_iter().enumerate().filter(|&(id, _)| id + 1 >= t);
+            assert_views_differ(honest, &Group::new(t), term, 2 * t - 2);
+        }
+    }
+
+    #[test]
+    fn the_value_of_a_view_is_the_sum_of_the_products_of_the_weights_of_each_set_bit() {
+        let mut rng = StdRng::seed_from_u64(11);
+        for words in [0, 1, 7, 8, 9, 513, 1000usize] {
+            let view: Vec<u64> = (0..words).map(|_| rng.random()).collect();
+            // One weight more than the view needs, which no bit selects.
+            let count = 9 + words.div_ceil(8).next_power_of_two().trailing_zeros() as usize + 1;
+            let weights = elements(&mut rng, count);
+            let product = |k: usize| {
+                (0..count)
+                    .filter(|&b| k >> b & 1 == 1)
+                    .fold(F128::ONE, |p, b| p * weights[b])
+            };
+            let set = (0..64 * words).filter(|&k| view[k / 64] >> (k % 64) & 1 == 1);
+            let naive = set.fold(F128::ZERO, |sum, k| sum + product(k));
+            assert_eq!(view_value(&weights, &view), naive, "{words} words");
         }
     }
 
@@ -657,7 +733,7 @@ mod tests {
             x: vec![x],
             y: vec![y],
             z: vec![z],
-            hashes: vec![],
+            views: vec![],
         };
         (tuples, slices)
     }
