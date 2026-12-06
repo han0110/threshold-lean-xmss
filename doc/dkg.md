@@ -136,7 +136,7 @@ Each cell gives the operator $i$ with $`(A, B) \in \mathrm{pairs}_i`$, for row $
 
 Only the PRF uses $`\mathrm{seed}_T`$, and only the signing masks use $K_{ij}$. Every stream of a ceremony uses the fresh PRSS keys of 3.1 [CDI05](https://doi.org/10.1007/978-3-540-30576-7_19).
 
-The index $\mathrm{idx}$ is $0$ for reshare masks, $1$ for coins and final masks, and $2$ for digest salts.
+The index $\mathrm{idx}$ is $0$ for reshare masks, and $1$ for coins and final masks.
 
 Each use of $H$ except $\mathrm{Th}$ hashes a tag block of 32 bytes first. The tag block is the ASCII name of the use, padded on the right with `_` to 32 bytes. In a hash input, $\texttt{"name"}$ is this tag block.
 
@@ -149,11 +149,9 @@ The tags of the threshold PRF and of the signing masks are a difference from the
 
 | tag                                                              | input after the tag                                                 | section                          |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------- |
-| $\texttt{"thlxmss-history"}$                                     | the values that 1.6 appends to $h_T$                                | 1.9                              |
 | $\texttt{"thlxmss-copy"}$                                        | the copy $v_T$                                                      | 1.7                              |
 | $\texttt{"thlxmss-coin"}$                                        | the channel tag, the round and the two opened values                | 1.9                              |
 | $\texttt{"thlxmss-expand"}$                                      | a coin key and the 64-bit index of a value                          | 1.9                              |
-| $\texttt{"thlxmss-digest"}$                                      | the salt $s_T$ and $h_T$                                            | 1.9                              |
 | $\texttt{"rss-prss"}$                                            | a PRSS key, which gives a PRG key                                   | 1.1.4                            |
 | $\texttt{"thlxmss-derive"}$                                      | the phase, the kind and the parts, which the next three rows give   | 3.1                              |
 | kind $0$                                                         | all parts of $P$, and the first 16 bytes of the hash give $P$       | 3.1                              |
@@ -419,7 +417,7 @@ $`\mathsf{Reshare}(\{v\}) \to [\negthinspace[ v ]\negthinspace]`$. One round, $n
 
 1. $[\negthinspace[ r ]\negthinspace] = \mathsf{Rand}(\rho, 0)$, $`\zeta_i = \sum_{j \ne i} \mathsf{PRG}(\mathrm{prss}_{ij}, \rho, 0)`$.
 2. $P_i$ sends $`u_i = v_i + \zeta_i + \sum_{T \notin \mathcal C,\ \mathrm{owner}(T) = i} r_T`$ to $`\mathrm{holders}(T_i) \setminus \{i\}`$.
-3. $v_{T_i} = u_i$, and $v_T = r_T$ for $T \notin \mathcal C$. Each holder of $T \in \mathcal C$ appends $v_T$ to its digest $h_T$ (see 1.9).
+3. $v_{T_i} = u_i$, and $v_T = r_T$ for $T \notin \mathcal C$. Each holder of $T \in \mathcal C$ appends $v_T$ to its view $h_T$ (see 1.9).
 
 #### Correctness
 
@@ -601,7 +599,7 @@ A corrupt $P_3$ or $P_4$ sending any other $v_3$ or $v_4$ aborts.
 
 </details>
 
-### 1.9 Coin and digests (derived)
+### 1.9 Coin and views (derived)
 
 #### Syntax
 
@@ -628,16 +626,18 @@ The opening of the two values securely computes $F_{\mathrm{coin}}$ with abort [
 - A coin that checks reshared values opens in the round after the reshare, because a rushing operator sees the honest shares first.
 - The protocol uses no Fiat-Shamir transform.
 
-#### Digests
+#### Views
 
-The coin of the last check step carries, from every operator to every operator,
+The view $h_T$ of a held term is the list of the bits that 1.6 appends to it. The first coin of the check also gives $d' = \lceil \log_2 L \rceil$ weights $r_b$ after its $d$ coins, for the bits $L \ge 512$ of the longest held view. The frame of the first halving step carries, from $P_i$ to each $P_j$,
 ```math
-d_T = H(\texttt{"thlxmss-digest"} \,\|\, s_T \,\|\, h_T) \quad \text{for each held } T, \qquad s_T = \text{term } T \text{ of } \mathsf{Rand}(\rho, 2).
+\mathrm{viewValue}(r, h_T) = \sum_k h_T[k] \prod_{b : \text{bit } b \text{ of } k \text{ is } 1} r_b \quad \text{for each } T \text{ that } P_i \text{ and } P_j \text{ hold}.
 ```
 
-- An operator aborts unless all holders of each $T$ sent the same $d_T$, equal to its own when it holds $T$.
-- Thus every honest operator sees a copy split between two honest holders before any secret-dependent value opens [CGH+18, Prot. 3.3](https://eprint.iacr.org/2018/570), [KPPS23](https://eprint.iacr.org/2022/675) $\Pi_{\mathrm{agree}}$.
-- The salt hides $h_T$ from operators lacking $T$ [GRW18, §5](https://eprint.iacr.org/2018/216).
+- An operator aborts at the end of that round unless each received value equals the value of its own view of $T$.
+- So two honest holders with different copies abort before any secret-dependent value opens, with the pair-wise consistency of [BGIN20, §2.3.1](https://eprint.iacr.org/2020/1451) and the order of [BGIN20, §4.2](https://eprint.iacr.org/2020/1451).
+- Two different views have the same value for at most $d' / 2^{128}$ of the weights, because the value is a multilinear polynomial in $r$.
+- [BGIN20, §2.3.1](https://eprint.iacr.org/2020/1451) and [CGH+18, Prot. 3.3](https://eprint.iacr.org/2018/570) compare a hash of the views. The value under the weights of a coin in place of the hash is a difference, and it needs no hash call.
+- Only the holders of $T$ get its value.
 
 ## 2. Toy example - AND of 8 secret-shared bits
 
@@ -714,7 +714,7 @@ After $m$ halvings $\langle a \rangle = \langle A_0 \rangle$, $\langle b \rangle
 \langle q_0 \rangle, \langle q_2 \rangle = \mathsf{Conv}\Big( \mathsf{Reshare}\big( \mathsf{MulSh}(\langle w_a \rangle, \langle w_b \rangle),\ \mathsf{MulSh}(\langle w_a \rangle + \langle a \rangle, \langle w_b \rangle + \langle b \rangle) \big) \Big),
 ```
 ```math
-r = \mathsf{Coin} \ \text{with the digests of 1.9},
+r = \mathsf{Coin},
 ```
 ```math
 (u, v, w) = \mathsf{OpenSh}\Big( \langle w_a \rangle + r(\langle w_a \rangle + \langle a \rangle),\ \langle w_b \rangle + r(\langle w_b \rangle + \langle b \rangle),\ \langle q_0 \rangle + (\langle C \rangle + \langle q_0 \rangle + \langle q_2 \rangle)\, r + \langle q_2 \rangle\, r^2 \Big),
@@ -763,17 +763,17 @@ b_0 \wedge \dots \wedge b_7 = \mathsf{OpenRep}\big( [\negthinspace[ z' ]\negthin
 | 8 random bits    | the chain start $`F(x) = \bigoplus_T \mathrm{H16}(\texttt{"thlxmss-prf"} \,\Vert\, \mathrm{seed}_T \,\Vert\, x)`$, the threshold PRF of [BBDLN26](https://eprint.iacr.org/2026/2142), a $\mathsf{Rand}$ with chosen input, no message |
 | 3 AND layers     | 3 Keccak-f[1600] per chain, 24 layers each, with the 1600 AND gates of $\chi$ in each layer                                                                                                                                           |
 | 1 gate per layer | the gates of one layer for all 128 chains of a batch, in one $\mathsf{Reshare}$ round                                                                                                                                                 |
-| the AND          | the chain end $y_3$, for bottom trees also $y_1 \oplus F(x_1)$, $y_2 \oplus F(x_2)$ and a commitment to $F(A_{\mathrm{rnd}}(e))$                                                                                                      |
+| the AND          | the chain end $y_3$, $y_1 \oplus F(x_1)$, $y_2 \oplus F(x_2)$ and a commitment to $F(A_{\mathrm{rnd}}(e))$, in both layers                                                                                                          |
 
 These facts complete the table.
 
 - The 3 Keccak-f[1600] of a chain form the WOTS chain of length 4 of [Wam26](https://github.com/TomWambsgans/sphincs.art/blob/9a528527d2d0ea41d2b3b322d2548c0828569a6d/leanXMSS.tex).
 - Gates with a public operand are linear.
-- With the extra outputs of a bottom tree, a quorum of $t$ signers unmasks $y_p$ with no MPC.
+- With these outputs, a quorum of $t$ signers unmasks $y_p$ with no MPC, in both layers.
 
-A ceremony is one PRSS setup and then the batches of a public job list, and it opens every output. Each batch runs the AND layers, $\mathsf{Rerand}$, the check and the $\mathsf{OpenRep}$ of 2. Signing a bottom root with its top key is a second ceremony of the same shape. It starts with its own PRSS setup, after the randomizer search on the root.
+A ceremony is one PRSS setup and then the batches of a public job list, and it opens every output. Each batch runs the AND layers, $\mathsf{Rerand}$, the check and the $\mathsf{OpenRep}$ of 2. The top tree and each bottom tree have the same jobs in their layer.
 
-The randomizer value $F(A_{\mathrm{rnd}}(e))$ of the top key does not depend on the bottom root. So it opens as one more output of the last commitment batch, and its hash output does not open.
+After the vote of bottom tree $b$, the first $t$ operators sign its root with top key $b$ as [`sign.md`, 3.7](sign.md#37-the-top-layer) gives, in 2 rounds with no MPC. The note, Section 2.1, gives the top keys no masks and signs the root in MPC. The masks of the top keys follow the idea of the note from [BBDLN26](https://eprint.iacr.org/2026/2142).
 
 #### Setup
 
@@ -790,7 +790,7 @@ The seed generation deals $P$, $`\mathrm{seed}_T`$ and $K_{ij}$ once by the comm
 
 #### Outputs for signing
 
-A bottom tree also opens, for each key $e$, the values that [`sign.md`](sign.md) uses.
+Each tree also opens, for each key $e$, the values that [`sign.md`](sign.md) uses.
 ```math
 \mathrm{cpk}_e[l] = \big( y_{l,1} \oplus F(x_{l,1}),\ y_{l,2} \oplus F(x_{l,2}),\ y_{l,3} \big), \qquad c_e = \mathrm{Th}\big( P,\ A_{\mathrm{rnd}}(e, 1),\ F(A_{\mathrm{rnd}}(e)) \,\Vert\, 0 \big)
 ```
@@ -807,8 +807,9 @@ The seed generation and each whole run of a tree end with one vote on an assumed
 | --------------- | ----------------------------------------------------------------------- |
 | seed generation | $P$                                                                     |
 | top tree        | the leaves of the top tree and the root                                 |
-| bottom tree $b$ | $b$, the rows of `cpk`, the commitments, the root and the top signature |
+| bottom tree $b$ | $b$, the rows of `cpk`, the commitments, the root and a zero top signature |
 
+- The top signature follows the vote, so the vote has zero bytes in its place. No vote follows the top signature.
 - The vote adapts [GL05, Section 1.5](https://eprint.iacr.org/2002/040), with a hash in the place of a bit, and the abort message of [GS20, Prot. 6](https://eprint.iacr.org/2020/134).
 - All operators of a ceremony must run the same version of the code. Two versions with different vote contents give different votes, so the ceremony aborts at the vote.
 
@@ -835,7 +836,14 @@ A batch of 128 chains has $L = 72$ AND layers and $m = 24$ halvings. Its check c
 | open       | $\mathsf{OpenRep}$                                                                                                    | 1                             |
 | total      |                                                                                                                       | 126 (peer) or 198 (collector) |
 
-A commitment batch has 24 AND layers and 76 (peer) or 100 (collector) rounds, also with the top randomizer value. The PRSS setup adds 3 rounds and $32 (s + 3) + 16$ bytes from $P_i$ to each $P_j$ per ceremony, for $s$ shared terms. So a bottom tree pays it twice, once for its tree and once for the signature of its root.
+A commitment batch has 24 AND layers and 76 (peer) or 100 (collector) rounds. The PRSS setup adds 3 rounds and $32 (s + 3) + 16$ bytes from $P_i$ to each $P_j$ per ceremony, for $s$ shared terms.
+
+| tree            | rounds in peer (collector) mode           | hashes in MPC                         | stored by each operator                    |
+| --------------- | ----------------------------------------- | ------------------------------------- | ------------------------------------------ |
+| top tree        | $3 + 126 + 1 = 130$ $(202)$               | $2^{16} \cdot (3 \cdot 58 + 1)$        | rows and commitments of $2^{16} \cdot (48 \cdot 58 + 16)$ bytes, 184 MB, and the Merkle levels |
+| bottom tree $b$ | $3 + 126 + 1 + 2 = 132$ $(204)$           | $2^{16} \cdot (3 \cdot 58 + 1)$        | the same and the top signature             |
+
+The terms are the PRSS setup, a chain batch, the vote and the top signature. The top signature sends at most $16 (1 + 58)$ bytes from each signer to each other operator and calls $H$ in the clear, as [`sign.md`, 3.6](sign.md#36-cost) gives.
 
 The seed generation, the top tree and each bottom tree end with one vote round, as 3.1 describes. A vote is 40 bytes from $P_i$ to each $P_j$, and the two frame headers of its channel add 32 bytes. So the seed generation takes 4 rounds in the place of 3. The hash of the public result of a bottom tree, about 184 MB, takes about 0.2 s on the CPU of the benchmark, against about 1,100 s for the tree at 2-of-3.
 
@@ -870,7 +878,7 @@ The security argument follows the steps of [GS20](https://eprint.iacr.org/2020/1
 | check     | the check securely computes $F_{\mathrm{multVerify}}$ with abort                                                        | [GS20, Lemma 11](https://eprint.iacr.org/2020/134) |
 | one batch | a batch securely computes its outputs with abort in the $`\{F_{\mathrm{mult}}, F_{\mathrm{multVerify}}\}`$-hybrid model | [GS20, Thm. 2](https://eprint.iacr.org/2020/134)   |
 
-The check misses a wrong tuple with probability at most $(d + 2(m+1)) / (2^{128} - 2) < 2^{-121}$, for $d = 18$ coins and $m = 24$ halvings. A hash call that hits the key input of a coin before the coin opens adds $(m + 2)\, q / 2^{256}$ for $q$ hash calls of the adversary.
+The check misses a wrong tuple with probability at most $(d + 2(m+1)) / (2^{128} - 2) < 2^{-121}$, for $d = 18$ coins and $m = 24$ halvings. Two different views of a term pass the comparison of 1.9 with probability at most $d' / 2^{128} < 2^{-123}$, for $d' \le 24$ weights. A hash call that hits the key input of a coin before the coin opens adds $(m + 2)\, q / 2^{256}$ for $q$ hash calls of the adversary.
 
 Two PRSS keys give the same 128-bit AES key with probability at most $k^2 / 2^{129}$, for the $k$ PRSS keys of a ceremony.
 
@@ -879,8 +887,8 @@ The argument assumes that AES-128 is a multi-key PRF on the hidden PRSS keys. Th
 The protocol differs from [GS20](https://eprint.iacr.org/2020/134) in three points, and each point needs its own argument.
 
 - Replicated sharing [CDI05](https://doi.org/10.1007/978-3-540-30576-7_19) replaces Shamir sharing. So two honest holders of a term can hold different copies.
-  - The salted digests of 1.9 abort before any output opens.
-  - The same check is in [CGH+18, Prot. 3.3](https://eprint.iacr.org/2018/570) and in [KPPS23](https://eprint.iacr.org/2022/675) $\Pi_{\mathrm{agree}}$.
+  - The comparison of the views of 1.9 aborts before any output opens.
+  - [BGIN20, §2.3.1](https://eprint.iacr.org/2020/1451) and [CGH+18, Prot. 3.3](https://eprint.iacr.org/2018/570) compare the views with a hash.
 - The outputs open with $\mathsf{OpenRep}$ of 1.7, the opening of a replicated sharing of [KPPS23, App. B](https://eprint.iacr.org/2022/675).
   - In the output phase of [GS20, Prot. 19](https://eprint.iacr.org/2020/134), the client checks the Shamir shares that it received and reconstructs the output.
   - The output bits here stay in a replicated sharing after $\mathsf{Rerand}$, so $\mathsf{OpenRep}$ opens them.
@@ -898,7 +906,7 @@ The fresh PRSS keys and the named commitments of 3.1 are not in the note [Wam26]
 | limit           | detail                                                                                                                     |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | broadcast       | The proof of concept has no broadcast channel and no clock for its rounds, and no proof covers that.                       |
-| aborted run     | The signature of the top key opens before the vote. No proof covers its root and its randomizer.                           |
+| top signature   | No vote follows the top signature, so one operator can keep a bottom tree that another operator does not keep.             |
 | coalition       | The argument covers one static coalition of at most $t - 1$ operators.                                                     |
 | one at a time   | The argument covers no ceremonies or batches at the same time. The implementation runs batches at the same time.           |
 | erasure         | An operator must erase its private ceremony state at the end of each ceremony, as [`sign.md`](sign.md#4-security) assumes. |

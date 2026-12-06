@@ -187,6 +187,15 @@ Let $k$ be the number of chains with $p_l < 3$. Then $23 \le k \le 58$, and $k \
 | 1         | $y_i$ at $A_{\mathrm{rnd}}(e)$              | $128$   |
 | 2         | $y_{i,l}$ for $k$ chains                    | $128 k$ |
 
+### 3.7 The top layer
+
+The key generation signs the root $r_b$ of bottom tree $b$ with top key $b$ by steps 2 to 10 at the top layer, after the vote of the tree in [`dkg.md`](dkg.md).
+
+- $m = r_b$ has 16 bytes, and the masks take $r_b$ with 16 zero bytes.
+- $J$ is the first $t$ operators. Each other operator receives the parts of $J$ and combines them, so it stores the same signature.
+- No agreement comes first, because each honest operator signs only the root of the first kept tree $b$.
+- The note, Section 2.1, signs the root in MPC with no masks on the top keys.
+
 ## 4. Security
 
 The signing targets the unforgeability of a threshold one-time signature, the game of [BBDLN26, Def. 3.2, Fig. 3](https://eprint.iacr.org/2026/2142). Lean proves the formal claim of 4.2 for the signing with a trusted dealer. No Lean claim covers the key generation of [`dkg.md`](dkg.md).
