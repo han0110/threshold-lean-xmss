@@ -52,10 +52,8 @@ impl Operator {
             .unwrap();
     }
 
-    /// The file of an operator holds `t`, the operator number, `P`, the seeds, the pair keys and one last byte.
-    ///
-    /// A version that recorded no count of the keys of a bottom tree wrote no last byte, and it refuses a file with
-    /// one. So no such version runs a ceremony on the seeds of this file.
+    /// The file of an operator holds `t`, the operator number, `P`, the seeds, the pair keys and a marker byte. The
+    /// marker shows that each bottom ceremony of these seeds locks its count of keys.
     pub fn bytes(&self, t: usize) -> Vec<u8> {
         [
             &[t as u8, self.id as u8][..],
@@ -67,8 +65,7 @@ impl Operator {
         .concat()
     }
 
-    /// Whether the file of the operator has the last byte of `bytes`. Then each bottom ceremony of its seeds
-    /// recorded its count of keys.
+    /// Whether the file of the operator has the marker byte of `bytes`.
     pub fn counts(dir: &Path) -> bool {
         fs::metadata(prawns(dir, "operator")).unwrap().len() % 32 == 19
     }
@@ -175,8 +172,7 @@ pub fn recorded(dir: &Path, bottom: u32) -> Result<Option<u32>, String> {
 ///
 /// - The root of the tree depends on its count, and the top key `bottom` signs the root. `keygen_bottom` locks the
 ///   count before its vote, so a locked count is the only count of the tree.
-/// - Seeds of a version that recorded no count get only full bottom trees, also after a new top ceremony.
-///   `Operator::counts` tells them from the file of the operator.
+/// - Seeds with no marker byte in the file of the operator get only full bottom trees, also after a new top ceremony.
 pub fn admit(dir: &Path, bottom: u32, leaves: u32) -> Result<(), String> {
     if let Some(count) = recorded(dir, bottom)?
         && count != leaves

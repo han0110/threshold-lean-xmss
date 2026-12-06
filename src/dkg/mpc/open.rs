@@ -258,6 +258,36 @@ mod tests {
     }
 
     #[test]
+    fn a_coin_of_many_values_and_a_later_coin_of_one_value_give_the_sums_of_the_terms_of_their_rand_values() {
+        let outcomes = local_parties(2, Reshare::Peer, async |party, _| {
+            let mut channel = party.network.channel();
+            let mut coins = vec![];
+            for count in [3, 1] {
+                let random = party.rand(&channel, 1, 2 * count);
+                let terms: Vec<(usize, Vec<F128>)> = (party.held.iter().enumerate())
+                    .map(|(k, &term)| (term, (0..count).map(|v| random.value(v).nth(k).unwrap()).collect()))
+                    .collect();
+                coins.push((terms, party.coin(&mut channel, count).await.unwrap()));
+            }
+            coins
+        });
+        let terms = MpcGroup::new(Group::new(2)).terms.len();
+        for (c, count) in [3, 1].into_iter().enumerate() {
+            let held = |term: usize| {
+                outcomes
+                    .iter()
+                    .flat_map(|coins| &coins[c].0)
+                    .find(|(k, _)| *k == term)
+                    .unwrap()
+            };
+            let sums: Vec<F128> = (0..count)
+                .map(|v| (0..terms).map(|term| held(term).1[v]).sum())
+                .collect();
+            assert!(outcomes.iter().all(|coins| coins[c].1 == sums), "coin {c}");
+        }
+    }
+
+    #[test]
     fn an_opening_gives_the_public_part_plus_all_terms_and_a_wrong_copy_or_hash_aborts_its_receivers() {
         // The public part is part 0, and term `k` is part `k + 1`.
         let part = |part: usize, word: usize| -> [Word; 2] {

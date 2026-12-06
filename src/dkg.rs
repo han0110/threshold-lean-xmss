@@ -1,5 +1,4 @@
-//! This module runs the key ceremonies of the leanXMSS note in MPC. They are the seed generation, the top tree and the
-//! bottom trees.
+//! This module runs the seed generation, the top tree and the bottom trees of the leanXMSS note in MPC.
 //!
 //! - `seed_gen` gives the public parameter `P`, the term seeds of the threshold PRF and the pair keys of the signing
 //!   masks. It uses one commit-reveal, as Section 2.1 of the note asks, and an echo.
@@ -572,7 +571,7 @@ pub mod tests {
     use primitives::hash::Hasher;
     use rand::SeedableRng;
     use rand::rngs::StdRng;
-    use tokio::time::sleep;
+    use tokio::time::{sleep, timeout};
 
     use crate::dealer;
     use crate::dkg::circuit::{Keccak, evaluate};
@@ -1015,7 +1014,7 @@ pub mod tests {
     #[test]
     fn a_bottom_tree_gets_no_top_part_unless_each_operator_locks_its_root_before_the_vote_and_the_lock_stays() {
         let (dirs, settings) = (temp_dirs(3), settings(BATCH_SIZE));
-        let lock_of = |id: usize| fs::read(dirs[id].join("mpc/lock0")).unwrap();
+        let lock_of = |id: usize| fs::read(dirs[id].join("mpc/lock0")).ok();
         // Operator 2 holds a lock of tree 0 with another root, as after another ceremony of the tree that locked it
         // after this ceremony passed `admit`. A corrupt operator 2 can also write it.
         let first = local_networks(2, async |network, _| {
@@ -1024,30 +1023,36 @@ pub mod tests {
             if network.id == 2 {
                 store::lock(dir, 0, 1, &[7; 16]).unwrap();
             }
-            keygen_bottom(dir, &network, 0, 1, &settings).await.unwrap_err()
+            // The time limit ends a run in which operators 0 and 1 wait in the top session for operator 2.
+            let outcome = timeout(Duration::from_secs(60), keygen_bottom(dir, &network, 0, 1, &settings)).await;
+            outcome.unwrap_or(Err("no outcome".into())).unwrap_err()
         });
         assert_eq!(first[2], "bottom tree 0 has another lock");
         assert!(first[..2].iter().all(|error| aborts(error)));
         assert!(dirs.iter().all(|dir| !store::tree_file(dir, 0).exists()));
-        assert!(lock_of(0) == lock_of(1) && lock_of(0)[..4] == [1, 0, 0, 0] && lock_of(0) != lock_of(2));
-        // Operator 2 removes its lock. After a new start, operators 0 and 1 still refuse another count, and a new
-        // attempt with the locked count gives the locked root.
+        // The abort of operator 2 can reach operator 0 or 1 before it writes its lock.
+        let first_locks = [lock_of(0), lock_of(1)];
+        assert!(first_locks.iter().flatten().all(|lock| lock[..4] == [1, 0, 0, 0]));
+        // Operator 2 removes its lock. A new attempt with the same count gives the same root at each operator.
         fs::remove_file(dirs[2].join("mpc/lock0")).unwrap();
-        let locked = lock_of(0);
-        // Each run has its own networks, as a node has for each session.
+        let retry = local_networks(2, async |network, _| {
+            keygen_bottom(&dirs[network.id], &network, 0, 1, &settings).await
+        });
+        assert_eq!(retry, vec![Ok(()); 3]);
+        let locks: Vec<Vec<u8>> = (0..3).map(|id| lock_of(id).unwrap()).collect();
+        assert!(locks.iter().all(|lock| *lock == locks[0]));
+        assert!((0..2).all(|id| first_locks[id].as_ref().is_none_or(|first| *first == locks[id])));
+        assert!(dirs.iter().all(|dir| store::tree_file(dir, 0).exists()));
+        // Each run has its own networks, as a node has for each session. An operator stops at the refusal or at the
+        // abort vote that reaches it first.
         let other_count = local_networks(2, async |network, _| {
             keygen_bottom(&dirs[network.id], &network, 0, 2, &settings)
                 .await
                 .unwrap_err()
         });
         let refused = "bottom tree 0 must have the 1 keys of its earlier ceremony".to_string();
-        // An operator stops at the refusal or at the abort vote that reaches it first.
         assert!(other_count.iter().all(|error| *error == refused || aborts(error)) && other_count.contains(&refused));
-        let retry = local_networks(2, async |network, _| {
-            keygen_bottom(&dirs[network.id], &network, 0, 1, &settings).await
-        });
-        assert_eq!(retry, vec![Ok(()); 3]);
-        assert!((0..3).all(|id| lock_of(id) == locked && store::tree_file(&dirs[id], 0).exists()));
+        assert!((0..3).all(|id| lock_of(id).unwrap() == locks[id]));
     }
 
     #[test]

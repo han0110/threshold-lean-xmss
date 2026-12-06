@@ -405,11 +405,12 @@ pub mod tests {
     }
 
     #[test]
-    fn a_quorum_member_that_sends_a_short_part_in_round_1_or_2_aborts_each_other_operator() {
+    fn a_quorum_member_that_encodes_its_parts_itself_passes_and_a_short_part_in_round_1_or_2_aborts_each_other_operator()
+     {
         let (public_parameter, root, quorum) = ([9; 16], [3; 16], [0, 1]);
         let group = Group::new(2);
         let (_, k_ij) = dealer::secrets(&group, &mut StdRng::from_os_rng());
-        for short_round in [1, 2] {
+        for short_round in [0, 1, 2] {
             let outcomes = local_networks(2, async |network, all_seeds| {
                 let (_, cpk, commitments) = dealer::keygen_wots(&all_seeds, public_parameter, Layer::Top, &[0]);
                 let operator = dealer::operator(&group, network.id, public_parameter, &all_seeds, &k_ij);
@@ -418,15 +419,32 @@ pub mod tests {
                     let (key, top_key) = ((Layer::Top, 0), (&cpk[..], &commitments[0]));
                     return sign(&mut channel, &group, &operator, &quorum, key, &root, top_key).await;
                 }
-                if short_round == 2 {
-                    // Operator 1 encodes the mask context itself, the root and 16 zero bytes as `rootMessage`, so
-                    // the others pass round 1 only with the same context.
-                    let x = layer_address(TWEAK_RANDOMIZER, Layer::Top, 0, 0, 0);
-                    let ec = [&root[..], &[0; 16]].concat();
-                    combine(&mut channel, &group, &operator, &quorum, &[x], &ec).await?;
+                // Operator 1 encodes its parts with the mask context of `rootMessage`, the root and 16 zero bytes. Its
+                // part of round `short_round` has one byte less.
+                let ec = [&root[..], &[0; 16]].concat();
+                let parts = |xs: &[Digest], round: usize| {
+                    let mut part = eval(&group, &operator, &quorum, xs, &ec).concat();
+                    part.truncate(part.len() - usize::from(round == short_round));
+                    vec![part; group.n]
+                };
+                let x = layer_address(TWEAK_RANDOMIZER, Layer::Top, 0, 0, 0);
+                channel.exchange_bytes(parts(&[x], 1)).await?;
+                if short_round == 1 {
+                    return Ok(vec![]);
                 }
-                channel.exchange_bytes(vec![vec![]; group.n]).await.map(|_| vec![])
+                let reveal = async |digits: &[usize; V]| {
+                    let xs: Vec<Digest> = (0..V)
+                        .filter(|&chain| digits[chain] < 3)
+                        .map(|chain| prf_address(Layer::Top, 0, chain, digits[chain]))
+                        .collect();
+                    channel.exchange_bytes(parts(&xs, 2)).await.map(|_| vec![])
+                };
+                wots::wots_sign(&public_parameter, &prf(&all_seeds, x), Layer::Top, 0, &root, reveal).await
             });
+            if short_round == 0 {
+                assert!(outcomes[0].is_ok() && outcomes[2] == outcomes[0]);
+                continue;
+            }
             assert_eq!(outcomes[0], Err("operator 1 sends a short part".to_string()));
             assert_eq!(outcomes[2], outcomes[0], "round {short_round}");
         }

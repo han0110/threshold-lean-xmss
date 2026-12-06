@@ -172,5 +172,7 @@ mod tests {
         for (i, hash) in hashes.iter().enumerate() {
             assert!(!hashes[..i].contains(hash), "hash {i}");
         }
+        let tags = [COMMIT, DERIVE, SHARED_KEYS];
+        assert!((0..tags.len()).all(|i| !tags[..i].contains(&tags[i])));
     }
 }

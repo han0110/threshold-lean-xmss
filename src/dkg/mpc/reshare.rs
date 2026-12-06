@@ -83,8 +83,8 @@ impl Party {
                 vec![]
             }
             Reshare::Peer => {
-                let received = self.send_to_co_holders(channel, additive.words, extra, &mut terms);
-                received.await?
+                self.send_to_co_holders(channel, additive.words, extra, &mut terms)
+                    .await?
             }
         };
         Ok((terms, received))
