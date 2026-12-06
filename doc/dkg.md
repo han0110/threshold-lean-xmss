@@ -136,7 +136,7 @@ Each cell gives the operator $i$ with $`(A, B) \in \mathrm{pairs}_i`$, for row $
 
 The PRSS keys are the keys of the seed generation, one key for each term as in [CDI05](https://doi.org/10.1007/978-3-540-30576-7_19). The tag $\texttt{"rss-prss"}$ keeps the streams apart from the PRF and the signing masks.
 
-The PRG key of a stream is $`H(\texttt{"rss-prss"} \,\Vert\, \mathrm{key} \,\Vert\, \mathrm{sid})`$, with the session id $\mathrm{sid}$ of the ceremony from 3.1. The round label $\rho$ holds the channel number and the round, and the AES input holds $\rho$, the index and the block counter. A session id has a fresh value of each honest operator, so no stream input repeats over the life of the keys.
+The PRG key of a stream is $`\mathrm{H16}(\texttt{"rss-prss"} \,\Vert\, \mathrm{key} \,\Vert\, \mathrm{sid})`$, with the session id $\mathrm{sid}$ of the ceremony from 3.1. The round label $\rho$ holds the channel number and the round, and the AES input holds $\rho$, the index and the block counter. A session id has a fresh value of each honest operator, so no stream input repeats over the life of the keys.
 
 The index $\mathrm{idx}$ is $0$ for reshare masks, and $1$ for coins and final masks.
 
@@ -611,7 +611,7 @@ $\mathsf{Coin}(\rho, k) \to r_0, \dots, r_{k-1}$ public. One round.
 ```math
 (r_0, \dots, r_{k-1}) = \mathsf{OpenSh}\big( \mathsf{Conv}( \mathsf{Rand}(\rho, 1) ) \big).
 ```
-Here $\mathsf{Rand}(\rho, 1)$ gives $k$ elements of $\mathbb F_{128}$, and $\mathsf{OpenSh}$ opens all in the same round. These are $k$ calls of $\mathsf{Coin}$ of [GS20, Prot. 6](https://eprint.iacr.org/2020/134), and each call gives one element, as $F_{\mathrm{coin}}$ of [GS20, Functionality 5](https://eprint.iacr.org/2020/134) does. No two coins share $\rho$, so each value comes from an independent call to $F_{\mathrm{coin}}$.
+Here $\mathsf{Rand}(\rho, 1)$ gives $k$ elements of $\mathbb F_{128}$, and $\mathsf{OpenSh}$ opens all in the same round. These are $k$ calls of $\mathsf{Coin}$ of [GS20, Prot. 6](https://eprint.iacr.org/2020/134), and each call gives one element, as $F_{\mathrm{coin}}$ of [GS20, Functionality 5](https://eprint.iacr.org/2020/134) does. No two coins share $\rho$, and the $k$ values of one coin take different positions of its stream, so each value comes from an independent call to $F_{\mathrm{coin}}$.
 
 The first coin of the check has $d + d'$ values, and each later coin has one value. An operator aborts when one of the 7 slice coins is $0$, and when the last coin $r$ is $0$ or $1$ [GS20, Prot. 15](https://eprint.iacr.org/2020/134), step 6.
 
@@ -847,7 +847,7 @@ A batch of 128 chains has $L = 72$ AND layers and $m = 24$ halvings. Its check c
 | open       | $\mathsf{OpenRep}$                                                                                                    | 1                             |
 | total      |                                                                                                                       | 126 (peer) or 198 (collector) |
 
-The coins of the check open $d + d' + m + 1$ values. A batch of 128 chains has $(d, d', m) = (18, 24, 24)$, so its coins send $16 \cdot 67 = 1072$ bytes from $P_i$ to each $P_j$. A batch of 128 commitments has $(17, 23, 23)$ and sends $16 \cdot 64 = 1024$ bytes. A partial batch sends fewer.
+The coins of the check open $d + d' + m + 1$ values. A batch of 128 chains has $(d, d', m) = (18, 24, 24)$, so its coins send $16 \cdot 67 = 1072$ bytes from $P_i$ to each $P_j$. A batch of 128 commitments has $(17, 23, 23)$ and sends $16 \cdot 64 = 1024$ bytes. A partial batch sends at most as many.
 
 A commitment batch has 24 AND layers and 76 (peer) or 100 (collector) rounds. A ceremony has no PRSS setup. A setup with commit, reveal and echo in each ceremony would add 3 rounds and $32 (s + 4)$ bytes from $P_i$ to each $P_j$, for $s$ shared terms. The session round of 3.1 takes 1 round and $8 + 32 + 32 = 72$ bytes from $P_i$ to each $P_j$ (length word, $D$ and $r_i$), plus a frame header of 16 bytes and the abort frame of its channel, and one hash.
 
@@ -858,7 +858,7 @@ A commitment batch has 24 AND layers and 76 (peer) or 100 (collector) rounds. A 
 
 The terms are the session round, a chain batch, the vote and the top signature. They assume that all batches of a tree run at the same time. With `--concurrency 1`, a full top tree in peer mode takes $1 + 29{,}696 \cdot 126 + 512 \cdot 76 + 1 = 3{,}780{,}610$ rounds. The parts of the top signature are at most $16 (1 + 58) = 944$ bytes from each signer to each other operator, and it calls $H$ in the clear, as [`sign.md`, 3.6](sign.md#36-cost) gives. Each message also has a length word of 8 bytes and a frame header of 16 bytes, and each operator outside the quorum sends an empty message in both rounds.
 
-The seed generation, the top tree and each bottom tree end with one vote round, as 3.1 describes. A vote is 40 bytes from $P_i$ to each $P_j$, and the two frame headers of its channel add 32 bytes. So the seed generation takes 4 rounds in the place of 3. The hash of the public result of a bottom tree, about 184 MB, takes about 0.2 s on the CPU of the benchmark, against about 1,100 s for the tree at 2-of-3.
+The seed generation, the top tree and each bottom tree end with one vote round, as 3.1 describes. A yes vote is 40 bytes from $P_i$ to each $P_j$, and the two frame headers of its channel add 32 bytes. So the seed generation takes 4 rounds in the place of 3. The hash of the public result of a bottom tree, about 184 MB, takes about 0.2 s on the CPU of the benchmark, against about 1,100 s for the tree at 2-of-3.
 
 The AND layers dominate the bandwidth.
 
@@ -868,7 +868,7 @@ The AND layers dominate the bandwidth.
 
 So peer wins on rounds at 2-of-3 and ties on bandwidth, and collector wins on bandwidth from 3-of-5 on.
 
-The formulas give the bandwidth of the AND layers that one operator sends for the 29,696 chain batches of a bottom tree. The table uses the better mode of each group.
+The formulas give the bandwidth of the AND layers that one operator sends for the 29,696 chain batches of a bottom tree, as the average over the operators in collector mode. The table uses the better mode of each group.
 
 | group  | mode      | bandwidth per tree |
 | ------ | --------- | ------------------ |
@@ -893,7 +893,7 @@ The security argument follows the steps of [GS20](https://eprint.iacr.org/2020/1
 
 The check misses a wrong tuple with probability at most $(d + 2(m+1)) / (2^{128} - 2) < 2^{-121}$, for $d = 18$ coins and $m = 24$ halvings. Two views of a term with the same length and a different bit pass the comparison of 1.9 with probability at most $d' / 2^{128} < 2^{-123}$, for $d' \le 24$ weights.
 
-Two PRG keys are the same 128-bit AES key with probability at most $M^2 / 2^{129}$, for the $M$ pairs of a session id and a seed or a pair key that has a part of an honest operator. The coalition fixes its other keys alone, so they can be equal, and they hide nothing from it.
+If the $M$ PRG keys of the pairs of a session id and a seed or a pair key that has a part of an honest operator are independent and uniform, two of them are the same 128-bit AES key with probability at most $M^2 / 2^{129}$. This bound is no lifetime budget. The coalition fixes its other keys alone, so they can be equal, and they hide nothing from it.
 
 The argument assumes that AES-128 is a multi-key PRF on the hidden PRG keys. The budget $q$ counts oracle calls, not time.
 
@@ -910,7 +910,7 @@ The protocol differs from [GS20](https://eprint.iacr.org/2020/134) in three poin
   - In the functionalities of [GS20](https://eprint.iacr.org/2020/134), the honest parties get one common decision to continue or to abort.
   - In its protocols, a party decides from the messages that it received. [GS20, Prot. 15](https://eprint.iacr.org/2020/134), step 8, is a local check, and [GS20, Prot. 6](https://eprint.iacr.org/2020/134) also sends an abort message to the other parties.
   - Each operator decides in the same way in a batch. So one operator can reject an opening that another operator accepts.
-  - The vote of 3.1 makes the decision to write the output files unanimous. With the broadcast channel, all honest operators commit the same result or all abort, unless $H$ collides.
+  - The vote of 3.1 is unanimous. With the broadcast channel, all honest operators commit the same result or all abort, unless $H$ collides. The top signature and the write of the bottom file follow the vote.
 
 The named commitments of 3.1 are not in the note [Wam26](https://github.com/TomWambsgans/sphincs.art/blob/9a528527d2d0ea41d2b3b322d2548c0828569a6d/leanXMSS.tex). The seeds and the pair keys are also the PRSS keys, as [CDI05](https://doi.org/10.1007/978-3-540-30576-7_19) uses one key for each term in each PRSS call and in the threshold PRF. The session id in each PRG key keeps the streams of two ceremonies apart.
 
@@ -924,7 +924,7 @@ The named commitments of 3.1 are not in the note [Wam26](https://github.com/TomW
 | one at a time   | The argument covers no ceremonies or batches at the same time. The implementation runs batches at the same time.           |
 | erasure         | An operator must erase its private ceremony state at the end of each ceremony, as [`sign.md`](sign.md#4-security) assumes. |
 | fewer keys      | No proof covers a tree with fewer keys.                                                                                    |
-| lock            | If two ceremonies of one bottom tree with other counts lock the tree in other orders, the tree gets no top signature.      |
+| lock            | A lock stays after an abort. If no later ceremony gives its root, the tree gets no top signature.                          |
 | store           | The code reads only a store that the same version of the code wrote.                                                       |
 | recovery        | All operators stay online. An operator that stops in the first key generation can leave a store that the node refuses.     |
 
@@ -939,8 +939,10 @@ The named commitments of 3.1 are not in the note [Wam26](https://github.com/TomW
 - $\mathsf{OpenSh}$ refuses a short share. `openSh` reads a missing share as zero.
 - The top session has the quorum of the first $t$ operators, and each other operator combines the parts. `TopRequest` has any quorum and no other receiver.
 - A failed top session writes no tree file, and a new start runs the ceremony and the session again. `signBottomOnce` stores the failure.
-- A failed codeword search of a top session comes after the parts of round 1 went out, as [`sign.md`, 3.7](sign.md#37-the-top-layer) gives. For such a tree, `topRequestAnswer` gives no part of round 1.
-- A tree with fewer keys has surrogate nodes. `treeGen` makes a full tree.
+- An operator writes the lock of a bottom tree before the vote, and the lock stays after an abort. `heldTree` binds the first held tree after a successful vote, and `signBottomOnce` stores its result.
+- The quorum of a top session sends its parts of round 1 before it checks the held commitment and before a codeword search can fail, as [`sign.md`, 3.7](sign.md#37-the-top-layer) gives. In these two cases, `topRequestAnswer` gives no part of round 1.
+- A tree with fewer keys has surrogate nodes, and its vote hashes fewer leaves, rows and commitments. `treeGen` makes a full tree.
+- The collector of a gate, the order of the tuples and the layout of the frames differ in public details from `reshareCollector`, `layerGates` and the typed messages of the Lean model.
 
 ## References
 
