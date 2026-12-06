@@ -9,7 +9,8 @@
 //! - The top tree and each bottom tree open the rows of `cpk` of PRAWNS, with the masked middle values, so that a
 //!   quorum signs with no MPC.
 //! - After the vote of a bottom tree, a quorum signs its root with its top key, as a quorum signs a message.
-//! - Each run of a tree starts its own `Party`, which derives fresh PRSS keys and drops them at the end.
+//! - A `Party` takes the seeds and the pair keys as its PRSS keys. Each attempt of a tree has its own session, which
+//!   starts each stream label (CDI05).
 //!
 //! The module adds these points to the note, and `doc/dkg.md`, Section 3, describes them.
 //!
@@ -39,7 +40,7 @@ use tracing::info;
 
 use crate::dkg::circuit::HashPublic;
 use crate::dkg::mpc::reshare::Reshare;
-use crate::dkg::mpc::setup::{self, KeyKind, Phase};
+use crate::dkg::mpc::setup::{self, KeyKind};
 use crate::dkg::mpc::{LANES, MpcGroup, Party, Replicated, Tuples, Word};
 use crate::node::net::{Channel, Network, pack};
 use crate::node::store;
@@ -350,17 +351,17 @@ pub async fn seed_gen(group: &Group, network: &Arc<Network>, rng: &mut impl Cryp
         .map(|j| [&contribution[..], &parts.reveal(group, id, j)].concat())
         .collect();
     let mut channel = network.channel();
-    let received = setup::commit_reveal(&mut channel, id, Phase::SeedGen, outgoing).await?;
+    let received = setup::commit_reveal(&mut channel, id, outgoing).await?;
     let contributions: Vec<u8> = (0..group.n)
         .flat_map(|j| match j == id {
             true => contribution.to_vec(),
             false => received[j][..32].to_vec(),
         })
         .collect();
-    let contributions_hash = setup::derive(Phase::SeedGen, KeyKind::Parameter, &[&contributions]);
+    let contributions_hash = setup::derive(KeyKind::Parameter, &[&contributions]);
     let revealed: Vec<&[u8]> = received.iter().map(|bytes| &bytes[32.min(bytes.len())..]).collect();
-    let (sk, k_ij) = parts.keys(group, id, &revealed, Phase::SeedGen);
-    let seed_digest = |j: usize| setup::shared_keys_hash(group, Phase::SeedGen, id, j, &sk);
+    let (sk, k_ij) = parts.keys(group, id, &revealed);
+    let seed_digest = |j: usize| setup::shared_keys_hash(group, id, j, &sk);
     let echo = |j: usize| [&contributions_hash[..], &seed_digest(j)].concat();
     let echoes = channel.exchange_bytes((0..group.n).map(echo).collect()).await?;
     let others = || (0..group.n).filter(|&j| j != id);
@@ -400,16 +401,34 @@ fn prf_inputs<const W: usize>(party: &Party, xs: &[Digest], blocks: &mut Replica
     }
 }
 
-async fn party(
+/// The session of attempt `attempt` of tree `tree`, 0 for the top tree and `b + 1` for bottom tree `b`. It is the
+/// pairing `Nat.pair` of Mathlib, as `sessionOf` of the Lean model, so two trees or two attempts never share a session.
+pub fn session(tree: u32, attempt: u32) -> u64 {
+    let (tree, attempt) = (tree as u64, attempt as u64);
+    match tree < attempt {
+        true => attempt * attempt + tree,
+        false => tree * tree + tree + attempt,
+    }
+}
+
+/// The `Party` of attempt `attempt` of tree `tree`.
+fn party(
+    tree: u32,
+    attempt: u32,
     group: MpcGroup,
     operator: &Operator,
     network: &Arc<Network>,
-    reshare: Reshare,
-    batch_size: usize,
-    rng: &mut impl CryptoRng,
-) -> Result<Arc<Party>, String> {
-    let party = Party::new(group, operator.sk.clone(), network.clone(), reshare, batch_size, rng);
-    Ok(Arc::new(party.await?))
+    settings: &Settings,
+) -> Arc<Party> {
+    let session = session(tree, attempt);
+    Arc::new(Party::new(
+        group,
+        operator,
+        network.clone(),
+        settings.reshare,
+        settings.batch_size,
+        session,
+    ))
 }
 
 /// The vote of the top tree, the hash of its leaves and its root. The seed vote has `P`.
@@ -452,8 +471,10 @@ pub async fn keygen_top(
         }
     };
     let group = MpcGroup::new(group);
+    // Each operator counts the attempt before the vote can stop the ceremony, so all operators keep one count.
+    let attempt = store::next_attempt(dir, 0);
     let top_tree = async || {
-        let party = party(group, &operator, network, settings.reshare, settings.batch_size, rng).await?;
+        let party = party(0, attempt?, group, &operator, network, settings);
         let keys: Vec<u32> = (0..leaves).collect();
         let (leaves, cpk, commitments, ..) = ceremony(
             &party,
@@ -487,23 +508,16 @@ pub async fn keygen_bottom(
     bottom: u32,
     leaves: u32,
     settings: &Settings,
-    rng: &mut (impl CryptoRng + Send),
 ) -> Result<(), String> {
     let (group, operator) = Operator::load(dir);
     let group = MpcGroup::new(group);
     let public_parameter = operator.public_parameter;
+    // Each operator counts the attempt before the vote can stop the ceremony, so all operators keep one count.
+    let attempt = store::next_attempt(dir, bottom + 1);
     let bottom_tree = async || {
         store::admit(dir, bottom, leaves)?;
         let keys: Vec<u32> = (0..leaves).map(|k| bottom << LAYER_HEIGHT | k).collect();
-        let party = party(
-            group.clone(),
-            &operator,
-            network,
-            settings.reshare,
-            settings.batch_size,
-            rng,
-        )
-        .await?;
+        let party = party(bottom + 1, attempt?, group.clone(), &operator, network, settings);
         let (leaves, cpk, commitments, ..) =
             ceremony(&party, public_parameter, Layer::Bottom, &keys, settings.concurrency).await?;
         let levels = wots::levels(&public_parameter, Layer::Bottom, bottom, leaves);
@@ -549,7 +563,6 @@ pub mod tests {
     use crate::node::net::pack;
     use crate::node::store::tests::{temp_dir, temp_dirs};
     use crate::prawns::tests::local_networks;
-    use crate::wots::KEYS;
 
     const TIME_LIMIT: Duration = Duration::from_secs(600);
 
@@ -563,43 +576,26 @@ pub mod tests {
         }
     }
 
-    /// The commitment and the reveal of operator 2 to operator `j`, from the phase, `j` and the
-    /// reveal of an honest operator.
-    type Commit = fn(Phase, usize, Vec<u8>) -> (Key, Vec<u8>);
+    /// The commitment and the reveal of operator 2 to operator `j`, from `j` and the reveal of an
+    /// honest operator.
+    type Commit = fn(usize, Vec<u8>) -> (Key, Vec<u8>);
 
     /// The echo of operator 2, from the hash of all `P` contributions in `seed_gen`.
     type Echo = fn(Key) -> Vec<u8>;
 
-    /// Operator 2 runs the rounds of a setup by hand. All its parts are 7.
-    async fn corrupt_setup(network: &Arc<Network>, t: usize, setup: Phase, commit: Commit, echo: Echo) {
+    /// Operator 2 runs the rounds of the seed generation by hand. All its parts are 7.
+    async fn corrupt_seed_gen(network: &Arc<Network>, t: usize, commit: Commit, echo: Echo) {
         let group = Group::new(t);
         let n = group.n;
-        let prefix = match setup {
-            Phase::SeedGen => 32,
-            Phase::Prss => 0,
-        };
         let shared = |j: usize| {
             let terms = 0..group.terms.len();
             terms.filter(|&k| group.holds(2, k) && group.holds(j, k)).count()
         };
-        let (commitments, reveals): (Vec<Key>, Vec<Vec<u8>>) = (0..n)
-            .map(|j| commit(setup, j, vec![7; prefix + 32 * (shared(j) + 1)]))
-            .unzip();
+        let (commitments, reveals): (Vec<Key>, Vec<Vec<u8>>) =
+            (0..n).map(|j| commit(j, vec![7; 32 + 32 * (shared(j) + 1)])).unzip();
         let mut channel = network.channel();
-        match setup {
-            Phase::SeedGen => {
-                let commitments = commitments.iter().map(|c| c.to_vec()).collect();
-                channel.exchange_bytes(commitments).await.unwrap();
-            }
-            Phase::Prss => {
-                let parameters = [Reshare::Peer as u64, BATCH_SIZE as u64];
-                let message = |c: &Key| [&parameters[..], &load_at::<_, [u64; 4]>(c, 0)].concat();
-                channel
-                    .exchange(commitments.iter().map(message).collect())
-                    .await
-                    .unwrap();
-            }
-        }
+        let commitments = commitments.iter().map(|c| c.to_vec()).collect();
+        channel.exchange_bytes(commitments).await.unwrap();
         let revealed = channel.exchange_bytes(reveals).await.unwrap();
         let contributions: Vec<u8> = (0..n)
             .flat_map(|j| match j {
@@ -607,7 +603,7 @@ pub mod tests {
                 _ => revealed[j][..32].to_vec(),
             })
             .collect();
-        let echo = echo(setup::derive(Phase::SeedGen, KeyKind::Parameter, &[&contributions]));
+        let echo = echo(setup::derive(KeyKind::Parameter, &[&contributions]));
         channel.exchange_bytes(vec![echo; n]).await.ok();
     }
 
@@ -642,88 +638,65 @@ pub mod tests {
     }
 
     #[test]
-    fn a_wrong_reveal_a_copied_commitment_or_a_wrong_echo_aborts_seed_gen_and_the_prss_setup() {
-        let honest: Commit = |phase, j, message| (commitment(phase, 2, j, &message), message);
+    fn a_wrong_reveal_a_copied_commitment_or_a_wrong_echo_aborts_seed_gen() {
+        let honest: Commit = |j, message| (commitment(2, j, &message), message);
         let no_echo: Echo = |_| vec![];
         // The third fault commits to a short message, so only the length check stops it. The fourth
         // fault copies a commitment, which names the receiver as its sender.
         let reveal_faults: [Commit; 4] = [
-            |phase, j, message| {
+            |j, message| {
                 let mut reveal = message.clone();
                 reveal[0] ^= 1;
-                (commitment(phase, 2, j, &message), reveal)
+                (commitment(2, j, &message), reveal)
             },
-            |phase, j, message| (commitment(phase, 2, j, &message), message[..32].to_vec()),
-            |phase, j, message| (commitment(phase, 2, j, &message[..8]), message[..8].to_vec()),
-            |phase, j, message| (commitment(phase, j, 2, &message), message),
+            |j, message| (commitment(2, j, &message), message[..32].to_vec()),
+            |j, message| (commitment(2, j, &message[..8]), message[..8].to_vec()),
+            |j, message| (commitment(j, 2, &message), message),
         ];
         let aborts = |error: &str| vec![Some(error.to_string()), Some(error.to_string()), None];
         let wrong_reveal = aborts("operator 2 reveals a value that differs from its commitment");
-        let echo_faults: [(Phase, Echo, &str); 3] = [
-            (
-                Phase::SeedGen,
-                |_| vec![0; 64],
-                "operator 2 received other contributions",
-            ),
-            (
-                Phase::SeedGen,
-                |p| [&p[..], &[0; 32]].concat(),
-                "operator 2 holds other seeds",
-            ),
-            (Phase::Prss, |_| vec![0; 32], "operator 2 holds other PRSS keys"),
+        let echo_faults: [(Echo, &str); 2] = [
+            (|_| vec![0; 64], "operator 2 received other contributions"),
+            (|p| [&p[..], &[0; 32]].concat(), "operator 2 holds other seeds"),
         ];
         // At t = 3, operator 2 gives each receiver other term parts with a matching commitment.
-        // So the holders of a term with operator 2 derive different keys, and only the echo
+        // So the holders of a term with operator 2 derive different seeds, and only the echo
         // between two honest operators stops them.
-        let split: Commit = |phase, j, message| {
-            let reveal = vec![j as u8; message.len()];
-            (commitment(phase, 2, j, &reveal), reveal)
+        let split: Commit = |j, message| {
+            let reveal = [&message[..32], &vec![j as u8; message.len() - 32]].concat();
+            (commitment(2, j, &reveal), reveal)
         };
-        let other_keys = |j: usize| Some(format!("operator {j} holds other PRSS keys"));
-        let split_outcomes = vec![other_keys(1), other_keys(0), None, other_keys(0), other_keys(0)];
-        let faults = [Phase::SeedGen, Phase::Prss]
+        let other_seeds = |j: usize| Some(format!("operator {j} holds other seeds"));
+        let split_outcomes = vec![other_seeds(1), other_seeds(0), None, other_seeds(0), other_seeds(0)];
+        let faults = reveal_faults
+            .map(|commit| (2, commit, no_echo, wrong_reveal.clone()))
             .into_iter()
-            .flat_map(|setup| {
-                let wrong_reveal = wrong_reveal.clone();
-                reveal_faults.map(|commit| (2, setup, commit, no_echo, wrong_reveal.clone()))
-            })
-            .chain(echo_faults.map(|(setup, echo, error)| (2, setup, honest, echo, aborts(error))))
-            .chain([(3, Phase::Prss, split, no_echo, split_outcomes)]);
-        for (t, setup, commit, echo, expected) in faults {
-            let outcomes = local_networks(t, async |network, _| match (network.id, setup) {
-                (2, _) => {
-                    corrupt_setup(&network, t, setup, commit, echo).await;
+            .chain(echo_faults.map(|(echo, error)| (2, honest, echo, aborts(error))))
+            .chain([(3, split, echo_faults[1].0, split_outcomes)]);
+        for (t, commit, echo, expected) in faults {
+            let outcomes = local_networks(t, async |network, _| match network.id {
+                2 => {
+                    corrupt_seed_gen(&network, t, commit, echo).await;
                     None
                 }
-                (_, Phase::SeedGen) => seed_gen(&Group::new(t), &network, &mut StdRng::from_os_rng())
+                _ => seed_gen(&Group::new(t), &network, &mut StdRng::from_os_rng())
                     .await
                     .err(),
-                (_, Phase::Prss) => {
-                    let (group, rng) = (MpcGroup::new(Group::new(t)), &mut StdRng::from_os_rng());
-                    Party::new(group, vec![], network, Reshare::Peer, BATCH_SIZE, rng)
-                        .await
-                        .err()
-                }
             });
-            assert_eq!(outcomes, expected, "{setup:?} at t = {t}");
+            assert_eq!(outcomes, expected, "t = {t}");
         }
     }
 
-    /// Runs a ceremony of the keys 5 and 9000 with `P = [9; 16]` at the reshare mode, batch size
-    /// and concurrency of each operator.
+    /// Runs a ceremony of the keys 5 and 9000 with `P = [9; 16]` at the reshare mode and the batch
+    /// size. Operator `i` has the concurrency `2 << i`, and different concurrencies must not deadlock.
     ///
     /// It asserts that every operator opens the values of the trusted dealer, and it returns the
     /// ANDs and rounds of each operator.
-    fn local_ceremony(layer: Layer, operators: &[(Reshare, usize, usize)]) -> Vec<(u64, [u64; 2])> {
+    fn local_ceremony(layer: Layer, t: usize, reshare: Reshare, batch_size: usize) -> Vec<(u64, [u64; 2])> {
         let (public_parameter, keys) = ([9; 16], [5, 9_000]);
-        let parameters: Vec<(Reshare, usize)> = operators
-            .iter()
-            .map(|&(reshare, batch_size, _)| (reshare, batch_size))
-            .collect();
-        let t = operators.len().div_ceil(2);
-        let outcomes = local_operators(t, &parameters, async |party, all_seeds| {
-            let party = Arc::new(party.unwrap());
-            let concurrency = operators[party.id].2;
+        let outcomes = local_operators(t, reshare, batch_size, async |party, all_seeds| {
+            let party = Arc::new(party);
+            let concurrency = 2 << party.id;
             let outcome = ceremony(&party, public_parameter, layer, &keys, concurrency).await;
             (outcome.unwrap(), all_seeds)
         });
@@ -756,9 +729,7 @@ pub mod tests {
                 // Each of the two keys hashes its chains 3 times. A word holds `LANES` instances,
                 // so the commitments of the two keys take the hashes of one word.
                 let hashes = 2 * V * 3 + LANES;
-                // The operators run different concurrencies, which must not deadlock.
-                let operators: Vec<_> = (0..2 * t - 1).map(|id| (reshare, batch_size, 2 << id)).collect();
-                for (ands, rounds) in local_ceremony(layer, &operators) {
+                for (ands, rounds) in local_ceremony(layer, t, reshare, batch_size) {
                     assert_eq!(ands, hashes as u64 * 36_288);
                     if let Some(expected_rounds) = expected_rounds {
                         assert_eq!(rounds, expected_rounds, "{reshare:?} at {batch_size}");
@@ -799,15 +770,13 @@ pub mod tests {
 
     #[test]
     fn a_tampered_contribution_to_an_and_gate_or_to_the_rerand_in_batch_3_fails_the_check_at_every_operator() {
-        // `establish` in `Party::new` takes channel 1, so batch `b` has the tag `2 + b`. Round 0 is
-        // the first AND layer, and round 144 is the rerand after the 72 AND layers of 2 rounds.
-        // Operator 0 flips every message of the round and the copy that it keeps, so the holders
-        // of each term agree and only the multiplication check catches it.
-        // With the vote, its channel opens before the batches, so the tag `2 + 3` is batch 2. An operator can then
+        // Batch `b` has the tag `1 + b`. Round 0 is the first AND layer, and round 144 is the rerand
+        // after the 72 AND layers of 2 rounds. Operator 0 flips every message of the round and the copy
+        // that it keeps, so the holders of each term agree and only the multiplication check catches it.
+        // With the vote, its channel opens before the batches, so the tag `1 + 3` is batch 2. An operator can then
         // stop first because another operator votes for the abort.
         for (round, vote) in [(0, false), (144, false), (0, true)] {
-            let outcomes = local_operators(2, &[(Reshare::Collector, 4); 3], async |party, _| {
-                let mut party = party.unwrap();
+            let outcomes = local_operators(2, Reshare::Collector, 4, async |mut party, _| {
                 if party.id == 0 {
                     party.tamper = match round {
                         0 => flip_in_batch_3::<0>,
@@ -835,19 +804,20 @@ pub mod tests {
     }
 
     #[test]
-    fn a_retry_of_a_failed_top_ceremony_keeps_the_operator_files() {
-        // Operator 2 uses another batch size, so each top ceremony fails after the operators commit the seed
-        // generation.
+    fn a_retry_of_a_failed_top_ceremony_keeps_the_operator_files_and_takes_a_new_attempt() {
+        // The count of the attempts of operator 2 is not readable, so each top ceremony fails after the operators
+        // commit the seed generation.
         let dirs = temp_dirs(3);
+        fs::create_dir_all(dirs[2].join("mpc/attempts0")).unwrap();
         let top_tree = || {
             let outcomes = local_networks(2, async |network, _| {
-                let (dir, settings) = (&dirs[network.id], settings([128, 128, 64][network.id]));
-                let outcome = keygen_top(dir, &network, KEYS as u32, &settings, &mut StdRng::from_os_rng()).await;
+                let (dir, settings) = (&dirs[network.id], settings(BATCH_SIZE));
+                let outcome = keygen_top(dir, &network, 2, &settings, &mut StdRng::from_os_rng()).await;
                 (outcome.unwrap_err(), fs::read(dir.join("prawns/operator")).unwrap())
             });
-            // An operator fails at the batch sizes, or it stops first because another operator votes for the abort.
-            let failed = "the operators use the batch sizes [128, 128, 64]";
-            assert!(outcomes.iter().all(|(error, _)| error == failed || aborts(error)));
+            // Operator 2 fails at its count, and the others stop because operator 2 votes for the abort.
+            let unreadable = |error: &str| error.starts_with("the attempts of tree 0 are not readable");
+            assert!(outcomes.iter().all(|(error, _)| unreadable(error) || aborts(error)));
             let files: Vec<Vec<u8>> = outcomes.into_iter().map(|(_, file)| file).collect();
             assert!(
                 dirs.iter()
@@ -857,6 +827,8 @@ pub mod tests {
         };
         let first = top_tree();
         assert_eq!(top_tree(), first);
+        // Operators 0 and 1 ran attempts 0 and 1 of the top tree.
+        assert!(dirs[..2].iter().all(|dir| store::next_attempt(dir, 0) == Ok(2)));
     }
 
     /// Each operator runs `unanimous` on a ceremony with its outcome of `outcomes`, the vote or the failure. The
@@ -957,7 +929,7 @@ pub mod tests {
     }
 
     fn flip_in_batch_3<const ROUND: u64>(channel: &Channel, mut outgoing: Vec<Vec<u64>>) -> Vec<Vec<u64>> {
-        if channel.tag == 2 + 3 && channel.rounds == ROUND {
+        if channel.tag == 1 + 3 && channel.rounds == ROUND {
             let messages = outgoing.iter_mut().filter(|words| !words.is_empty());
             messages.for_each(|words| words[0] ^= 1);
         }
@@ -975,7 +947,7 @@ pub mod tests {
             };
             let (dir, rng) = (&generated[network.id], &mut StdRng::from_os_rng());
             keygen_top(dir, &network, 1, &settings, rng).await.unwrap();
-            keygen_bottom(dir, &network, 0, 2, &settings, rng).await.unwrap();
+            keygen_bottom(dir, &network, 0, 2, &settings).await.unwrap();
             Operator::load(dir).1
         });
         let group = Group::new(2);

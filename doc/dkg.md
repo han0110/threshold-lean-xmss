@@ -130,11 +130,13 @@ Each cell gives the operator $i$ with $`(A, B) \in \mathrm{pairs}_i`$, for row $
 | ------------------------------------------------ | ------------------------------------------------- |
 | $`\mathrm{seed}_T`$                              | a key known to $\mathrm{holders}(T)$              |
 | $K_{ij} = K_{ji}$                                | a key known to $P_i$ and $P_j$                    |
-| $`\mathrm{prss}_T`$                              | a PRSS key known to $\mathrm{holders}(T)$         |
-| $`\mathrm{prss}_{ij} = \mathrm{prss}_{ji}`$      | a PRSS key known to $P_i$ and $P_j$               |
+| $`\mathrm{prss}_T = \mathrm{seed}_T`$            | the PRSS key of $T$                               |
+| $`\mathrm{prss}_{ij} = K_{ij}`$                  | the PRSS key of $P_i$ and $P_j$                   |
 | $\mathsf{PRG}(\mathrm{key}, \rho, \mathrm{idx})$ | a pseudorandom stream for round $\rho$, used once |
 
-Only the PRF uses $`\mathrm{seed}_T`$, and only the signing masks use $K_{ij}$. Every stream of a ceremony uses the fresh PRSS keys of 3.1 [CDI05](https://doi.org/10.1007/978-3-540-30576-7_19).
+The PRSS keys are the keys of the seed generation, one key for each term as in [CDI05](https://doi.org/10.1007/978-3-540-30576-7_19). The tag $\texttt{"rss-prss"}$ keeps the streams apart from the PRF and the signing masks.
+
+The round label $\rho$ of attempt $a$ of a tree is $`\mathrm{session} \cdot 2^{64} + \mathrm{label}`$, with $`\mathrm{session} = \mathrm{pair}(\mathrm{tree}, a)`$ (`Nat.pair`), tree $0$ for the top tree and $b + 1$ for bottom tree $b$. The label holds the channel number, the round and the index. So no stream input repeats over the life of the keys.
 
 The index $\mathrm{idx}$ is $0$ for reshare masks, and $1$ for coins and final masks.
 
@@ -143,7 +145,7 @@ Each use of $H$ except $\mathrm{Th}$ hashes a tag block of 32 bytes first. The t
 - A $\mathrm{Th}$ input is $P \,\Vert\, A \,\Vert\, M$, and bytes 24 to 31 of it are the zero bytes of the address $A$.
 - A tag block has no zero byte, so no $\mathrm{Th}$ input starts with a tag block. A tag of 24 bytes or fewer can be equal to the start of a $\mathrm{Th}$ input, because $P$ is random and the first 8 bytes of $A$ vary.
 - All tag blocks are different. So two domains of $H$ in the protocol never hash the same input. The formal model gives each use its own domain, a constructor of `Query`.
-- The seed generation and the PRSS setup share their three tags. The byte of the phase, $0$ or $1$, comes first after the tag, so the two setups never hash the same input.
+- The seed generation hashes the phase byte $0$ first after each of its three tags.
 
 The tags of the threshold PRF and of the signing masks are a difference from the note, which defines both with no tag.
 
@@ -771,19 +773,19 @@ These facts complete the table.
 - Gates with a public operand are linear.
 - With these outputs, a quorum of $t$ signers unmasks $y_p$ with no MPC, in both layers.
 
-A ceremony is one PRSS setup and then the batches of a public job list, and it opens every output. Each batch runs the AND layers, $\mathsf{Rerand}$, the check and the $\mathsf{OpenRep}$ of 2. The top tree and each bottom tree have the same jobs in their layer.
+A ceremony is the batches of a public job list, and it opens every output. Each batch runs the AND layers, $\mathsf{Rerand}$, the check and the $\mathsf{OpenRep}$ of 2. The top tree and each bottom tree have the same jobs in their layer.
 
 After the vote of bottom tree $b$, the first $t$ operators sign its root with top key $b$ as [`sign.md`, 3.7](sign.md#37-the-top-layer) gives, in 2 rounds with no MPC. The note, Section 2.1, gives the top keys no masks and signs the root in MPC. The masks of the top keys follow the idea of the note from [BBDLN26](https://eprint.iacr.org/2026/2142).
 
 #### Setup
 
-The seed generation deals $P$, $`\mathrm{seed}_T`$ and $K_{ij}$ once by the commit-reveal of [Wam26, Section 2.1](https://github.com/TomWambsgans/sphincs.art/blob/9a528527d2d0ea41d2b3b322d2548c0828569a6d/leanXMSS.tex) and one more round, the echo. Each ceremony repeats it for fresh PRSS keys. Each key and $P$ hash the tag $\texttt{"thlxmss-derive"}$ of 1.1.4, the phase, the kind and the revealed parts.
+The seed generation deals $P$, $`\mathrm{seed}_T`$ and $K_{ij}$ once by the commit-reveal of [Wam26, Section 2.1](https://github.com/TomWambsgans/sphincs.art/blob/9a528527d2d0ea41d2b3b322d2548c0828569a6d/leanXMSS.tex) and one more round, the echo. A ceremony has no setup of its own, because $`\mathrm{seed}_T`$ and $K_{ij}$ are its PRSS keys. Each key and $P$ hash the tag $\texttt{"thlxmss-derive"}$ of 1.1.4, the phase, the kind and the revealed parts.
 
-| round | seed generation, from $P_i$ to $P_j$                                                                                                | PRSS setup, from $P_i$ to $P_j$                                          |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 1     | $`\mathrm{com}_{i \to j} = H(\texttt{"thlxmss-commit"} \,\Vert\, \mathrm{phase} \,\Vert\, i \,\Vert\, j \,\Vert\, \mathrm{reveal}_{i \to j})`$, each of phase, $i$ and $j$ one byte | its block of the mode and the batch size, and $`\mathrm{com}_{i \to j}`$ |
-| 2     | its part of $P$, its parts of the shared terms in term order, and its pair part for $j$                                             | the seed generation reveal, with fresh parts and no part of $P$          |
-| 3     | $H$ of all parts of $P$, and the echo hash                                                                                          | the echo hash                                                            |
+| round | seed generation, from $P_i$ to $P_j$                                                                                                |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | $`\mathrm{com}_{i \to j} = H(\texttt{"thlxmss-commit"} \,\Vert\, 0 \,\Vert\, i \,\Vert\, j \,\Vert\, \mathrm{reveal}_{i \to j})`$, each of $0$, $i$ and $j$ one byte |
+| 2     | its part of $P$, its parts of the shared terms in term order, and its pair part for $j$                                             |
+| 3     | $H$ of all parts of $P$, and the echo hash                                                                                          |
 
 - $P_j$ accepts a reveal only if it has the expected length and opens $`\mathrm{com}_{i \to j}`$. It aborts unless every echo equals its own.
 - A commitment names its sender and receiver against copying [CF01](https://eprint.iacr.org/2001/055). A simulator extracts corrupt reveals from hash queries with this prefix [CDG+18](https://eprint.iacr.org/2018/165).
@@ -823,6 +825,7 @@ With `--leaves` $2^b$, a ceremony generates only the first $2^b$ keys of its tre
 
 - A surrogate $`\mathrm{Th}(P,\ A_{\mathrm{sur}}(\mathrm{layer}, l, j),\ \varepsilon)`$ with the tweak kind 13 takes the place of each subtree with no keys.
 - Each operator records the count of bottom tree $b$ before the top key $b$ signs the root, and then it refuses another count.
+- Each operator records each attempt of a tree on its disk before the ceremony starts, so a new attempt after an abort has a new session.
 
 ### 3.2 Rounds and bandwidth
 
@@ -836,14 +839,14 @@ A batch of 128 chains has $L = 72$ AND layers and $m = 24$ halvings. Its check c
 | open       | $\mathsf{OpenRep}$                                                                                                    | 1                             |
 | total      |                                                                                                                       | 126 (peer) or 198 (collector) |
 
-A commitment batch has 24 AND layers and 76 (peer) or 100 (collector) rounds. The PRSS setup adds 3 rounds and $32 (s + 3) + 16$ bytes from $P_i$ to each $P_j$ per ceremony, for $s$ shared terms.
+A commitment batch has 24 AND layers and 76 (peer) or 100 (collector) rounds. A ceremony has no PRSS setup. A setup with commit, reveal and echo in each ceremony would add 3 rounds and $32 (s + 4)$ bytes from $P_i$ to each $P_j$, for $s$ shared terms.
 
 | tree            | rounds in peer (collector) mode           | hashes in MPC                         | stored by each operator                    |
 | --------------- | ----------------------------------------- | ------------------------------------- | ------------------------------------------ |
-| top tree        | $3 + 126 + 1 = 130$ $(202)$               | $2^{16} \cdot (3 \cdot 58 + 1)$        | rows and commitments of $2^{16} \cdot (48 \cdot 58 + 16)$ bytes, 184 MB, and the Merkle levels |
-| bottom tree $b$ | $3 + 126 + 1 + 2 = 132$ $(204)$           | $2^{16} \cdot (3 \cdot 58 + 1)$        | the same and the top signature             |
+| top tree        | $126 + 1 = 127$ $(199)$                   | $2^{16} \cdot (3 \cdot 58 + 1)$        | rows and commitments of $2^{16} \cdot (48 \cdot 58 + 16)$ bytes, 184 MB, and the Merkle levels |
+| bottom tree $b$ | $126 + 1 + 2 = 129$ $(201)$               | $2^{16} \cdot (3 \cdot 58 + 1)$        | the same and the top signature             |
 
-The terms are the PRSS setup, a chain batch, the vote and the top signature. The top signature sends at most $16 (1 + 58)$ bytes from each signer to each other operator and calls $H$ in the clear, as [`sign.md`, 3.6](sign.md#36-cost) gives.
+The terms are a chain batch, the vote and the top signature. The top signature sends at most $16 (1 + 58)$ bytes from each signer to each other operator and calls $H$ in the clear, as [`sign.md`, 3.6](sign.md#36-cost) gives.
 
 The seed generation, the top tree and each bottom tree end with one vote round, as 3.1 describes. A vote is 40 bytes from $P_i$ to each $P_j$, and the two frame headers of its channel add 32 bytes. So the seed generation takes 4 rounds in the place of 3. The hash of the public result of a bottom tree, about 184 MB, takes about 0.2 s on the CPU of the benchmark, against about 1,100 s for the tree at 2-of-3.
 
@@ -880,7 +883,7 @@ The security argument follows the steps of [GS20](https://eprint.iacr.org/2020/1
 
 The check misses a wrong tuple with probability at most $(d + 2(m+1)) / (2^{128} - 2) < 2^{-121}$, for $d = 18$ coins and $m = 24$ halvings. Two different views of a term pass the comparison of 1.9 with probability at most $d' / 2^{128} < 2^{-123}$, for $d' \le 24$ weights. A hash call that hits the key input of a coin before the coin opens adds $(m + 2)\, q / 2^{256}$ for $q$ hash calls of the adversary.
 
-Two PRSS keys give the same 128-bit AES key with probability at most $k^2 / 2^{129}$, for the $k$ PRSS keys of a ceremony.
+Two PRSS keys give the same 128-bit AES key with probability at most $k^2 / 2^{129}$, for the $k$ seeds and pair keys.
 
 The argument assumes that AES-128 is a multi-key PRF on the hidden PRSS keys. The budget $q$ counts oracle calls, not time.
 
@@ -899,7 +902,7 @@ The protocol differs from [GS20](https://eprint.iacr.org/2020/134) in three poin
   - Each operator decides in the same way in a batch. So one operator can reject an opening that another operator accepts.
   - The vote of 3.1 makes the decision to write the output files unanimous. With the broadcast channel, all honest operators commit the same result or all abort, unless $H$ collides.
 
-The fresh PRSS keys and the named commitments of 3.1 are not in the note [Wam26](https://github.com/TomWambsgans/sphincs.art/blob/9a528527d2d0ea41d2b3b322d2548c0828569a6d/leanXMSS.tex). The fresh keys make the random sharings independent of the outputs, as [GS20, Functionality 1](https://eprint.iacr.org/2020/134) and Hybrid 2 of [GS20, Lemma 4](https://eprint.iacr.org/2020/134) need.
+The named commitments of 3.1 are not in the note [Wam26](https://github.com/TomWambsgans/sphincs.art/blob/9a528527d2d0ea41d2b3b322d2548c0828569a6d/leanXMSS.tex). The seeds and the pair keys are also the PRSS keys, as [CDI05](https://doi.org/10.1007/978-3-540-30576-7_19) uses one key for each term in each PRSS call and in the threshold PRF. The session in each round label keeps the streams of two ceremonies apart.
 
 #### Limits
 
@@ -910,6 +913,7 @@ The fresh PRSS keys and the named commitments of 3.1 are not in the note [Wam26]
 | coalition       | The argument covers one static coalition of at most $t - 1$ operators.                                                     |
 | one at a time   | The argument covers no ceremonies or batches at the same time. The implementation runs batches at the same time.           |
 | erasure         | An operator must erase its private ceremony state at the end of each ceremony, as [`sign.md`](sign.md#4-security) assumes. |
+| attempts        | All operators stay online and keep their store, so they count the same attempts of each tree and use the same session.    |
 | fewer keys      | No proof covers a tree with fewer keys.                                                                                    |
 
 ## References

@@ -2,8 +2,8 @@
 //!
 //! - `F(x)` is the XOR of `H16(PRF || k_T || x)` over all terms `T`, so the holders of the terms share `F(x)` with no
 //!   messages.
-//! - `seed_T` keys only the PRF, and `k_ij` keys only the signing masks. The ceremonies use fresh PRSS keys of their
-//!   own.
+//! - `seed_T` keys the PRF, and `k_ij` keys the signing masks. The ceremonies also use them as PRSS keys under the tag
+//!   `rss-prss`, which keeps the streams apart.
 //! - A quorum of `t` operators holds every term, because a term contains only `t - 1` operators. Each term goes to its
 //!   first holder in the quorum.
 //! - A signer masks its part with `H16(MASK || k_ij || x || m || J)` for each co-signer `j`.

@@ -221,8 +221,7 @@ impl Server {
                 dkg::keygen_top(&self.dir, &network, *leaves, &self.settings, &mut StdRng::from_os_rng()).await
             }
             Session::KeygenBottom { bottom, leaves } => {
-                let rng = &mut StdRng::from_os_rng();
-                dkg::keygen_bottom(&self.dir, &network, *bottom, *leaves, &self.settings, rng).await?;
+                dkg::keygen_bottom(&self.dir, &network, *bottom, *leaves, &self.settings).await?;
                 Ok(store::read_pk(&self.dir))
             }
             Session::Sign { leaf, quorum, message } => sign(&self.dir, &network, *leaf, quorum, message).await,

@@ -4,17 +4,17 @@
 //! - The terms are the sets of `t - 1` operators, and an operator holds each term that does not contain it.
 //! - `rand`, `mul` and `conv` send nothing. `rand` gives each holder of a term `T` its pseudorandom value `r_T`, `mul`
 //!   gives an additive share of a product, and `conv` gives the Shamir share of a replicated value.
-//! - All streams use only the PRSS keys of the ceremony. So no stream depends on the seeds `seed_T` or the pair keys
-//!   `K_ij` that the ceremony outputs to signing.
-//! - `setup` derives the PRSS keys, `reshare` turns an additive sharing into a replicated sharing, and `open` opens the
-//!   outputs and the coins.
+//! - The PRSS key of a term is its seed `seed_T`, and the PRSS key of a pair is its pair key `K_ij`, as in CDI05 with
+//!   one key for each term. The tag `rss-prss` keeps the streams apart from the PRF and the masks of the signing.
+//! - A stream label starts with the session of the tree and its attempt, so each ceremony draws new streams.
+//! - `reshare` turns an additive sharing into a replicated sharing, and `open` opens the outputs and the coins.
 //!
 //! The module differs from the prototype in these points.
 //!
 //! - The Shamir shares use GF(2^128) as the leanVM field `F128 = F64[y]/(y^2 + x y + 1)`.
 //! - A gate covers one 64-bit lane of a circuit layer for all instances of the batch.
 //! - The streams use AES-128 in place of Keccak-256 with labeled tags. The AES key hashes the tag `rss-prss` and a PRSS
-//!   key, and a stream depends on the channel, its round and an index.
+//!   key, and a stream depends on the session, the channel, its round and an index.
 //! - The prototype gives each pair to the least loaded holder in one pass and each term to its first holder. Here
 //!   `balance` adds a local search, and a test checks that the loads of the operators differ by at most one.
 //!
@@ -30,12 +30,10 @@ use aes::cipher::{Array, BlockCipherEncrypt, KeyInit};
 use aes::{Aes128, Block};
 use primitives::field::F128;
 use primitives::load_at;
-use rand::CryptoRng;
 
 use crate::dkg::mpc::reshare::Reshare;
-use crate::dkg::mpc::setup::establish;
 use crate::node::net::{Channel, Network};
-use crate::prawns::{Group, Key, Tag, tag, tagged_hash};
+use crate::prawns::{Group, Key, Operator, Tag, tag, tagged_hash};
 
 pub mod open;
 pub mod reshare;
@@ -372,13 +370,12 @@ pub struct Party {
     pub mode: Reshare,
     /// The batch size that all operators of the ceremony use.
     pub batch_size: usize,
-    /// The PRF seeds `seed_T` of the held terms, which only `dkg::prf_inputs` uses.
+    /// The seeds `seed_T` of the held terms, which key the PRF of `dkg::prf_inputs` and the streams of `rand`.
     pub seeds: Vec<Key>,
-    /// The PRSS keys `prss_T` of the held terms, which key the streams of `rand`.
-    prss_terms: Vec<Key>,
-    /// The PRSS key `prss_ij` with each operator `j`, which keys the streams of the pairwise zero
-    /// sharing.
-    prss_pairs: Vec<Key>,
+    /// The pair key `K_ij` with each operator `j`, which keys the streams of the pairwise zero sharing.
+    pairs: Vec<Key>,
+    /// The session of the tree and its attempt, `dkg::session`, which starts each stream label.
+    session: u64,
     /// A test changes the messages of a reshare with this function, as a corrupt operator can. The
     /// function gets the channel and the messages, and in peer mode index `id` holds the copy that
     /// the operator keeps.
@@ -390,30 +387,29 @@ pub struct Party {
 }
 
 impl Party {
-    pub async fn new(
+    pub fn new(
         group: MpcGroup,
-        seeds: Vec<Key>,
+        operator: &Operator,
         network: Arc<Network>,
         mode: Reshare,
         batch_size: usize,
-        rng: &mut impl CryptoRng,
-    ) -> Result<Party, String> {
-        let (prss_terms, prss_pairs) = establish(&network, &group, mode, batch_size, rng).await?;
-        Ok(Party {
+        session: u64,
+    ) -> Party {
+        Party {
             held: group.held(network.id),
             group,
             id: network.id,
             network,
             mode,
             batch_size,
-            seeds,
-            prss_terms,
-            prss_pairs,
+            seeds: operator.sk.clone(),
+            pairs: operator.k_ij.clone(),
+            session,
             #[cfg(test)]
             tamper: |_, outgoing| outgoing,
             #[cfg(test)]
             ignores_views: false,
-        })
+        }
     }
 
     pub fn local(&self, term: usize) -> Option<usize> {
@@ -429,18 +425,19 @@ impl Party {
     }
 
     fn stream(&self, key: &Key, channel: &Channel, index: u64, length: usize) -> Vec<u64> {
-        assert!(channel.rounds < 1 << 24);
+        assert!(self.session < 1 << 33 && channel.rounds < 1 << 24 && index < 1 << 8);
         let mut words = vec![0; length];
-        // The stream number holds the channel number, the round and an 8-bit index. Each party has
-        // fresh PRSS keys, so the number leaves out the session part of the tag.
-        let stream = (channel.tag as u32 as u64) << 32 | channel.rounds << 8 | index;
-        prg(key, stream, &mut words);
+        // The labels of a session start at `session * 2^64`. The low 64 bits hold the channel number, which is the low
+        // 32 bits of the tag, the round and the index.
+        let number = channel.tag as u32 as u64;
+        let label = (self.session as u128) << 64 | (number << 32 | channel.rounds << 8 | index) as u128;
+        prg(key, label, &mut words);
         words
     }
 
     /// `rand(index)` in this round, the term `r_T` of each held term in `length` words.
     pub fn rand(&self, channel: &Channel, index: u64, length: usize) -> Terms {
-        let keys = self.prss_terms.iter();
+        let keys = self.seeds.iter();
         let words = keys.map(|key| self.stream(key, channel, index, length));
         Terms {
             words: words.collect(),
@@ -449,11 +446,11 @@ impl Party {
     }
 
     /// Adds the share `zeta_i` of a pairwise zero sharing to `words`. Each pair of operators adds
-    /// the stream of its PRSS pair key, so the shares of all operators add up to zero.
+    /// the stream of its pair key, so the shares of all operators add up to zero.
     fn zero_sharing(&self, channel: &Channel, words: &mut [u64]) {
         let others = (0..self.group.n).filter(|&j| j != self.id);
         let length = words.len();
-        let stream = |j: usize| self.stream(&self.prss_pairs[j], channel, 0, length);
+        let stream = |j: usize| self.stream(&self.pairs[j], channel, 0, length);
         others.for_each(|j| xor_into(words, &stream(j)));
     }
 
@@ -472,12 +469,15 @@ impl Party {
     }
 }
 
-fn prg(seed: &Key, stream: u64, target: &mut [u64]) {
+/// The stream of `seed` at `label`. An AES block holds the label in its high 97 bits and the block counter in its low
+/// 31 bits.
+fn prg(seed: &Key, label: u128, target: &mut [u64]) {
+    assert!(label < 1 << 97 && target.len() <= 2 << 31);
     let key = tagged_hash(RSS_PRSS, &[seed]);
     let cipher = Aes128::new(&Array(key[..16].try_into().unwrap()));
     for (counter, words) in target.chunks_mut(16).enumerate() {
         let mut blocks: [Block; 8] =
-            from_fn(|block| Array(((stream as u128) << 64 | (8 * counter + block) as u128).to_le_bytes()));
+            from_fn(|block| Array((label << 31 | (8 * counter + block) as u128).to_le_bytes()));
         cipher.encrypt_blocks(&mut blocks);
         for (w, word) in words.iter_mut().enumerate() {
             *word = u64::from_le_bytes(blocks[w / 2][8 * (w % 2)..][..8].try_into().unwrap());
@@ -498,34 +498,30 @@ pub mod tests {
     use crate::dkg::mpc::setup::{COMMIT, DERIVE, SHARED_KEYS};
     use crate::dkg::mpc::*;
     use crate::dkg::{self, BATCH_SIZE};
-    use crate::prawns;
     use crate::prawns::tests::local_networks;
+    use crate::{dealer, prawns};
 
     pub fn local_parties<T: Send>(
         t: usize,
         reshare: Reshare,
         run: impl AsyncFn(Party, Vec<Key>) -> T + Sync,
     ) -> Vec<T> {
-        let parameters = vec![(reshare, BATCH_SIZE); 2 * t - 1];
-        local_operators(t, &parameters, async |party, all_seeds| {
-            run(party.unwrap(), all_seeds).await
-        })
+        local_operators(t, reshare, BATCH_SIZE, run)
     }
 
-    /// Each operator runs `run` with the outcome of `Party::new` at its reshare mode and batch size
-    /// of `parameters`.
+    /// Each operator runs `run` with its `Party` in session 0 at the reshare mode and the batch size.
     pub fn local_operators<T: Send>(
         t: usize,
-        parameters: &[(Reshare, usize)],
-        run: impl AsyncFn(Result<Party, String>, Vec<Key>) -> T + Sync,
+        reshare: Reshare,
+        batch_size: usize,
+        run: impl AsyncFn(Party, Vec<Key>) -> T + Sync,
     ) -> Vec<T> {
+        let (_, k_ij) = dealer::secrets(&Group::new(t), &mut StdRng::from_os_rng());
         local_networks(t, async |network, all_seeds| {
             let group = MpcGroup::new(Group::new(t));
-            let seeds = group.held(network.id).iter().map(|&k| all_seeds[k]).collect();
-            let (reshare, batch_size) = parameters[network.id];
-            let rng = &mut StdRng::from_os_rng();
-            let party = Party::new(group, seeds, network, reshare, batch_size, rng);
-            run(party.await, all_seeds).await
+            let operator = dealer::operator(&group, network.id, [0; 16], &all_seeds, &k_ij);
+            let party = Party::new(group, &operator, network, reshare, batch_size, 0);
+            run(party, all_seeds).await
         })
     }
 
@@ -551,7 +547,7 @@ pub mod tests {
 
     #[test]
     fn prg_streams_extend_and_depend_on_seed_and_stream() {
-        let words = |halves: [u8; 2], stream: u64, length: usize| {
+        let words = |halves: [u8; 2], stream: u128, length: usize| {
             let seed: Key = from_fn(|byte| halves[byte / 16]);
             let mut words = vec![0; length];
             prg(&seed, stream, &mut words);
@@ -562,6 +558,43 @@ pub mod tests {
         for other in [words([5, 3], 4, 40), words([2, 5], 4, 40), words([2, 3], 5, 40)] {
             assert!(other.iter().zip(&whole).all(|(a, b)| a != b));
         }
+    }
+
+    #[test]
+    fn a_stream_is_aes_under_the_rss_prss_hash_of_its_key_at_the_label_of_its_session_and_two_trees_or_attempts_differ()
+    {
+        let streams = local_parties(2, Reshare::Peer, async |mut party, _| {
+            let channel = party.network.channel();
+            let sessions = [(0, 0), (0, 1), (1, 0), (1, 1), (1 << 16, (1 << 16) - 1)];
+            let streams: Vec<Vec<u64>> = sessions
+                .map(|(tree, attempt)| {
+                    party.session = dkg::session(tree, attempt);
+                    party.rand(&channel, 1, 2).column(0, 0).to_vec()
+                })
+                .into();
+            // The first block of the last session, by hand.
+            let key = tagged_hash(RSS_PRSS, &[&party.seeds[0]]);
+            let label = (party.session as u128) << 64 | (channel.tag << 32 | channel.rounds << 8 | 1) as u128;
+            let mut block = Array((label << 31).to_le_bytes());
+            Aes128::new(&Array(key[..16].try_into().unwrap())).encrypt_block(&mut block);
+            let words: [u64; 2] = load_at(&block.0[..], 0);
+            assert_eq!(words.to_vec(), streams[4]);
+            streams
+        });
+        for (i, stream) in streams[0].iter().enumerate() {
+            assert!(!streams[0][..i].contains(stream));
+        }
+    }
+
+    #[test]
+    fn the_sessions_of_the_trees_and_their_attempts_differ_and_stay_below_2_to_33() {
+        let mut sessions: Vec<u64> = (0..=64)
+            .flat_map(|tree| (0..64).map(move |a| dkg::session(tree, a)))
+            .collect();
+        sessions.sort();
+        sessions.dedup();
+        assert_eq!(sessions.len(), 65 * 64);
+        assert!(dkg::session(1 << 16, (1 << 16) - 1) < 1 << 33);
     }
 
     #[test]

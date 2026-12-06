@@ -214,7 +214,7 @@ The game differs from [BBDLN26, Fig. 3](https://eprint.iacr.org/2026/2142) in th
 The corruption is adaptive [BBDLN26, Def. 3.2](https://eprint.iacr.org/2026/2142), for at most $t - 1$ operators over the lifetime of the key.
 
 - The adversary gets the public key and the top tree at the start. A successful tree request gives a bottom tree with the opened randomizer value of its top key.
-- A corruption gives only the keys of an operator. So an operator must erase the private state of the seed generation and of each ceremony, with its PRSS keys.
+- A corruption gives only the keys of an operator. So an operator must erase the private state of the seed generation and of each ceremony.
 - The erasure does not make the key generation of [`dkg.md`](dkg.md) secure against adaptive corruption.
 
 ### 4.1 Authorization

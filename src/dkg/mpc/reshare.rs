@@ -41,7 +41,7 @@ impl Party {
     /// mode, draws no stream.
     pub fn reshare_masks(&self, channel: &Channel, filled: &[Vec<usize>], additive: &Additive) -> Terms {
         let drawn = |k: usize| !filled.iter().all(|terms| terms.contains(&k));
-        let keys = self.prss_terms.iter().enumerate();
+        let keys = self.seeds.iter().enumerate();
         let words = keys.map(|(k, key)| match drawn(k) {
             true => self.stream(key, channel, 0, additive.words.len()),
             false => vec![],

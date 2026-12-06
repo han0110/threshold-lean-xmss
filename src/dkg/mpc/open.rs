@@ -228,27 +228,31 @@ impl Party {
 
 #[cfg(test)]
 mod tests {
-    use crate::dkg::check;
     use crate::dkg::circuit::{Keccak, evaluate};
     use crate::dkg::mpc::MpcGroup;
     use crate::dkg::mpc::open::*;
     use crate::dkg::mpc::tests::local_parties;
+    use crate::dkg::{self, check};
     use crate::prawns::Group;
 
     #[test]
-    fn an_operator_with_another_prss_key_or_a_short_share_aborts_the_others_at_the_first_coin() {
-        // With another PRSS key, the coin shares of operator 1 come from other streams.
-        // So the shares of the first coin after the 24 layers lie off one polynomial.
+    fn an_operator_with_another_seed_another_session_or_a_short_share_aborts_the_others_at_the_first_coin() {
+        // With another seed, or with the session of another attempt or another tree, the coin shares of operator 1
+        // come from other streams. So the shares of the first coin after the 24 layers lie off one polynomial.
         // A short share has 2 of the 4 words of the two elements.
-        for (short, error) in [
-            (false, "an opened value has shares off one polynomial"),
-            (true, "operator 1 sends a short share"),
-        ] {
+        let off = "an opened value has shares off one polynomial";
+        for (corruption, error) in [(0, off), (1, off), (2, off), (3, "operator 1 sends a short share")] {
+            let short = corruption == 3;
             for t in [2, 3] {
                 let outcomes = local_parties(t, Reshare::Peer, async |mut party, _| {
                     let corrupt = party.id == 1;
-                    if corrupt && !short {
-                        party.prss_terms[0][0] ^= 1;
+                    if corrupt {
+                        match corruption {
+                            0 => party.seeds[0][0] ^= 1,
+                            1 => party.session = dkg::session(0, 1),
+                            2 => party.session = dkg::session(1, 0),
+                            _ => {}
+                        }
                     }
                     let mut channel = party.network.channel();
                     let (mut blocks, mut tuples) = (Replicated::new(&party, 1), Tuples::new(&party, 0));

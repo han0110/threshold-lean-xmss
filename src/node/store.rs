@@ -161,6 +161,25 @@ pub fn record_count(dir: &Path, bottom: u32, count: u32) -> Result<(), String> {
     record(&dir.join(MPC), &name, &count.to_le_bytes())
 }
 
+/// Records one more attempt of tree `tree`, 0 for the top tree and `b + 1` for bottom tree `b`, and returns its number.
+/// The count is on disk before the ceremony draws a stream, so an operator never runs two attempts with one number.
+pub fn next_attempt(dir: &Path, tree: u32) -> Result<u32, String> {
+    let path = mpc(dir, &format!("attempts{tree}"));
+    let attempt = match fs::read(&path) {
+        Ok(count) => u32::from_le_bytes(count.try_into().unwrap()),
+        Err(error) if error.kind() == ErrorKind::NotFound => 0,
+        Err(error) => return Err(format!("the attempts of tree {tree} are not readable: {error}")),
+    };
+    create_folder(&path);
+    // The rename replaces the count in one step, and the syncs make the new count durable.
+    let next = path.with_extension("new");
+    fs::write(&next, (attempt + 1).to_le_bytes()).unwrap();
+    File::open(&next).unwrap().sync_all().unwrap();
+    fs::rename(&next, &path).unwrap();
+    File::open(dir.join(MPC)).unwrap().sync_all().unwrap();
+    Ok(attempt)
+}
+
 /// The count of the keys of bottom tree `bottom` that `keygen_bottom` recorded on disk.
 pub fn recorded(dir: &Path, bottom: u32) -> Result<Option<u32>, String> {
     match fs::read(mpc(dir, &format!("leaves{bottom}"))) {
@@ -328,6 +347,16 @@ pub mod tests {
 
     pub fn temp_dirs(count: usize) -> Vec<TempDir> {
         (0..count).map(|_| temp_dir()).collect()
+    }
+
+    #[test]
+    fn each_attempt_of_a_tree_gets_a_new_number_and_each_tree_counts_its_own() {
+        let dir = temp_dir();
+        let attempts = [0, 0, 1, 0].map(|tree| next_attempt(&dir, tree).unwrap());
+        assert_eq!(attempts, [0, 1, 0, 2]);
+        // A restart of the operator reads the count from disk, so it does not run attempt 2 of tree 0 again.
+        assert_eq!(fs::read(dir.join("mpc/attempts0")).unwrap(), 3u32.to_le_bytes());
+        assert_eq!(next_attempt(&dir, 0), Ok(3));
     }
 
     #[test]
